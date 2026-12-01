@@ -7,6 +7,10 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "opentelemetry":{"accent":"#a6c3ff","shots":[["checkout monitor / shopper","p95가 높은 건 알지만, 느린 하위 호출은 보이지 않아요"],["shopper checkout / spans","주문 처리에 시작·종료 시간이 붙어요"],["checkout inventory / pay spans","결제 Span은 만들어져도 같은 Trace에 묶이지 않아요"],["checkout pay / inventory spans","같은 Trace ID로 재고와 결제의 부모 관계를 잇습니다"],["checkout pay inventory / collector backend","OTLP로 관측 데이터를 모아 저장·조회 백엔드로 전달"],["monitor backend / waterfall","병렬 호출 중 결제가 먼저 볼 구간 · 원인은 추가 조사"],["collector backend / waterfall","보관한 Trace는 볼 수 있지만 버린 Span은 되돌리지 못해요"]]},
+ "cloudfront":{"accent":"#8fdfd0","shots":[["viewer edge origin","첫 요청이 원본까지 가서 해당 엣지의 캐시를 채워요"],["viewer edge","같은 키로 들어온 요청은 엣지 사본으로 응답해요"],["viewer edge / key origin","같은 이미지인데 키가 다르면 사본을 따로 가져와요"],["viewer edge key","응답이 바뀌지 않는 쿼리만 키에서 제외해요"],["viewer edge origin","원본은 변경 여부만 답하고 이미지 본문은 다시 보내지 않아요"],["deploy origin / viewer edge","바뀐 이미지에 새 URL을 주면 이전 사본과 함께 살 수 있어요"],["deploy edge origin / viewer","고정 URL을 무효화하면 다음 요청이 새 사본을 채워요"]]},
+ "websocket":{"accent":"#dcc4ff","shots":[["alice gateway-a","HTTP/1.1에서 101 응답 뒤 양방향 연결이 열려요"],["alice gateway-a bob","새 요청을 보내지 않아도 상대 메시지가 와요"],["alice gateway-a / gateway-b bob","연결이 나뉘면 같은 서버의 세션만 찾아서는 전달이 안 돼요"],["alice gateway-a relay / other gateway-b bob","방 이벤트를 공유하되 각 서버는 방에 속한 세션에만 전송해요"],["alice gateway-a / gateway-b bob","살아 있는 세션과 응답이 끊긴 세션을 분리해요"],["alice gateway-a history / gateway-b bob","새 연결만으로 접속이 끊긴 동안의 메시지는 복구되지 않아요"],["history gateway-b bob","마지막으로 본 ID 뒤의 메시지만 다시 받아요"]]},
+ "amazon-sqs":{"accent":"#ffd089","shots":[["client api queue","작업을 큐에 넣고 API는 접수 결과를 먼저 응답해요"],["queue worker-a","수신하면 메시지가 잠시 보이지 않고 새 Receipt Handle이 붙어요"],["queue worker-a","작업자가 꺼져도 타이머가 끝나기 전에는 다시 보이지 않아요"],["worker-a queue / worker-b","삭제되지 않은 메시지는 타이머가 끝나면 다시 받을 수 있어요"],["queue worker-b result","다른 작업자가 같은 작업을 받아 결과를 저장해요"],["queue worker-b","결과 저장 후 현재 Receipt Handle로 삭제해요"],["queue worker-b result","중복 전달돼도 같은 작업 ID의 결과는 한 번만 남겨요"],["worker-a queue dlq","반복 실패는 DLQ로 분리해 원인을 확인해요"]]},
  "llm-models":{"accent":"#a998ef","shots":[["task format","질문 하나에서 필요한 출력 정의"],["task classify route","요청에 라벨을 붙여 검색 범위를 선택"],["embed index pool","검색 벡터로 관련 후보를 모은다"],["pool rank ordered","문서 집합은 그대로, 정렬 순서만 변경"],["ordered extract span","조항에서 제출 기한 표현만 표시"],["ordered generate answer","근거를 붙이고 검증한 답변을 표시"],["index pool rank / answer","검색에서 빠진 문서는 재정렬로 복구할 수 없다"],["format eval / answer","출력 계약과 응답을 같은 평가셋으로 검증"]]},
  "nginx":{"accent":"#8fe2ac","shots":[["browser gateway","브라우저 → Nginx · 요청의 입구"],["files gateway / browser","정적 파일 → Nginx → 브라우저"],["browser gateway a","/api/orders → 백엔드 A → 브라우저"],["browser gateway / a b","예시 요청 두 건 → 백엔드 A와 B"],["browser gateway / cert a","브라우저 ↔ HTTPS ↔ Nginx / 별도 Upstream 연결"],["browser gateway / a logs","연결 거절 · 대체 대상 없음 → 502"],["browser gateway / a clock","연결 성공 · 응답 헤더 대기 초과 → 504"]]},
  "prometheus-grafana":{"accent":"#ffaf6f","shots":[["user a","요청 → 앱 · /metrics로 누적 수 노출"],["prom a / b","Prometheus가 두 타깃에 /metrics 요청"],["a b / prom series","API A · API B의 샘플은 라벨별로 저장"],["series query","누적 카운터 → 평균 100 req/s"],["prom dash / operator","전체 100 req/s 중 5xx 5 req/s → 5%"],["prom rule / alerts operator","2% 초과가 5분 지속 → Firing → 담당 채널"],["a prom / b dash","B: up=0 · 트래픽이 0이라는 뜻은 아님"]]},
@@ -1003,6 +1007,10 @@ const ART = {
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
+ "opentelemetry":{"shopper":"user","collector":"collector","backend":"log","monitor":"monitor","spans":"document","waterfall":"monitor"},
+ "cloudfront":{"viewer":"user","other":"person","edge":"cache","key":"tag","origin":"server","deploy":"document"},
+ "websocket":{"alice":"person","bob":"person","other":"person","relay":"broker","history":"log","gateway-a":"gateway","gateway-b":"gateway"},
+ "amazon-sqs":{"client":"person","queue":"queue","worker-a":"worker","worker-b":"worker","result":"database","dlq":"tray"},
  "llm-models":{"format":"document","classify":"balancer","route":"index","embed":"vector","index":"index","pool":"fileShelf","rank":"slider","ordered":"ranking","extract":"extract","span":"document","generate":"bot","eval":"checklist"},
  "nginx":{"browser":"browser","gateway":"gateway","files":"fileShelf","cert":"checklist","logs":"log","clock":"clock"},
  "prometheus-grafana":{"prom":"collector","series":"log","query":"slider","dash":"monitor","rule":"checklist","alerts":"bell"},
@@ -1407,7 +1415,7 @@ function render(lesson, step, idx, playTransition, opening){
    let ratio=shown?1:.82;
    if(directed){
      opacity=shown?(focus?1:.65):0;
-     ratio=shown?(shot?.[2]?.[n.id]??(focus?1.04:.88))*(theme&&!opening?(compact?1.11:1.16):1):.80;
+     ratio=shown?(shot?.[2]?.[n.id]??(focus?1.04:.88))*(theme&&!opening?(compact?1.11:1.16):1)*(layout.scale??1):.80;
    }else if(!custom){
      opacity=focus?1:state==='idle'?.26:.88;
      ratio=baseScale*(focus?1.08:state==='idle'?.82:1);
@@ -1433,7 +1441,7 @@ function render(lesson, step, idx, playTransition, opening){
  if(opening){
    out+=helpers.openingLabels(opening.signal,step.title,W,H,true);
  }else if(theme){
-   out+=atlas.heading(theme,idx,compact,esc)+atlas.details(theme,idx,W,H,compact);
+   out+=atlas.heading(theme,idx,compact,esc)+atlas.details(theme,idx,W,H,compact,step,esc);
    out+='<text class="iso-caption" x="'+(W/2)+'" y="'+(H-18)+'" text-anchor="middle" font-size="'+(compact?17:15)+'" font-weight="730" fill="'+theme.colors[0]+'">'+esc(shot[1])+'</text>';
  }else if(shot){
    out+='<ellipse cx="'+(W/2)+'" cy="'+(H*.58)+'" rx="'+(W*.36)+'" ry="'+(H*.29)+'" fill="'+board.accent+'" opacity=".045"/>'+

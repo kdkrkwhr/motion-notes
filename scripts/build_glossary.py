@@ -598,6 +598,37 @@ atlas = [
     ('Write Skew', '서로 다른 행을 쓰더라도 공통 조건을 서로 깨뜨리는 현상이다.', '같은 행 덮어쓰기가 없으므로 단일 행 갱신으로는 예방할 수 없다.', [('transaction-isolation-levels', 6)], []),
     ('Serializable 재시도', '직렬 실행으로 설명될 수 없는 트랜잭션을 실패시키고 처음부터 다시 실행한다.', 'SQLSTATE 40001에 트랜잭션 전체를 재시도하며 되돌릴 수 없는 외부 호출은 분리한다.', [('transaction-isolation-levels', 7)], []),
 ]
+atlas += [
+    ('p95 / p99', '상위 지연을 보여 주는 백분위입니다.', '특정 요청의 하위 호출을 알려 주지는 않습니다.', [('opentelemetry', 1)], []),
+    ('Trace', '요청 한 건의 경로를 묶은 기록입니다.', '서비스 여러 곳에서 생성된 Span이 같은 Trace ID로 이어집니다.', [('opentelemetry', 2), ('opentelemetry', 4)], []),
+    ('Span', '추적 안에 이름과 시작·종료 시간이 붙은 작업 한 구간입니다.', '부모와 자식 관계를 따라 요청 흐름을 복원합니다.', [('opentelemetry', 2), ('opentelemetry', 4)], []),
+    ('traceparent', '호출할 때 추적 정보를 전달하는 HTTP 헤더입니다.', 'Trace ID, 전달하는 부모 Span ID와 추적 플래그를 담습니다.', [('opentelemetry', 3), ('opentelemetry', 4)], []),
+    ('OTLP', '관측 데이터를 전송하는 OpenTelemetry 프로토콜입니다.', '호출 경로를 잇는 traceparent와, 기록을 내보내는 OTLP의 역할은 다릅니다.', [('opentelemetry', 5)], []),
+    ('OpenTelemetry Collector', '관측 데이터를 받아 처리한 뒤 다른 곳으로 전달하는 구성요소입니다.', 'Collector 자체가 분석·장기 저장 백엔드라는 뜻은 아닙니다.', [('opentelemetry', 5)], []),
+    ('Trace 워터폴', '요청 한 건의 작업들을 시작과 종료 시점으로 나열한 시간표입니다.', '병렬 실행 구간은 시간이 겹치므로 지속 시간을 단순 합산하지 않습니다.', [('opentelemetry', 6)], []),
+    ('Trace Sampling', '들어오는 요청 기록 중 보관할 일부를 고르는 방식입니다.', 'Tail Sampling은 수신한 Span을 모은 뒤 결정하며, 앞에서 버린 기록을 되살릴 수는 없습니다.', [('opentelemetry', 7)], []),
+    ('Cache Miss', '요청에 맞는 유효한 캐시 사본이 없는 상태입니다.', '중간 캐시도 사본이 없으면 원본에 요청합니다.', [('cloudfront', 1)], []),
+    ('Cache Hit', '원본에 가지 않고 유효한 캐시 사본을 쓰는 상태입니다.', '해당 엣지에서 같은 Cache Key가 유효한 사본을 가리켜야 합니다.', [('cloudfront', 2)], []),
+    ('Cache Key', '어느 응답 사본을 반환할지 고르는 식별자입니다.', '경로 외에 설정으로 선택한 쿼리 문자열, 헤더 또는 쿠키 등이 포함될 수 있습니다.', [('cloudfront', 3), ('cloudfront', 4)], []),
+    ('Cache Policy', '캐시 키와 캐시 보관 기간을 정하는 규칙입니다.', '응답을 실제로 바꾸는 항목은 키에서 제거하지 않습니다.', [('cloudfront', 4)], []),
+    ('304 Not Modified', '조건부 요청에 기존 사본을 다시 써도 된다고 알리는 HTTP 응답입니다.', '원본에 조회는 하되 콘텐츠 본문을 다시 보내지 않을 수 있습니다.', [('cloudfront', 5)], []),
+    ('Versioned URL', '내용이 바뀔 때 다른 URL로 배포하는 방식입니다.', '새 파일은 기존 URL의 사본과 별개로 캐시됩니다.', [('cloudfront', 6)], []),
+    ('Invalidation', '선택한 경로의 CDN 캐시 사본을 무효화하는 작업입니다.', 'CloudFront 무효화가 브라우저에 이미 저장된 사본까지 지우지는 않습니다.', [('cloudfront', 7)], []),
+    ('HTTP Upgrade', '현재 HTTP 연결에서 다른 프로토콜로 전환하는 절차입니다.', '이 레슨의 WebSocket 예시는 HTTP/1.1에서 101 Switching Protocols를 받습니다.', [('websocket', 1)], []),
+    ('WebSocket 프레임', '열린 WebSocket 연결에서 주고받는 프로토콜 단위입니다.', '두 방향의 데이터와 Ping, Pong 같은 제어 정보가 오갑니다.', [('websocket', 2)], []),
+    ('방 단위 전파', '같은 채팅방에 속한 연결에만 메시지를 보내는 앱 로직입니다.', '소켓이 여러 서버에 흩어져 있으면 이벤트를 서버 사이에도 전파합니다.', [('websocket', 3), ('websocket', 4)], []),
+    ('Ping / Pong', '연결이 살아 있는지 확인할 때 쓰는 제어 프레임입니다.', '브라우저의 WebSocket JavaScript API는 프로토콜 Ping/Pong을 직접 노출하지 않습니다.', [('websocket', 5)], []),
+    ('재연결 백오프', '실패할 때마다 다음 접속까지 기다리는 시간을 늘리는 방법입니다.', '무작위 지연을 섞으면 많은 클라이언트의 동시 재접속을 줄일 수 있습니다.', [('websocket', 6)], []),
+    ('재생 커서', '어느 메시지까지 연속으로 받았는지 나타내는 위치입니다.', '서버는 보관된 이력에서 커서 뒤를 읽고, 앱이 순서 및 중복을 처리합니다.', [('websocket', 6), ('websocket', 7)], []),
+    ('SendMessage', 'Amazon SQS 큐에 작업 메시지를 넣는 요청입니다.', 'API의 접수 성공은 작업의 실행 성공과 다릅니다.', [('amazon-sqs', 1)], []),
+    ('Visibility Timeout', '메시지를 수신한 뒤 다른 작업자에게 잠시 숨기는 시간입니다.', '메시지가 삭제되지 않고 제한 시간이 지나면 다시 수신할 수 있습니다.', [('amazon-sqs', 2), ('amazon-sqs', 3), ('amazon-sqs', 4)], []),
+    ('Receipt Handle', '현재 수신 건을 삭제하거나 가시성 시간을 변경하는 데 사용하는 값입니다.', '같은 메시지를 다시 받을 때도 새 값이 나오므로 최근 수신의 값을 사용합니다.', [('amazon-sqs', 2), ('amazon-sqs', 5), ('amazon-sqs', 6)], []),
+    ('DeleteMessage', '작업이 끝난 메시지를 큐에서 삭제합니다.', '결과를 먼저 저장하고 현재 Receipt Handle로 삭제합니다.', [('amazon-sqs', 6)], []),
+    ('at-least-once', '적어도 한 번 전달하되 중복 전달이 생길 수 있는 방식입니다.', '외부 결과에 별도의 멱등 처리가 필요합니다.', [('amazon-sqs', 7)], []),
+    ('멱등성 (Idempotency)', '중복 처리를 하더라도 결과가 한 번과 같은 성질입니다.', '동일한 작업 ID는 같은 결과만 남도록 저장에서 보호합니다.', [('amazon-sqs', 7)], []),
+    ('DLQ', '주 반복 처리에서 제외한 실패 메시지를 보관하는 대기열입니다.', '한도를 초과한 메시지를 분리해 원인을 조사합니다.', [('amazon-sqs', 8)], []),
+    ('maxReceiveCount', 'DLQ 이동 기준으로 사용되는 수신 횟수 한도입니다.', '재시도할 기회를 주고 실패가 반복되면 본래 큐에서 격리합니다.', [('amazon-sqs', 8)], []),
+]
 by_term = {term["term"].strip().casefold(): term for term in T}
 for name, short, detail, refs, aliases in atlas:
     key = name.strip().casefold()

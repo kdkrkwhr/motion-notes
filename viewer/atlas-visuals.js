@@ -4,6 +4,10 @@
 "use strict";
 
 const sets = {
+  "opentelemetry": ["OpenTelemetry","DISTRIBUTED TRACING","#172337","#a6c3ff","#6ce0ba","#ffc987","signal","DFULRSD",["checkout","collector","waterfall"]],
+  "cloudfront": ["CloudFront","EDGE CACHE","#122c33","#8fdfd0","#9cc9ff","#ffbf88","crate","DULSFRL",["edge","key","origin"]],
+  "websocket": ["WebSocket","PERSISTENT CONNECTION","#261d35","#dcc4ff","#83e1bd","#ffb5a0","http","ULRDFSU",["alice","bob","relay","history"]],
+  "amazon-sqs": ["Amazon SQS","MANAGED WORK QUEUE","#2b2218","#ffd089","#8be2c4","#a9c6ff","event","DUSFRLDU",["queue","worker-b","dlq"]],
   "llm-models": ["LLM 모델","MODEL ROLES","#201a34","#c3a8f6","#a1dfc8","#ffd091","choice","DFULRSFR",["generate","embed","rank","extract"]],
   "nginx": ["Nginx","WEB SERVER · REVERSE PROXY","#132921","#89dfaa","#a9ceef","#efb580","http","DLURFSD",["gateway","files","cert","a"]],
   "prometheus-grafana": ["Prometheus & Grafana","SCRAPE · QUERY · ALERT","#2b211e","#ffc285","#8bdeda","#a7b6ef","sheet","DRFLUSR",["prom","dash","rule","alerts"]],
@@ -66,8 +70,38 @@ function theme(id) {
   return {id,name,eyebrow,bg,colors:[primary,secondary,tertiary,"#a3bbd3"],payload,poses,focus};
 }
 
+const technicalStories = {
+  opentelemetry: new Set([5]),
+  cloudfront: new Set([0, 1, 4]),
+  websocket: new Set([0, 4]),
+  "amazon-sqs": new Set([1, 2, 3, 5, 7])
+};
+
+function technicalLayout(shot, width, height, docked, mobile) {
+  const used = Object.create(null);
+  const rows = shot[0].split(" / ").flatMap(row => {
+    const ids = row.split(" ");
+    return ids.length > 3 ? [ids.slice(0, Math.ceil(ids.length / 2)), ids.slice(Math.ceil(ids.length / 2))] : [ids];
+  });
+  rows.forEach((row, r) => {
+    const y = rows.length === 1 ? (docked ? .46 : .49) :
+      r === 0 ? (mobile ? .34 : .445) : (docked ? .59 : (mobile ? .72 : .745));
+    const gap = width * (row.length === 2 ? .47 : .30);
+    row.forEach((id, j) => {
+      const columns = row.length === 1 ? 0 : j - (row.length - 1) / 2;
+      let x = width / 2 + columns * gap;
+      if (!mobile && rows.length === 2 && row.length === 2) {
+        if (rows[0].length === 2 && rows[1].length === 2) x = width * (r === 0 ? [.18,.60][j] : [.40,.82][j]);
+        else if (rows[1-r].length === 3) x = width * [.34,.66][j];
+      }
+      used[id] = [Math.round(x), Math.round(height * y + (j % 2) * 8)];
+    });
+  });
+  return {width, height, byId:used, scale: rows.length === 1 ? 1 : .87};
+}
 function layout(shot, mobile, t, i) {
   const width=mobile?560:850, height=mobile?628:480;
+  if (Object.hasOwn(technicalStories, t.id)) return technicalLayout(shot, width, height, technicalStories[t.id].has(i), mobile);
   const actors=shot[0].replaceAll("/", " ").trim().split(/\s+/);
   const p=t.poses[i]||"D";
   const order={D:[0,1,2,3,4,5],U:[3,4,2,0,1,5],L:[0,2,1,3,4,5],R:[1,3,0,4,2,5],F:[2,0,1,3,4,5],S:[0,4,1,3,2,5]}[p];
@@ -150,7 +184,45 @@ function payload(t,c) {
   if(t.payload==="column"||t.payload==="score"||t.payload==="snapshot")return '<path d="M0 -9 10 0 0 9 -10 0Z" fill="'+c+'"'+outlined+'/><path d="M-4 0H4M0 -4V4" stroke="#1e334c" stroke-width="1.4"/>';
   return '<path d="M-12 0h5l4 -7 5 14 4 -7h6" fill="none" stroke="'+c+'" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
 }
-function details(t,i,w,h,mobile) {
+function technicalDetail(t,i,w,h,mobile,step,esc) {
+  if (!technicalStories[t.id]?.has(i)) return "";
+  const panelW=mobile?450:490,x=(w-panelW)/2,y=h-119;
+  const [accent,good,warn]=t.colors;
+  const tx=(text,l,top,sz=14,fill="#edf4ff")=>'<text x="'+l+'" y="'+top+'" fill="'+fill+'" font-size="'+sz+'" font-weight="660">'+esc(text)+'</text>';
+  let art="", title="";
+  if(t.id==="opentelemetry"){
+    title="요청 하나의 Trace · 예시";
+    // The lesson's illustrated trace spans are distinct from its p95 population metric.
+    const bars=[["주문",0,900,accent],["결제",50,780,warn],["재고",60,55,good]];
+    const max=Math.max(1,...bars.map(row=>row[1]+row[2]));
+    art=bars.map(([label,start,amount,color],j)=>{
+      const top=28+16*j, scale=(panelW-153)/max;
+      return tx(label,15,top+8,11)+
+        '<rect x="'+(90+start*scale)+'" y="'+top+'" width="'+(amount*scale)+'" height="10" rx="4" fill="'+color+'"/>'+
+        tx(amount+" ms",panelW-54,top+8,11,color);
+    }).join("");
+  }else{
+    const states=t.id==="cloudfront"
+      ? {0:["캐시가 비어 있음","MISS","원본 조회",warn],1:["저장된 이미지","HIT","엣지에서 응답",good],4:["만료된 이미지","재검증","원본 304",accent]}
+      : t.id==="websocket"
+        ? {0:["HTTP 요청","101","연결 유지",good],4:["서버 Ping","응답 없음","끊긴 연결 정리",accent]}
+        : {1:["메시지 수신","숨김","다른 작업자에 비노출",accent],2:["작업자 종료","대기","타임아웃 진행",warn],
+           3:["타임아웃 경과","재노출","다른 작업자 수신 가능",good],5:["작업 성공","삭제","재노출하지 않음",good],7:["실패 반복","격리","DLQ로 이동",warn]};
+    const [left,code,right,color]=states[i];
+    title=t.id==="cloudfront"?"엣지 캐시 상태":t.id==="websocket"?"연결 상태":"메시지 상태";
+    const mid=panelW/2;
+    art=tx(left,15,54,15)+
+      '<rect x="'+(mid-47)+'" y="32" width="94" height="32" rx="16" fill="#172436" stroke="'+color+'" stroke-opacity=".65"/>'+
+      '<path d="M'+(mid-65)+' 48 H'+(mid-53)+' m-5 -4 l5 4 -5 4 M'+(mid+52)+' 48 H'+(mid+65)+' m-5 -4 l5 4 -5 4" fill="none" stroke="'+color+'" stroke-width="1.7"/>'+
+      '<text x="'+mid+'" y="53" text-anchor="middle" fill="'+color+'" font-size="15" font-weight="790">'+esc(code)+'</text>'+
+      tx(right,mid+74,54,15);
+  }
+  return '<g class="atlas-scorecard" data-technical-story="'+t.id+'"><g transform="translate('+x+','+y+')">'+
+    '<rect width="'+panelW+'" height="78" rx="12" fill="#131d2c" stroke="'+accent+'" stroke-opacity=".50"/>'+
+    tx(title,15,20,13,accent)+art+'</g></g>';
+}
+function details(t,i,w,h,mobile,step,esc) {
+  if (Object.hasOwn(technicalStories, t.id)) return technicalDetail(t,i,w,h,mobile,step,esc);
   const y=h-(mobile?115:101);
   if(t.id==="llm-models"&&i===3){
     const width=mobile?420:455,left=(w-width)/2,top=h-121;

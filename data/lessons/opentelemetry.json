@@ -1,0 +1,838 @@
+{
+  "id": "opentelemetry",
+  "title": "OpenTelemetry",
+  "subtitle": "지표에서 분산 추적까지 · Trace · Span · Context · OTLP",
+  "summary": "주문 API가 늦다는 지표에서 출발해 결제와 재고 호출을 하나의 Trace로 이어 봅니다. 컨텍스트가 끊긴 장면과 Collector 수집을 지나, 병렬 Span을 읽어 실제 대기 구간을 찾습니다. 지연과 수집량은 모두 가상 예시입니다.",
+  "opening": {
+    "signal": "p95만으론 어느 호출이 느린지 모릅니다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "shopper",
+          "label": "사용자",
+          "icon": "user",
+          "x": 65,
+          "y": 226,
+          "w": 184,
+          "h": 94
+        },
+        {
+          "id": "checkout",
+          "label": "주문 API",
+          "icon": "server",
+          "x": 326,
+          "y": 226,
+          "w": 184,
+          "h": 94
+        },
+        {
+          "id": "pay",
+          "label": "결제 API",
+          "icon": "chip",
+          "x": 640,
+          "y": 108,
+          "w": 184,
+          "h": 94
+        },
+        {
+          "id": "inventory",
+          "label": "재고 API",
+          "icon": "database",
+          "x": 640,
+          "y": 330,
+          "w": 184,
+          "h": 94
+        }
+      ],
+      "edges": [
+        {
+          "id": "request",
+          "from": "shopper",
+          "to": "checkout",
+          "label": "주문 요청",
+          "kind": "sync"
+        },
+        {
+          "id": "payment",
+          "from": "checkout",
+          "to": "pay",
+          "label": "결제 호출",
+          "kind": "sync"
+        },
+        {
+          "id": "stock",
+          "from": "checkout",
+          "to": "inventory",
+          "label": "재고 조회",
+          "kind": "sync"
+        }
+      ]
+    },
+    "scene": {
+      "title": "주문이 늦다, 어디서 기다렸을까",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "주문 API가 결제와 재고를 동시에 부릅니다. 전체 응답이 느린 건 알지만 요청 한 건의 호출 경로를 연결하지 않아서 어느 곳에서 기다렸는지는 알 수 없습니다. 이 레슨의 수치는 모두 설명을 위한 가상 예시입니다.",
+      "keyIdea": "지표로 이상을 감지하고, 같은 요청의 Trace를 따라 병목 후보를 찾습니다.",
+      "nodes": {
+        "shopper": "active",
+        "checkout": "warn",
+        "pay": "active",
+        "inventory": "active"
+      },
+      "edges": {
+        "request": "warn",
+        "payment": "active",
+        "stock": "active"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 2,
+          "duration": 2200,
+          "color": "warn"
+        },
+        {
+          "edge": "payment",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "stock",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        }
+      ]
+    }
+  },
+  "level": "intermediate",
+  "minutes": 10,
+  "tags": [
+    "OpenTelemetry",
+    "분산 추적",
+    "Trace",
+    "Span",
+    "OTLP",
+    "관측성"
+  ],
+  "source": {
+    "title": "OpenTelemetry 공식 문서 · Traces",
+    "url": "https://opentelemetry.io/docs/concepts/signals/traces/"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "shopper",
+        "label": "사용자",
+        "icon": "user",
+        "x": 68,
+        "y": 290,
+        "w": 184,
+        "h": 94,
+        "sub": "주문 요청"
+      },
+      {
+        "id": "checkout",
+        "label": "주문 API",
+        "icon": "server",
+        "x": 350,
+        "y": 290,
+        "w": 184,
+        "h": 94,
+        "sub": "Trace를 시작"
+      },
+      {
+        "id": "pay",
+        "label": "결제 API",
+        "icon": "chip",
+        "x": 636,
+        "y": 84,
+        "w": 184,
+        "h": 94,
+        "sub": "결제 호출"
+      },
+      {
+        "id": "inventory",
+        "label": "재고 API",
+        "icon": "database",
+        "x": 636,
+        "y": 265,
+        "w": 184,
+        "h": 94,
+        "sub": "재고 조회"
+      },
+      {
+        "id": "spans",
+        "label": "Span 묶음",
+        "icon": "tray",
+        "x": 636,
+        "y": 455,
+        "w": 184,
+        "h": 94,
+        "sub": "Trace ID로 연결"
+      },
+      {
+        "id": "monitor",
+        "label": "지표 화면",
+        "icon": "bell",
+        "x": 64,
+        "y": 78,
+        "w": 184,
+        "h": 94,
+        "sub": "주문 API p95"
+      },
+      {
+        "id": "collector",
+        "label": "Collector",
+        "icon": "queue",
+        "x": 903,
+        "y": 265,
+        "w": 184,
+        "h": 94,
+        "sub": "수신 · 처리 · 내보내기"
+      },
+      {
+        "id": "backend",
+        "label": "Trace 저장소",
+        "icon": "database",
+        "x": 1172,
+        "y": 265,
+        "w": 184,
+        "h": 94,
+        "sub": "수집 후 저장 · 조회"
+      },
+      {
+        "id": "waterfall",
+        "label": "Trace 타임라인",
+        "icon": "table",
+        "x": 1172,
+        "y": 484,
+        "w": 184,
+        "h": 94,
+        "sub": "시작 시각 · 실행 구간"
+      }
+    ],
+    "edges": [
+      {
+        "id": "request",
+        "from": "shopper",
+        "to": "checkout",
+        "label": "주문 요청",
+        "kind": "sync"
+      },
+      {
+        "id": "metric",
+        "from": "checkout",
+        "to": "monitor",
+        "label": "p95 집계",
+        "kind": "data"
+      },
+      {
+        "id": "payment",
+        "from": "checkout",
+        "to": "pay",
+        "label": "결제 호출",
+        "kind": "sync"
+      },
+      {
+        "id": "stock",
+        "from": "checkout",
+        "to": "inventory",
+        "label": "재고 조회",
+        "kind": "sync"
+      },
+      {
+        "id": "root-span",
+        "from": "checkout",
+        "to": "spans",
+        "label": "주문 Span",
+        "kind": "data"
+      },
+      {
+        "id": "pay-span",
+        "from": "pay",
+        "to": "spans",
+        "label": "결제 Span",
+        "kind": "data"
+      },
+      {
+        "id": "inv-span",
+        "from": "inventory",
+        "to": "spans",
+        "label": "재고 Span",
+        "kind": "data"
+      },
+      {
+        "id": "app-export",
+        "from": "checkout",
+        "to": "collector",
+        "label": "OTLP",
+        "kind": "async"
+      },
+      {
+        "id": "pay-export",
+        "from": "pay",
+        "to": "collector",
+        "label": "OTLP",
+        "kind": "async"
+      },
+      {
+        "id": "inv-export",
+        "from": "inventory",
+        "to": "collector",
+        "label": "OTLP",
+        "kind": "async"
+      },
+      {
+        "id": "backend-export",
+        "from": "collector",
+        "to": "backend",
+        "label": "Trace 내보내기",
+        "kind": "async"
+      },
+      {
+        "id": "query",
+        "from": "backend",
+        "to": "waterfall",
+        "label": "Trace 조회",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "p95",
+      "label": "주문 p95 · 가상",
+      "unit": "ms",
+      "format": "int",
+      "max": 1200,
+      "betterWhen": "lower",
+      "hint": "같은 관측 구간의 주문 응답 지연. Trace를 붙인다고 빨라지지 않습니다."
+    },
+    {
+      "id": "linked",
+      "label": "연결된 서비스 Span",
+      "unit": "개",
+      "format": "int",
+      "max": 3,
+      "betterWhen": "higher",
+      "hint": "관측 대상 주문 한 건의 서비스 Span만 셉니다. 전송용 클라이언트 Span 등은 생략합니다."
+    },
+    {
+      "id": "retained",
+      "label": "저장된 Trace · 예시",
+      "unit": "개",
+      "format": "int",
+      "max": 10,
+      "betterWhen": "higher",
+      "hint": "장면에서 저장된 예시만 셉니다. 늘릴수록 저장 비용도 증가합니다."
+    },
+    {
+      "id": "located",
+      "label": "확인한 대기 구간",
+      "unit": "곳",
+      "format": "int",
+      "max": 1,
+      "betterWhen": "higher",
+      "hint": "Trace에서 확인한 주문 지연의 주된 대기 구간입니다."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "지연 지표",
+      "title": "주문이 느려졌다는 신호",
+      "subtitle": "Metric은 상황을 좁힌다",
+      "narrative": "대시보드가 주문 API의 p95 응답 시간 920ms를 보여줍니다. 주문이 느린 건 알지만 사용자 요청 한 건이 결제와 재고에서 각각 얼마나 기다렸는지는 이 집계만으론 알 수 없습니다.",
+      "keyIdea": "Metric은 느린 시점과 서비스를 찾는 데 유용하고, 개별 요청 경로는 분산 추적으로 확인합니다.",
+      "learn": [
+        "p95와 한 요청의 시간 구분하기"
+      ],
+      "nodes": {
+        "shopper": "active",
+        "checkout": "warn",
+        "pay": "idle",
+        "inventory": "idle",
+        "spans": "idle",
+        "monitor": "active",
+        "collector": "idle",
+        "backend": "idle",
+        "waterfall": "idle"
+      },
+      "edges": {
+        "request": "warn",
+        "metric": "ok",
+        "payment": "idle",
+        "stock": "idle",
+        "root-span": "idle",
+        "pay-span": "idle",
+        "inv-span": "idle",
+        "app-export": "idle",
+        "pay-export": "idle",
+        "inv-export": "idle",
+        "backend-export": "idle",
+        "query": "idle"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 2,
+          "duration": 1900,
+          "color": "warn"
+        },
+        {
+          "edge": "metric",
+          "count": 1,
+          "duration": 2350,
+          "color": "ok",
+          "label": "p95 920ms"
+        }
+      ],
+      "metrics": {
+        "p95": 920,
+        "linked": 0,
+        "retained": 0,
+        "located": 0
+      },
+      "highlights": [
+        "monitor"
+      ],
+      "callouts": [
+        {
+          "node": "monitor",
+          "text": "주문 p95 920ms",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "shortTitle": "주문 Span",
+      "title": "주문 API가 첫 Span을 만든다",
+      "subtitle": "Trace는 관련 Span으로 이루어진다",
+      "narrative": "선택한 주문의 전체 응답 시간은 900ms입니다. 주문 API가 시작과 종료 시각을 기록한 Span 하나를 만들고 Trace ID를 부여합니다. p95는 여러 요청의 집계라 이 한 건과 값이 같을 필요는 없습니다.",
+      "keyIdea": "Trace는 한 요청의 기록 묶음이고, Span은 그 안에서 이름과 시간이 붙은 작업 한 구간입니다.",
+      "learn": [
+        "Trace와 Span의 역할 구분하기"
+      ],
+      "nodes": {
+        "shopper": "active",
+        "checkout": "active",
+        "pay": "idle",
+        "inventory": "idle",
+        "spans": "ok",
+        "monitor": "idle",
+        "collector": "idle",
+        "backend": "idle",
+        "waterfall": "idle"
+      },
+      "edges": {
+        "request": "active",
+        "metric": "idle",
+        "payment": "idle",
+        "stock": "idle",
+        "root-span": "active",
+        "pay-span": "idle",
+        "inv-span": "idle",
+        "app-export": "idle",
+        "pay-export": "idle",
+        "inv-export": "idle",
+        "backend-export": "idle",
+        "query": "idle"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "root-span",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent",
+          "label": "trace A · span 1"
+        }
+      ],
+      "metrics": {
+        "p95": 920,
+        "linked": 1,
+        "retained": 0,
+        "located": 0
+      },
+      "highlights": [
+        "spans"
+      ],
+      "callouts": [
+        {
+          "node": "spans",
+          "text": "주문 Span 900ms",
+          "tone": "accent"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "shortTitle": "끊긴 결제 경로",
+      "title": "결제 호출만 별도 Trace로 기록된다",
+      "subtitle": "업무 호출 성공과 추적 연결은 별개",
+      "narrative": "재고 호출에는 traceparent가 전달되어 주문과 같은 Trace 아래에 재고 Span이 붙습니다. 결제 호출은 성공했지만 추적 컨텍스트가 빠져 결제 쪽 계측이 새 Trace를 시작합니다. 그래서 주문 Trace에는 결제 구간이 보이지 않습니다.",
+      "keyIdea": "HTTP 호출이 성공하더라도 추적 컨텍스트를 전달하지 않으면 서비스 사이 추적이 끊깁니다.",
+      "learn": [
+        "traceparent 누락 시 연결이 끊기는 이유 확인하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "checkout": "active",
+        "pay": "warn",
+        "inventory": "ok",
+        "spans": "warn",
+        "monitor": "idle",
+        "collector": "idle",
+        "backend": "idle",
+        "waterfall": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "metric": "idle",
+        "payment": "warn",
+        "stock": "ok",
+        "root-span": "idle",
+        "pay-span": "idle",
+        "inv-span": "ok",
+        "app-export": "idle",
+        "pay-export": "idle",
+        "inv-export": "idle",
+        "backend-export": "idle",
+        "query": "idle"
+      },
+      "packets": [
+        {
+          "edge": "stock",
+          "count": 1,
+          "duration": 1250,
+          "color": "ok",
+          "label": "traceparent 포함"
+        },
+        {
+          "edge": "payment",
+          "count": 1,
+          "duration": 1950,
+          "color": "warn",
+          "label": "traceparent 없음"
+        },
+        {
+          "edge": "inv-span",
+          "count": 1,
+          "duration": 1450,
+          "color": "ok",
+          "label": "재고 Span"
+        }
+      ],
+      "metrics": {
+        "p95": 920,
+        "linked": 2,
+        "retained": 0,
+        "located": 0
+      },
+      "highlights": [
+        "pay"
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "업무 호출 성공 · 추적 끊김",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "shortTitle": "컨텍스트 전파",
+      "title": "결제도 주문과 같은 Trace에 붙는다",
+      "subtitle": "Trace ID는 같고 Span ID는 다르다",
+      "narrative": "재현 요청에서 주문 쪽 계측이 HTTP 헤더 traceparent에 컨텍스트를 넣고 결제 쪽이 읽었습니다. 결제와 재고는 주문과 같은 Trace ID를 갖되 각각 고유한 Span ID를 가집니다. 단순화를 위해 내부 클라이언트 Span은 그림에서 생략했습니다.",
+      "keyIdea": "Trace ID로 한 요청에 속한 Span을 묶고, 부모 Span ID로 호출 관계를 복원합니다.",
+      "learn": [
+        "서비스 경계의 Span 연결 확인하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "checkout": "ok",
+        "pay": "ok",
+        "inventory": "ok",
+        "spans": "active",
+        "monitor": "idle",
+        "collector": "idle",
+        "backend": "idle",
+        "waterfall": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "metric": "idle",
+        "payment": "ok",
+        "stock": "idle",
+        "root-span": "idle",
+        "pay-span": "ok",
+        "inv-span": "ok",
+        "app-export": "idle",
+        "pay-export": "idle",
+        "inv-export": "idle",
+        "backend-export": "idle",
+        "query": "idle"
+      },
+      "packets": [
+        {
+          "edge": "payment",
+          "count": 1,
+          "duration": 1500,
+          "color": "ok",
+          "label": "traceparent 포함"
+        },
+        {
+          "edge": "pay-span",
+          "count": 1,
+          "duration": 1540,
+          "color": "ok",
+          "label": "trace A · span 3"
+        },
+        {
+          "edge": "inv-span",
+          "count": 1,
+          "duration": 1280,
+          "color": "ok",
+          "label": "trace A · span 2"
+        }
+      ],
+      "metrics": {
+        "p95": 920,
+        "linked": 3,
+        "retained": 0,
+        "located": 0
+      },
+      "highlights": [
+        "spans"
+      ],
+      "callouts": [
+        {
+          "node": "spans",
+          "text": "같은 Trace에 서비스 Span 3개",
+          "tone": "ok"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "shortTitle": "Collector",
+      "title": "Span을 Collector에 보낸다",
+      "subtitle": "업무 HTTP와 관측 데이터 전송을 분리",
+      "narrative": "애플리케이션 SDK는 기록한 Span을 이 예시에서 OTLP로 Collector에 보냅니다. Collector는 관측 데이터를 수신하고 설정한 처리기를 거쳐 Trace 저장소로 내보냅니다. Trace를 저장하고 조회할 백엔드는 별도입니다.",
+      "keyIdea": "traceparent는 요청 경로에서 추적 정보를 이어주고, OTLP는 기록한 관측 데이터를 전송합니다.",
+      "learn": [
+        "추적 컨텍스트 전파와 OTLP 내보내기 구분하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "checkout": "ok",
+        "pay": "ok",
+        "inventory": "ok",
+        "spans": "idle",
+        "monitor": "idle",
+        "collector": "active",
+        "backend": "ok",
+        "waterfall": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "metric": "idle",
+        "payment": "idle",
+        "stock": "idle",
+        "root-span": "idle",
+        "pay-span": "idle",
+        "inv-span": "idle",
+        "app-export": "ok",
+        "pay-export": "ok",
+        "inv-export": "ok",
+        "backend-export": "active",
+        "query": "idle"
+      },
+      "packets": [
+        {
+          "edge": "app-export",
+          "count": 1,
+          "duration": 1850,
+          "color": "ok"
+        },
+        {
+          "edge": "pay-export",
+          "count": 1,
+          "duration": 1750,
+          "color": "ok"
+        },
+        {
+          "edge": "inv-export",
+          "count": 1,
+          "duration": 1600,
+          "color": "ok"
+        },
+        {
+          "edge": "backend-export",
+          "count": 1,
+          "duration": 2050,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "p95": 920,
+        "linked": 3,
+        "retained": 1,
+        "located": 0
+      },
+      "highlights": [
+        "collector"
+      ],
+      "callouts": [
+        {
+          "node": "collector",
+          "text": "수신 → 처리 → 내보내기",
+          "tone": "accent"
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "shortTitle": "병목 구간 읽기",
+      "title": "타임라인에서 결제 대기를 확인한다",
+      "subtitle": "Span 길이보다 시작과 종료 시각을 같이 본다",
+      "narrative": "주문 Span은 0~900ms, 재고 Span은 60~115ms라 먼저 끝납니다. 동시에 시작된 두 작업 중 결제 Span이 50~830ms를 차지해 주문이 더 오래 기다린 구간입니다. 결제 내부에서 무엇이 느렸는지는 자식 Span을 더 확인해야 합니다.",
+      "keyIdea": "병렬 호출의 Span을 합산하지 말고 응답 완료를 늦춘 경로를 먼저 봅니다.",
+      "learn": [
+        "Trace 워터폴에서 병렬 구간과 대기 경로 읽기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "checkout": "idle",
+        "pay": "idle",
+        "inventory": "idle",
+        "spans": "idle",
+        "monitor": "warn",
+        "collector": "idle",
+        "backend": "ok",
+        "waterfall": "active"
+      },
+      "edges": {
+        "request": "idle",
+        "metric": "idle",
+        "payment": "idle",
+        "stock": "idle",
+        "root-span": "idle",
+        "pay-span": "idle",
+        "inv-span": "idle",
+        "app-export": "idle",
+        "pay-export": "idle",
+        "inv-export": "idle",
+        "backend-export": "idle",
+        "query": "warn"
+      },
+      "packets": [
+        {
+          "edge": "query",
+          "count": 2,
+          "duration": 1950,
+          "color": "warn",
+          "label": "결제 780ms"
+        }
+      ],
+      "metrics": {
+        "p95": 920,
+        "linked": 3,
+        "retained": 1,
+        "located": 1
+      },
+      "highlights": [
+        "waterfall"
+      ],
+      "callouts": [
+        {
+          "node": "waterfall",
+          "text": "결제 780ms · 재고 55ms",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "n": 7,
+      "shortTitle": "샘플링",
+      "title": "필요한 Trace를 선별해 남긴다",
+      "subtitle": "수집량과 놓치는 요청 사이의 균형",
+      "narrative": "이 샘플링 예시에선 주문 10건의 Span을 Collector에 받아 지연이 큰 Trace 한 건과 정상 비교군 한 건을 저장합니다. Tail Sampling은 전송받은 Span을 모아 결정할 수 있지만 버퍼 비용이 들며, SDK에서 애초에 보내지 않은 Span을 되살릴 수는 없습니다.",
+      "keyIdea": "모든 Trace를 보관하지 않을 때는 오류와 느린 요청을 얼마나 놓칠지까지 고려해 샘플링합니다.",
+      "learn": [
+        "Tail Sampling의 관측 범위와 비용 같이 보기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "checkout": "idle",
+        "pay": "idle",
+        "inventory": "idle",
+        "spans": "idle",
+        "monitor": "idle",
+        "collector": "warn",
+        "backend": "active",
+        "waterfall": "ok"
+      },
+      "edges": {
+        "request": "idle",
+        "metric": "idle",
+        "payment": "idle",
+        "stock": "idle",
+        "root-span": "idle",
+        "pay-span": "idle",
+        "inv-span": "idle",
+        "app-export": "idle",
+        "pay-export": "idle",
+        "inv-export": "idle",
+        "backend-export": "ok",
+        "query": "active"
+      },
+      "packets": [
+        {
+          "edge": "backend-export",
+          "count": 2,
+          "duration": 1950,
+          "color": "ok",
+          "label": "10건 중 2건 보관"
+        },
+        {
+          "edge": "query",
+          "count": 1,
+          "duration": 1500,
+          "color": "accent",
+          "label": "느린 요청과 정상 비교"
+        }
+      ],
+      "metrics": {
+        "p95": 920,
+        "linked": 3,
+        "retained": 2,
+        "located": 1
+      },
+      "highlights": [
+        "collector"
+      ],
+      "callouts": [
+        {
+          "node": "collector",
+          "text": "수집 10건 → 예시 보관 2건",
+          "tone": "accent"
+        }
+      ]
+    }
+  ]
+}

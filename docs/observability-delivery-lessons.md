@@ -1,0 +1,8 @@
+# 기술 도감: 관측 · 전송 레슨 참고 자료
+
+각 시나리오의 숫자는 동작을 설명하는 가상 예시이며 성능 벤치마크나 서비스 보장이 아닙니다.
+
+- **OpenTelemetry:** [Trace와 Span](https://opentelemetry.io/docs/concepts/signals/traces/), [Context propagation](https://opentelemetry.io/docs/concepts/context-propagation/), [Collector](https://opentelemetry.io/docs/collector/), [Sampling](https://opentelemetry.io/docs/concepts/sampling/). 수집과 전송이 곧 장기 저장·조회는 아닙니다. Trace가 모든 요청을 담는다고 가정하지 않습니다.
+- **CloudFront:** [요청 경로](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/HowCloudFrontWorks.html), [캐시 키](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html), [만료](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html), [무효화와 버전 파일명 비교](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Invalidation.html). 이 레슨은 공개 정적 이미지의 공유 캐시만 다룹니다. 원본에 값을 전달하는 것과 캐시 키에 포함하는 것은 별도입니다. [최소 TTL이 0보다 크면 원본의 private/no-store 지시를 무시할 수 있으므로](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cache-key-understand-cache-policy.html), 개인별 응답은 별도의 캐시 비활성화 동작으로 분리합니다.
+- **WebSocket:** [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455) 및 [WHATWG WebSockets API](https://websockets.spec.whatwg.org/). 예시 핸드셰이크는 HTTP/1.1입니다. 방 범위 전파, 재시도, 메시지 재생은 애플리케이션이 직접 설계합니다.
+- **Amazon SQS:** [Visibility Timeout](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html), [Standard Queue의 적어도 한 번 전달](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/standard-queues-at-least-once-delivery.html), [DLQ](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html). 큐 삭제와 외부 부작용의 성공을 혼동하지 않고, 멱등 처리를 별도로 둡니다.

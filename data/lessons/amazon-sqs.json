@@ -1,0 +1,722 @@
+{
+  "id": "amazon-sqs",
+  "title": "Amazon SQS",
+  "subtitle": "Visibility Timeout · 재시도 · 멱등 처리 · DLQ",
+  "summary": "썸네일 작업을 Standard Queue로 넘기고, 작업자가 중단돼도 작업을 다시 받을 수 있는 흐름을 재현합니다. 숫자는 가상의 단일 작업을 그린 예시이며 CloudWatch 실측치가 아닙니다.",
+  "opening": {
+    "signal": "변환이 밀리면 브라우저도 대기",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "client",
+          "label": "업로더",
+          "icon": "user",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "api",
+          "label": "업로드 API",
+          "icon": "server",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "converter",
+          "label": "이미지 변환기",
+          "icon": "chip",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "send",
+          "from": "client",
+          "to": "api",
+          "label": "이미지 업로드",
+          "kind": "sync"
+        },
+        {
+          "id": "convert",
+          "from": "api",
+          "to": "converter",
+          "label": "완료 응답 대기",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "이미지 변환이 업로드를 막는다",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "업로드한 파일은 이미 저장됐는데 API가 썸네일까지 기다립니다. 큰 이미지가 몰리면 변환이 밀리고, 업로더는 접수 응답조차 늦게 받습니다.",
+      "keyIdea": "접수와 변환 완료를 나눌 수 있다면, 느린 변환을 요청 경로 밖의 작업 큐로 옮길 수 있습니다.",
+      "nodes": {
+        "client": "active",
+        "api": "warn",
+        "converter": "error"
+      },
+      "edges": {
+        "send": "ok",
+        "convert": "error"
+      },
+      "packets": [
+        {
+          "edge": "send",
+          "count": 2,
+          "duration": 1020,
+          "label": "이미지 업로드",
+          "color": "ok",
+          "stagger": 510
+        },
+        {
+          "edge": "convert",
+          "count": 3,
+          "duration": 2850,
+          "label": "완료까지 대기",
+          "color": "error",
+          "stagger": 950
+        }
+      ]
+    }
+  },
+  "level": "intermediate",
+  "minutes": 10,
+  "stage": {
+    "width": 1400,
+    "height": 640,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "업로더",
+        "icon": "user",
+        "x": 60,
+        "y": 83
+      },
+      {
+        "id": "api",
+        "label": "업로드 API",
+        "icon": "server",
+        "x": 344,
+        "y": 83
+      },
+      {
+        "id": "queue",
+        "label": "SQS 작업 큐",
+        "icon": "queue",
+        "x": 630,
+        "y": 83,
+        "sub": "Standard queue"
+      },
+      {
+        "id": "worker-a",
+        "label": "작업자 A",
+        "icon": "chip",
+        "x": 948,
+        "y": 30
+      },
+      {
+        "id": "worker-b",
+        "label": "작업자 B",
+        "icon": "server",
+        "x": 948,
+        "y": 235
+      },
+      {
+        "id": "result",
+        "label": "결과 저장소",
+        "icon": "database",
+        "x": 1185,
+        "y": 235
+      },
+      {
+        "id": "dlq",
+        "label": "실패 격리 큐",
+        "icon": "queue",
+        "x": 631,
+        "y": 450,
+        "sub": "Dead-letter queue"
+      }
+    ],
+    "edges": [
+      {
+        "id": "upload",
+        "from": "client",
+        "to": "api",
+        "label": "접수 요청",
+        "kind": "sync"
+      },
+      {
+        "id": "enqueue",
+        "from": "api",
+        "to": "queue",
+        "label": "SendMessage",
+        "kind": "async"
+      },
+      {
+        "id": "poll-a",
+        "from": "worker-a",
+        "to": "queue",
+        "label": "ReceiveMessage",
+        "kind": "async"
+      },
+      {
+        "id": "poll-b",
+        "from": "worker-b",
+        "to": "queue",
+        "label": "ReceiveMessage",
+        "kind": "async"
+      },
+      {
+        "id": "publish",
+        "from": "worker-b",
+        "to": "result",
+        "label": "jobId로 저장",
+        "kind": "data"
+      },
+      {
+        "id": "delete",
+        "from": "worker-b",
+        "to": "queue",
+        "label": "DeleteMessage",
+        "kind": "async",
+        "curve": {
+          "c1": [
+            925,
+            390
+          ],
+          "c2": [
+            713,
+            373
+          ]
+        }
+      },
+      {
+        "id": "redrive",
+        "from": "queue",
+        "to": "dlq",
+        "label": "maxReceiveCount",
+        "kind": "error"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "ready",
+      "label": "수신 가능한 메시지",
+      "unit": "건",
+      "max": 3,
+      "betterWhen": "lower",
+      "format": "int",
+      "hint": "이 장면에서 예시 작업이 수신 가능한 상태인지 표시합니다."
+    },
+    {
+      "id": "in-flight",
+      "label": "수신 후 미삭제",
+      "unit": "건",
+      "max": 3,
+      "betterWhen": "lower",
+      "format": "int",
+      "hint": "메시지를 받았지만 아직 삭제하지 않은 예시 상태입니다."
+    },
+    {
+      "id": "visibility",
+      "label": "가시성 남은 시간",
+      "unit": "초",
+      "max": 30,
+      "betterWhen": "higher",
+      "format": "int",
+      "hint": "예시로 30초 설정. 값이 0이면 타이머가 끝났거나 시작하지 않은 상태입니다."
+    },
+    {
+      "id": "published",
+      "label": "확정된 결과",
+      "unit": "건",
+      "max": 1,
+      "betterWhen": "higher",
+      "format": "int",
+      "hint": "이 장면의 작업 ID로 외부에 확정한 결과 수입니다."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "작업 접수",
+      "title": "썸네일 작업을 큐에 맡긴다",
+      "subtitle": "접수는 완료, 변환은 대기",
+      "narrative": "API는 파일 본문 대신 원본 위치와 작업 ID를 메시지에 담습니다. 큐 등록이 성공하면 변환이 끝나기 전이라도 접수 응답을 반환합니다.",
+      "keyIdea": "접수 성공과 작업 완료는 서로 다른 상태입니다.",
+      "learn": [
+        "SendMessage 성공 이후 HTTP 202를 반환하는 경계를 설명한다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "queue": "active",
+        "worker-a": "idle",
+        "worker-b": "idle",
+        "result": "idle",
+        "dlq": "idle"
+      },
+      "edges": {
+        "upload": "active",
+        "enqueue": "active",
+        "poll-a": "idle",
+        "poll-b": "idle",
+        "publish": "idle",
+        "delete": "idle",
+        "redrive": "idle"
+      },
+      "packets": [
+        {
+          "edge": "upload",
+          "count": 1,
+          "duration": 1450,
+          "label": "파일 접수",
+          "color": "accent"
+        },
+        {
+          "edge": "enqueue",
+          "count": 1,
+          "duration": 1450,
+          "label": "작업 A 등록",
+          "color": "accent"
+        },
+        {
+          "edge": "upload",
+          "count": 1,
+          "duration": 1280,
+          "direction": "reverse",
+          "label": "202 접수",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "ready": 1,
+        "in-flight": 0,
+        "visibility": 0,
+        "published": 0
+      },
+      "callouts": [
+        {
+          "node": "queue",
+          "text": "A · 수신 가능",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "수신 후 숨김",
+      "title": "작업자 A가 메시지를 받는다",
+      "subtitle": "ReceiveMessage · Visibility Timeout",
+      "narrative": "작업자 A가 큐를 폴링해 작업 A와 receipt handle을 받습니다. 큐에는 메시지가 남지만, 정상적으로는 가시성 제한 시간 동안 다른 작업자에게 숨겨집니다.",
+      "keyIdea": "큐에서 수신한 것과 삭제한 것은 다릅니다.",
+      "learn": [
+        "가시성 제한 시간이 언제 시작되는지 설명한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "idle",
+        "queue": "warn",
+        "worker-a": "active",
+        "worker-b": "idle",
+        "result": "idle",
+        "dlq": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "enqueue": "idle",
+        "poll-a": "active",
+        "poll-b": "idle",
+        "publish": "idle",
+        "delete": "idle",
+        "redrive": "idle"
+      },
+      "packets": [
+        {
+          "edge": "poll-a",
+          "count": 1,
+          "duration": 1450,
+          "label": "작업 요청",
+          "color": "accent"
+        },
+        {
+          "edge": "poll-a",
+          "count": 1,
+          "duration": 1600,
+          "direction": "reverse",
+          "label": "작업 A + handle",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "ready": 0,
+        "in-flight": 1,
+        "visibility": 30,
+        "published": 0
+      },
+      "callouts": [
+        {
+          "node": "queue",
+          "text": "A · 30초간 숨김",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "작업자 중단",
+      "title": "작업자가 멈춰도 타이머는 돈다",
+      "subtitle": "DeleteMessage가 도착하지 않음",
+      "narrative": "작업자 A가 변환 도중 종료됩니다. 이 예에서는 12초가 남아 있어 다른 작업자가 바로 받지는 못합니다. 제한 시간이 너무 길면 이런 장애의 재시작도 늦어집니다.",
+      "keyIdea": "수신자가 죽었다고 해서 SQS가 즉시 재전달하지는 않습니다.",
+      "learn": [
+        "가시성 제한 시간이 장애 복구 속도에 미치는 영향을 알 수 있다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "idle",
+        "queue": "warn",
+        "worker-a": "error",
+        "worker-b": "idle",
+        "result": "idle",
+        "dlq": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "enqueue": "idle",
+        "poll-a": "error",
+        "poll-b": "idle",
+        "publish": "idle",
+        "delete": "idle",
+        "redrive": "idle"
+      },
+      "packets": [
+        {
+          "edge": "poll-a",
+          "count": 1,
+          "duration": 2280,
+          "label": "삭제되지 않음",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "ready": 0,
+        "in-flight": 1,
+        "visibility": 12,
+        "published": 0
+      },
+      "callouts": [
+        {
+          "node": "worker-a",
+          "text": "종료 · 삭제 없음",
+          "tone": "error"
+        },
+        {
+          "node": "queue",
+          "text": "남은 시간 12초",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "메시지 재등장",
+      "title": "시간이 끝나면 A가 다시 보인다",
+      "subtitle": "같은 작업이 다시 수신 가능",
+      "narrative": "첫 수신의 가시성 제한 시간이 끝났습니다. 메시지는 삭제되지 않았으므로 큐에서 다시 받을 수 있습니다. 작업자 B가 기다리던 폴링이 다음 수신으로 이어집니다.",
+      "keyIdea": "시간이 만료되면 같은 작업을 다시 시도할 기회가 생깁니다.",
+      "learn": [
+        "재전달이 새 작업 생성이나 복제 수 증가가 아님을 구분한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "idle",
+        "queue": "ok",
+        "worker-a": "error",
+        "worker-b": "active",
+        "result": "idle",
+        "dlq": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "enqueue": "idle",
+        "poll-a": "idle",
+        "poll-b": "active",
+        "publish": "idle",
+        "delete": "idle",
+        "redrive": "idle"
+      },
+      "packets": [
+        {
+          "edge": "poll-b",
+          "count": 1,
+          "duration": 1900,
+          "label": "수신 대기",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "ready": 1,
+        "in-flight": 0,
+        "visibility": 0,
+        "published": 0
+      },
+      "callouts": [
+        {
+          "node": "queue",
+          "text": "A · 다시 수신 가능",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "다른 작업자",
+      "title": "다음 수신자가 결과를 저장한다",
+      "subtitle": "작업 A에 새 receipt handle",
+      "narrative": "작업자 B가 같은 작업 A를 새 receipt handle로 받아 처리합니다. 썸네일이 준비되면 작업 ID에 대해 결과를 저장한 뒤 큐 삭제를 요청할 준비를 합니다.",
+      "keyIdea": "receipt handle은 작업 ID가 아니라 이번 수신을 식별하는 값입니다.",
+      "learn": [
+        "같은 메시지를 다시 받아도 수신 핸들이 바뀐다는 점을 구분한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "idle",
+        "queue": "warn",
+        "worker-a": "idle",
+        "worker-b": "active",
+        "result": "ok",
+        "dlq": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "enqueue": "idle",
+        "poll-a": "idle",
+        "poll-b": "active",
+        "publish": "active",
+        "delete": "idle",
+        "redrive": "idle"
+      },
+      "packets": [
+        {
+          "edge": "poll-b",
+          "count": 1,
+          "duration": 1650,
+          "direction": "reverse",
+          "label": "작업 A + 새 handle",
+          "color": "warn"
+        },
+        {
+          "edge": "publish",
+          "count": 1,
+          "duration": 1180,
+          "label": "A 결과 저장",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "ready": 0,
+        "in-flight": 1,
+        "visibility": 22,
+        "published": 1
+      },
+      "callouts": [
+        {
+          "node": "result",
+          "text": "A · 결과 1건",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "처리 후 삭제",
+      "title": "결과 저장이 끝난 뒤 메시지를 삭제한다",
+      "subtitle": "가장 최근 수신의 receipt handle 사용",
+      "narrative": "작업자 B가 이번에 받은 receipt handle로 DeleteMessage를 호출합니다. 이 예에서 삭제 요청은 성공했고, 큐에 있던 A는 처리 대상에서 빠집니다. 결과를 저장하기 전에 삭제부터 하면 중간 장애 때 처리할 작업을 잃을 수 있습니다.",
+      "keyIdea": "내구성 있는 결과를 먼저 확정하고, 그 다음 큐에서 삭제합니다.",
+      "learn": [
+        "처리 순서와 DeleteMessage에 필요한 가장 최근 receipt handle을 설명한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "idle",
+        "queue": "ok",
+        "worker-a": "idle",
+        "worker-b": "ok",
+        "result": "idle",
+        "dlq": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "enqueue": "idle",
+        "poll-a": "idle",
+        "poll-b": "idle",
+        "publish": "idle",
+        "delete": "ok",
+        "redrive": "idle"
+      },
+      "packets": [
+        {
+          "edge": "delete",
+          "count": 1,
+          "duration": 1200,
+          "label": "A 삭제",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "ready": 0,
+        "in-flight": 0,
+        "visibility": 0,
+        "published": 1
+      },
+      "callouts": [
+        {
+          "node": "queue",
+          "text": "A · 삭제 완료",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 7,
+      "shortTitle": "중복 방어",
+      "title": "저장 후 중단되면 결과는 한 번만 남긴다",
+      "subtitle": "별도 작업 B · 결과 저장과 삭제 사이의 장애",
+      "narrative": "이번에는 B의 결과를 저장한 직후 작업자가 종료돼 메시지가 다시 배달됩니다. 재시도 쪽은 작업 ID에 고유 제약을 둔 상태 저장소에서 B의 결과가 이미 확정됐음을 확인하고, 다시 발행하지 않은 채 최신 handle로 삭제합니다.",
+      "keyIdea": "Standard Queue는 중복 배달이 가능하므로 결과 발행의 멱등성은 소비자가 책임집니다.",
+      "learn": [
+        "중복 배달과 중복 결과 발행을 구분한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "idle",
+        "queue": "warn",
+        "worker-a": "idle",
+        "worker-b": "warn",
+        "result": "ok",
+        "dlq": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "enqueue": "idle",
+        "poll-a": "idle",
+        "poll-b": "active",
+        "publish": "active",
+        "delete": "idle",
+        "redrive": "idle"
+      },
+      "packets": [
+        {
+          "edge": "poll-b",
+          "count": 1,
+          "duration": 1650,
+          "direction": "reverse",
+          "label": "B 재수신",
+          "color": "warn"
+        },
+        {
+          "edge": "publish",
+          "count": 1,
+          "duration": 1200,
+          "label": "이미 완료 · 건너뜀",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "ready": 0,
+        "in-flight": 1,
+        "visibility": 28,
+        "published": 1
+      },
+      "callouts": [
+        {
+          "node": "result",
+          "text": "B · 결과 여전히 1건",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 8,
+      "shortTitle": "DLQ로 격리",
+      "title": "계속 실패하는 작업은 분리한다",
+      "subtitle": "별도 작업 C · 복구 후에만 재투입",
+      "narrative": "손상된 원본을 참조하는 작업 C는 재시도해도 같은 오류를 냅니다. 원본 큐의 redrive 정책이 허용한 수신 횟수를 넘으면 SQS가 C를 DLQ로 옮깁니다. DLQ를 모니터링하고 원인을 고친 뒤 필요한 메시지만 재투입합니다.",
+      "keyIdea": "DLQ는 실패한 작업을 보관할 뿐, 장애를 스스로 고치지는 않습니다.",
+      "learn": [
+        "maxReceiveCount가 반복 실패를 분리하는 기준임을 설명한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "idle",
+        "queue": "warn",
+        "worker-a": "error",
+        "worker-b": "idle",
+        "result": "idle",
+        "dlq": "warn"
+      },
+      "edges": {
+        "upload": "idle",
+        "enqueue": "idle",
+        "poll-a": "error",
+        "poll-b": "idle",
+        "publish": "idle",
+        "delete": "idle",
+        "redrive": "warn"
+      },
+      "packets": [
+        {
+          "edge": "poll-a",
+          "count": 1,
+          "duration": 2000,
+          "label": "C 변환 실패",
+          "color": "error"
+        },
+        {
+          "edge": "redrive",
+          "count": 1,
+          "duration": 1600,
+          "label": "C → DLQ",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "ready": 0,
+        "in-flight": 0,
+        "visibility": 0,
+        "published": 0
+      },
+      "callouts": [
+        {
+          "node": "dlq",
+          "text": "C · 격리 1건",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    }
+  ],
+  "source": {
+    "title": "AWS 공식 문서 · Amazon SQS Visibility Timeout",
+    "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html"
+  }
+}

@@ -58,6 +58,8 @@ python3 -m http.server 8080
 | 인프라 · 배포 | [CI/CD](data/lessons/cicd-docker-eks-elb.json) | 7 |
 | 인프라 · 배포 | [Nginx](data/lessons/nginx.json) | 7 |
 | 인프라 · 배포 | [Prometheus & Grafana](data/lessons/prometheus-grafana.json) | 7 |
+| 인프라 · 배포 | [OpenTelemetry](data/lessons/opentelemetry.json) | 7 |
+| 인프라 · 배포 | [CloudFront](data/lessons/cloudfront.json) | 7 |
 | 데이터 · 검색 | [DuckDB](data/lessons/olap-duckdb.json) | 6 |
 | 데이터 · 검색 | [동형암호](data/lessons/homomorphic-encryption.json) | 7 |
 | 데이터 · 검색 | [Redis](data/lessons/redis-deep-dive.json) | 7 |
@@ -72,6 +74,8 @@ python3 -m http.server 8080
 | 백엔드 · 분산 처리 | [MSA](data/lessons/msa-communication-patterns.json) | 8 |
 | 백엔드 · 분산 처리 | [EDA (Event Driven Architecture)](data/lessons/async-event-architecture.json) | 7 |
 | 백엔드 · 분산 처리 | [Kafka](data/lessons/kafka-deep-dive.json) | 7 |
+| 백엔드 · 분산 처리 | [WebSocket](data/lessons/websocket.json) | 7 |
+| 백엔드 · 분산 처리 | [Amazon SQS](data/lessons/amazon-sqs.json) | 8 |
 
 ## 용어 사전
 
@@ -224,4 +228,4 @@ MIT — [LICENSE](LICENSE)
 
 > 다크 테마 화면: [docs/preview-dark.png](docs/preview-dark.png)
 
-[기술 도감 브랜드 출처](docs/brand-assets.md)
+[기술 도감 브랜드 출처](docs/brand-assets.md) · [관측·전송 레슨 참고 자료](docs/observability-delivery-lessons.md)

@@ -165,6 +165,22 @@
           "level": "beginner",
           "minutes": 9,
           "path": "data/lessons/prometheus-grafana.json"
+        },
+        {
+          "id": "opentelemetry",
+          "title": "OpenTelemetry",
+          "subtitle": "지표에서 분산 추적까지 · Trace · Span · Context · OTLP",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/opentelemetry.json"
+        },
+        {
+          "id": "cloudfront",
+          "title": "CloudFront",
+          "subtitle": "엣지 캐시 · Cache Key · TTL · 버전 배포",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/cloudfront.json"
         }
       ]
     },
@@ -301,6 +317,22 @@
           "level": "intermediate",
           "minutes": 14,
           "path": "data/lessons/kafka-deep-dive.json"
+        },
+        {
+          "id": "websocket",
+          "title": "WebSocket",
+          "subtitle": "폴링 · 양방향 연결 · 방 단위 전파 · 재연결과 재생",
+          "level": "intermediate",
+          "minutes": 11,
+          "path": "data/lessons/websocket.json"
+        },
+        {
+          "id": "amazon-sqs",
+          "title": "Amazon SQS",
+          "subtitle": "Visibility Timeout · 재시도 · 멱등 처리 · DLQ",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/amazon-sqs.json"
         }
       ]
     }

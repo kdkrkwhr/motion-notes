@@ -282,6 +282,10 @@
         {
           "lessonId": "latency-throughput",
           "step": 6
+        },
+        {
+          "lessonId": "opentelemetry",
+          "step": 1
         }
       ]
     },
@@ -738,6 +742,10 @@
         {
           "lessonId": "kafka-deep-dive",
           "step": 6
+        },
+        {
+          "lessonId": "amazon-sqs",
+          "step": 7
         }
       ]
     },
@@ -835,6 +843,10 @@
         {
           "lessonId": "msa-communication-patterns",
           "step": 8
+        },
+        {
+          "lessonId": "amazon-sqs",
+          "step": 7
         }
       ]
     },
@@ -900,6 +912,10 @@
         {
           "lessonId": "kafka-deep-dive",
           "step": 7
+        },
+        {
+          "lessonId": "amazon-sqs",
+          "step": 8
         }
       ]
     },
@@ -3682,6 +3698,346 @@
         {
           "lessonId": "transaction-isolation-levels",
           "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Trace",
+      "aliases": [],
+      "shortDef": "요청 한 건의 경로를 묶은 기록입니다.",
+      "detail": "서비스 여러 곳에서 생성된 Span이 같은 Trace ID로 이어집니다.",
+      "lessons": [
+        {
+          "lessonId": "opentelemetry",
+          "step": 2
+        },
+        {
+          "lessonId": "opentelemetry",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Span",
+      "aliases": [],
+      "shortDef": "추적 안에 이름과 시작·종료 시간이 붙은 작업 한 구간입니다.",
+      "detail": "부모와 자식 관계를 따라 요청 흐름을 복원합니다.",
+      "lessons": [
+        {
+          "lessonId": "opentelemetry",
+          "step": 2
+        },
+        {
+          "lessonId": "opentelemetry",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "traceparent",
+      "aliases": [],
+      "shortDef": "호출할 때 추적 정보를 전달하는 HTTP 헤더입니다.",
+      "detail": "Trace ID, 전달하는 부모 Span ID와 추적 플래그를 담습니다.",
+      "lessons": [
+        {
+          "lessonId": "opentelemetry",
+          "step": 3
+        },
+        {
+          "lessonId": "opentelemetry",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "OTLP",
+      "aliases": [],
+      "shortDef": "관측 데이터를 전송하는 OpenTelemetry 프로토콜입니다.",
+      "detail": "호출 경로를 잇는 traceparent와, 기록을 내보내는 OTLP의 역할은 다릅니다.",
+      "lessons": [
+        {
+          "lessonId": "opentelemetry",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "OpenTelemetry Collector",
+      "aliases": [],
+      "shortDef": "관측 데이터를 받아 처리한 뒤 다른 곳으로 전달하는 구성요소입니다.",
+      "detail": "Collector 자체가 분석·장기 저장 백엔드라는 뜻은 아닙니다.",
+      "lessons": [
+        {
+          "lessonId": "opentelemetry",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Trace 워터폴",
+      "aliases": [],
+      "shortDef": "요청 한 건의 작업들을 시작과 종료 시점으로 나열한 시간표입니다.",
+      "detail": "병렬 실행 구간은 시간이 겹치므로 지속 시간을 단순 합산하지 않습니다.",
+      "lessons": [
+        {
+          "lessonId": "opentelemetry",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "Trace Sampling",
+      "aliases": [],
+      "shortDef": "들어오는 요청 기록 중 보관할 일부를 고르는 방식입니다.",
+      "detail": "Tail Sampling은 수신한 Span을 모은 뒤 결정하며, 앞에서 버린 기록을 되살릴 수는 없습니다.",
+      "lessons": [
+        {
+          "lessonId": "opentelemetry",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Cache Miss",
+      "aliases": [],
+      "shortDef": "요청에 맞는 유효한 캐시 사본이 없는 상태입니다.",
+      "detail": "중간 캐시도 사본이 없으면 원본에 요청합니다.",
+      "lessons": [
+        {
+          "lessonId": "cloudfront",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "Cache Hit",
+      "aliases": [],
+      "shortDef": "원본에 가지 않고 유효한 캐시 사본을 쓰는 상태입니다.",
+      "detail": "해당 엣지에서 같은 Cache Key가 유효한 사본을 가리켜야 합니다.",
+      "lessons": [
+        {
+          "lessonId": "cloudfront",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Cache Key",
+      "aliases": [],
+      "shortDef": "어느 응답 사본을 반환할지 고르는 식별자입니다.",
+      "detail": "경로 외에 설정으로 선택한 쿼리 문자열, 헤더 또는 쿠키 등이 포함될 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "cloudfront",
+          "step": 3
+        },
+        {
+          "lessonId": "cloudfront",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Cache Policy",
+      "aliases": [],
+      "shortDef": "캐시 키와 캐시 보관 기간을 정하는 규칙입니다.",
+      "detail": "응답을 실제로 바꾸는 항목은 키에서 제거하지 않습니다.",
+      "lessons": [
+        {
+          "lessonId": "cloudfront",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "304 Not Modified",
+      "aliases": [],
+      "shortDef": "조건부 요청에 기존 사본을 다시 써도 된다고 알리는 HTTP 응답입니다.",
+      "detail": "원본에 조회는 하되 콘텐츠 본문을 다시 보내지 않을 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "cloudfront",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Versioned URL",
+      "aliases": [],
+      "shortDef": "내용이 바뀔 때 다른 URL로 배포하는 방식입니다.",
+      "detail": "새 파일은 기존 URL의 사본과 별개로 캐시됩니다.",
+      "lessons": [
+        {
+          "lessonId": "cloudfront",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "Invalidation",
+      "aliases": [],
+      "shortDef": "선택한 경로의 CDN 캐시 사본을 무효화하는 작업입니다.",
+      "detail": "CloudFront 무효화가 브라우저에 이미 저장된 사본까지 지우지는 않습니다.",
+      "lessons": [
+        {
+          "lessonId": "cloudfront",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "HTTP Upgrade",
+      "aliases": [],
+      "shortDef": "현재 HTTP 연결에서 다른 프로토콜로 전환하는 절차입니다.",
+      "detail": "이 레슨의 WebSocket 예시는 HTTP/1.1에서 101 Switching Protocols를 받습니다.",
+      "lessons": [
+        {
+          "lessonId": "websocket",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "WebSocket 프레임",
+      "aliases": [],
+      "shortDef": "열린 WebSocket 연결에서 주고받는 프로토콜 단위입니다.",
+      "detail": "두 방향의 데이터와 Ping, Pong 같은 제어 정보가 오갑니다.",
+      "lessons": [
+        {
+          "lessonId": "websocket",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "방 단위 전파",
+      "aliases": [],
+      "shortDef": "같은 채팅방에 속한 연결에만 메시지를 보내는 앱 로직입니다.",
+      "detail": "소켓이 여러 서버에 흩어져 있으면 이벤트를 서버 사이에도 전파합니다.",
+      "lessons": [
+        {
+          "lessonId": "websocket",
+          "step": 3
+        },
+        {
+          "lessonId": "websocket",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Ping / Pong",
+      "aliases": [],
+      "shortDef": "연결이 살아 있는지 확인할 때 쓰는 제어 프레임입니다.",
+      "detail": "브라우저의 WebSocket JavaScript API는 프로토콜 Ping/Pong을 직접 노출하지 않습니다.",
+      "lessons": [
+        {
+          "lessonId": "websocket",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "재연결 백오프",
+      "aliases": [],
+      "shortDef": "실패할 때마다 다음 접속까지 기다리는 시간을 늘리는 방법입니다.",
+      "detail": "무작위 지연을 섞으면 많은 클라이언트의 동시 재접속을 줄일 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "websocket",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "재생 커서",
+      "aliases": [],
+      "shortDef": "어느 메시지까지 연속으로 받았는지 나타내는 위치입니다.",
+      "detail": "서버는 보관된 이력에서 커서 뒤를 읽고, 앱이 순서 및 중복을 처리합니다.",
+      "lessons": [
+        {
+          "lessonId": "websocket",
+          "step": 6
+        },
+        {
+          "lessonId": "websocket",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "SendMessage",
+      "aliases": [],
+      "shortDef": "Amazon SQS 큐에 작업 메시지를 넣는 요청입니다.",
+      "detail": "API의 접수 성공은 작업의 실행 성공과 다릅니다.",
+      "lessons": [
+        {
+          "lessonId": "amazon-sqs",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "Visibility Timeout",
+      "aliases": [],
+      "shortDef": "메시지를 수신한 뒤 다른 작업자에게 잠시 숨기는 시간입니다.",
+      "detail": "메시지가 삭제되지 않고 제한 시간이 지나면 다시 수신할 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "amazon-sqs",
+          "step": 2
+        },
+        {
+          "lessonId": "amazon-sqs",
+          "step": 3
+        },
+        {
+          "lessonId": "amazon-sqs",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Receipt Handle",
+      "aliases": [],
+      "shortDef": "현재 수신 건을 삭제하거나 가시성 시간을 변경하는 데 사용하는 값입니다.",
+      "detail": "같은 메시지를 다시 받을 때도 새 값이 나오므로 최근 수신의 값을 사용합니다.",
+      "lessons": [
+        {
+          "lessonId": "amazon-sqs",
+          "step": 2
+        },
+        {
+          "lessonId": "amazon-sqs",
+          "step": 5
+        },
+        {
+          "lessonId": "amazon-sqs",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "DeleteMessage",
+      "aliases": [],
+      "shortDef": "작업이 끝난 메시지를 큐에서 삭제합니다.",
+      "detail": "결과를 먼저 저장하고 현재 Receipt Handle로 삭제합니다.",
+      "lessons": [
+        {
+          "lessonId": "amazon-sqs",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "maxReceiveCount",
+      "aliases": [],
+      "shortDef": "DLQ 이동 기준으로 사용되는 수신 횟수 한도입니다.",
+      "detail": "재시도할 기회를 주고 실패가 반복되면 본래 큐에서 격리합니다.",
+      "lessons": [
+        {
+          "lessonId": "amazon-sqs",
+          "step": 8
         }
       ]
     }
