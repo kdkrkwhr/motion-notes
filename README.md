@@ -60,6 +60,7 @@ python3 -m http.server 8080
 | 인프라 · 배포 | [Prometheus & Grafana](data/lessons/prometheus-grafana.json) | 7 |
 | 데이터 · 검색 | [DuckDB](data/lessons/olap-duckdb.json) | 6 |
 | 데이터 · 검색 | [동형암호](data/lessons/homomorphic-encryption.json) | 7 |
+| 데이터 · 검색 | [Redis](data/lessons/redis-deep-dive.json) | 7 |
 | 데이터 · 검색 | [RAG](data/lessons/rag-foundations.json) | 6 |
 | AI · 모델 | [LLM 모델](data/lessons/llm-models.json) | 8 |
 | AI · 모델 | [Local LLM](data/lessons/local-agent-serving.json) | 7 |
@@ -71,7 +72,6 @@ python3 -m http.server 8080
 | 백엔드 · 분산 처리 | [MSA](data/lessons/msa-communication-patterns.json) | 8 |
 | 백엔드 · 분산 처리 | [EDA (Event Driven Architecture)](data/lessons/async-event-architecture.json) | 7 |
 | 백엔드 · 분산 처리 | [Kafka](data/lessons/kafka-deep-dive.json) | 7 |
-| 백엔드 · 분산 처리 | [Redis](data/lessons/redis-deep-dive.json) | 7 |
 
 ## 용어 사전
 

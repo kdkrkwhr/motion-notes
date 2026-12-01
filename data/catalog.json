@@ -171,7 +171,7 @@
     {
       "id": "atlas-data",
       "title": "데이터 · 검색",
-      "description": "분석 쿼리, 암호문 계산, 검색 근거를 살펴봅니다.",
+      "description": "분석 쿼리, 암호문 계산, 캐싱, 검색 근거를 살펴봅니다.",
       "track": "technology",
       "lessons": [
         {
@@ -189,6 +189,14 @@
           "level": "intermediate",
           "minutes": 8,
           "path": "data/lessons/homomorphic-encryption.json"
+        },
+        {
+          "id": "redis-deep-dive",
+          "title": "Redis",
+          "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
+          "level": "intermediate",
+          "minutes": 13,
+          "path": "data/lessons/redis-deep-dive.json"
         },
         {
           "id": "rag-foundations",
@@ -293,14 +301,6 @@
           "level": "intermediate",
           "minutes": 14,
           "path": "data/lessons/kafka-deep-dive.json"
-        },
-        {
-          "id": "redis-deep-dive",
-          "title": "Redis",
-          "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
-          "level": "intermediate",
-          "minutes": 13,
-          "path": "data/lessons/redis-deep-dive.json"
         }
       ]
     }
