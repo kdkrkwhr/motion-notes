@@ -416,13 +416,16 @@
       var n = byId[k], s = nodeSize(n);
       return { l: num(n.x) - pad, r: num(n.x) + s.w + pad, t: num(n.y) - pad, b: num(n.y) + s.h + pad };
     });
-    var ts = [0.5, 0.44, 0.56, 0.38, 0.62, 0.3, 0.7];
-    var offs = [0, -17, 17, -28, 28, -34, 34, -46, 46];
+    var ts = [0.5, 0.44, 0.56, 0.38, 0.62, 0.3, 0.7, 0.24, 0.76];
+    // 위/아래뿐 아니라 좌우로도 물러나며 빈자리를 찾는다 (짧은 엣지가 많은 3D 장면용)
+    var offs = [[0, 0], [0, -17], [0, 17], [-22, 0], [22, 0], [0, -28], [0, 28], [-34, 0], [34, 0],
+      [0, -34], [0, 34], [-46, 0], [46, 0], [0, -46], [0, 46], [-58, 0], [58, 0], [0, -58], [0, 58],
+      [-72, 0], [72, 0], [0, -72], [0, 72]];
     var first = null;
     for (var i = 0; i < ts.length; i++) {
       for (var j = 0; j < offs.length; j++) {
         var p = bezierPoint(geo, ts[i]);
-        var x = p.x, y = p.y + offs[j];
+        var x = p.x + offs[j][0], y = p.y + offs[j][1];
         var half = width / 2;
         if (x - half < 4 || x + half > W - 4) continue;
         var hit = false;

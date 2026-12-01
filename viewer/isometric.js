@@ -530,9 +530,9 @@ const scenes=[
  {browser:[295,250],dns:[565,181]},
  {browser:[257,284],dns:[309,121],lb:[580,232]},
  {browser:[151,270],dns:[230,123],lb:[398,237],app:[671,253]},
- {browser:[126,272],lb:[335,245],app:[550,270],cache:[710,142]},
- {browser:[105,282],lb:[271,258],app:[454,270],cache:[537,149],db:[730,255]},
- {browser:[125,279],lb:[328,251],app:[541,268],cache:[704,147]}
+ {browser:[126,272],lb:[335,245],app:[550,270],cache:[730,104]},
+ {browser:[105,282],lb:[271,258],app:[454,270],cache:[612,118],db:[730,255]},
+ {browser:[125,279],lb:[328,251],app:[541,268],cache:[726,110]}
 ];
 const compactScenes=[
  {browser:[145,315],dns:[408,200]},
@@ -563,8 +563,8 @@ function drawGeometry(){
    if(!custom){
      const w=88*v.scale,h=42*v.scale;
      byId[o.id]={x:v.x-w/2,y:v.y-h/2,w,h};
-     if(v.a>.25) labelBoxes[o.id]={x:v.x-61*v.scale,y:v.y-68*v.scale,w:122*v.scale,h:117*v.scale};
    }
+   if(v.a>.25) labelBoxes[o.id]={x:v.x-(custom?56:61)*v.scale,y:v.y-(custom?76:68)*v.scale,w:(custom?112:122)*v.scale,h:(custom?152:117)*v.scale};
  }
  for(const o of edgesView){
    const f=projected[o.edge.from], t=projected[o.edge.to];
@@ -592,9 +592,10 @@ function drawGeometry(){
    o.path.setAttribute('d','M'+x+' '+y+' L'+u+' '+v);
    o.group.setAttribute('opacity',Math.min(f.a,t.a));
    if(o.label){
-      const lx=(x+u)/2,ly=(y+v)/2+((o.edge.id==='e-app-cache'&&!mobile.matches)?13:-10);
-      o.label.setAttribute('x',lx);o.label.setAttribute('y',ly);
-      placePill(o,lx,ly);
+      const geo={x1:x,y1:y,c1x:x+(u-x)/3,c1y:y+(v-y)/3,c2x:x+(u-x)*2/3,c2y:y+(v-y)*2/3,x2:u,y2:v,lx:(x+u)/2,ly:(y+v)/2};
+      const label=helpers.placeEdgeLabel(geo,o.edge.label,labelBoxes,shotWidth,shotHeight);
+      o.label.setAttribute('x',label.x);o.label.setAttribute('y',label.y);
+      placePill(o,label.x,label.y);
    }
  }
 }
@@ -669,10 +670,13 @@ function render(lesson, step, idx, playTransition){
    out+='<ellipse cx="'+(W/2)+'" cy="'+(H*.58)+'" rx="'+(W*.36)+'" ry="'+(H*.29)+'" fill="'+board.accent+'" opacity=".045"/>'+
    '<text x="'+(W/2)+'" y="'+(H-25)+'" text-anchor="middle" font-size="'+(compact?16:15)+'" font-weight="650" fill="'+board.accent+'">'+esc(shot[1])+'</text>';
  }
+ let labelOut='';
  out+=lesson.stage.edges.map(e=>{
    const st=(step.edges||{})[e.id]||'idle',active=packetEdges.has(e.id);
-   return '<g data-route="'+esc(e.id)+'"><path class="route" fill="none" stroke="'+(shot&&active&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/>'+
-    (active?'<rect class="route-pill" rx="7" fill="#0e1a29" fill-opacity=".94" stroke="'+(shot&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity=".5" stroke-width="1" width="0" height="0"/>'+'<text font-size="'+(compact?17:12)+'" text-anchor="middle" fill="#e4eeff" stroke="#0e1a29" stroke-width="4" paint-order="stroke">'+esc(e.label)+'</text>':'')+'</g>';
+   // Labels live in their own layer above the nodes so a node illustration never covers them.
+   if(active && e.label) labelOut+='<g class="iso-label" data-label="'+esc(e.id)+'"><rect class="route-pill" rx="7" fill="#0e1a29" fill-opacity=".94" stroke="'+(shot&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity=".5" stroke-width="1" width="0" height="0"/>'+
+     '<text font-size="'+(compact?17:12)+'" text-anchor="middle" fill="#e4eeff" stroke="#0e1a29" stroke-width="4" paint-order="stroke">'+esc(e.label)+'</text></g>';
+   return '<g data-route="'+esc(e.id)+'"><path class="route" fill="none" stroke="'+(shot&&active&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/></g>';
  }).join('');
  out+=lesson.stage.nodes.map(n=>{
    const st=(step.nodes||{})[n.id]||'idle',c=stateColor(st);
@@ -682,10 +686,13 @@ function render(lesson, step, idx, playTransition){
    '<text x="0" y="54" text-anchor="middle" font-size="'+(custom?(compact?19:15):18)+'" font-weight="720" fill="'+(st==='idle'?'#d0daea':c)+'" stroke="#172130" stroke-width="5" paint-order="stroke">'+
    lines.map((label,i)=>'<tspan x="0" dy="'+(i?19:0)+'">'+esc(label)+'</tspan>').join('')+'</text></g>';
  }).join('');
+ out+=labelOut;
  svg.innerHTML=out+'<g id="packets"></g>';
  nodesView=Array.from(svg.querySelectorAll('[data-node]'),group=>({id:group.dataset.node,group}));
  edgesView=Array.from(svg.querySelectorAll('[data-route]'),(group,i)=>{
-   const o={edge:lesson.stage.edges[i],group,path:group.querySelector('path'),label:group.querySelector('text'),pill:group.querySelector('rect')};
+   const e=lesson.stage.edges[i];
+   const lab=svg.querySelector('[data-label="'+e.id.replace(/"/g,'')+'"]');
+   const o={edge:e,group,path:group.querySelector('path'),label:lab?lab.querySelector('text'):null,pill:lab?lab.querySelector('rect'):null};
    if(o.label){try{const bb=o.label.getBBox();o.labelW=bb.width||0;}catch(err){o.labelW=0;}}
    return o;
  });
