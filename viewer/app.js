@@ -431,24 +431,27 @@
 
   function calloutFor(node, text, tone) {
     var chars = Array.from(String(text));
-    var w = clamp(chars.length * 13 + 26, 120, 300);
-    var lines = chars.length > 18 ? 2 : 1;
-    var h = lines === 2 ? 52 : 32;
+    var lines = [String(text)];
+    if (chars.length > 18) {
+      var mid = chars.length / 2, best = -1;
+      for (var i = 0; i < chars.length; i++) {
+        if (chars[i] === " " && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+      }
+      var cut = best > 2 ? best : Math.ceil(chars.length / 2);
+      lines = [chars.slice(0, cut).join("").trim(), chars.slice(cut).join("").trim()];
+    }
+    var maxLen = lines.reduce(function (m, l) { return Math.max(m, Array.from(l).length); }, 0);
+    var w = clamp(maxLen * 13 + 26, 120, 320);
+    var h = lines.length === 2 ? 52 : 32;
     var nx = nodeCenter(node);
-    var x = clamp(nx.x - w / 2, 8, 1400 - w - 8);
-    var y = nodeCenter(node).top - h - 12;
-    if (y < 8) y = nodeCenter(node).top + nx.h + 12;
+    var x = clamp(nx.x - w / 2, 8, 2400 - w - 8);
+    var y = nx.top - h - 12;
+    if (y < 8) y = nx.top + nx.h + 12;
     var out = '<g class="callout callout-' + esc(tone || "accent") + '">';
     out += '<rect class="callout-box" x="' + r2(x) + '" y="' + r2(y) + '" width="' + w + '" height="' + h + '" rx="9" stroke-width="1.2"/>';
-    if (lines === 2) {
-      var half = Math.ceil(chars.length / 2);
-      var l1 = chars.slice(0, half).join("");
-      var l2 = chars.slice(half).join("");
-      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + 21) + '" text-anchor="middle">' + esc(l1) + "</text>";
-      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + 39) + '" text-anchor="middle">' + esc(l2) + "</text>";
-    } else {
-      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + 21) + '" text-anchor="middle">' + esc(text) + "</text>";
-    }
+    lines.forEach(function (line, i) {
+      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + (lines.length === 2 ? 21 + i * 18 : 21)) + '" text-anchor="middle">' + esc(line) + "</text>";
+    });
     out += "</g>";
     return out;
   }

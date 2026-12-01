@@ -593,7 +593,7 @@
       "callouts": [
         {
           "node": "relay",
-          "text": "발행 성공 후 outbox 행을 완료 처리",
+          "text": "발행 성공 후 완료 처리",
           "tone": "accent"
         }
       ]
