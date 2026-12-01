@@ -24,7 +24,7 @@ Claude Code, Codex, Cursor, Gemini CLI 등 어떤 코딩 에이전트든 이 파
 7. **카탈로그 등록.** 레슨 파일만 만들고 끝내지 않는다. `data/catalog.json`의 알맞은 단원 `lessons` 배열에 `id, title, subtitle, level, minutes, path`를 추가한다.
 8. **용어 사전 등록.** 레슨의 각 스텝에 나오는 핵심 기술 용어를 `data/glossary.json`에 `{ term, shortDef, detail, lessons: [{lessonId, step}] }` 형태로 연결한다. `shortDef`는 비전공자도 바로 이해할 한 줄, `detail`은 한두 문장. 새 스텝을 추가하면 `validate.py`가 "연결된 용어가 없는 스텝"을 경고하므로 함께 채운다.
 9. **스테이지 경계 준수.** 노드는 `x >= 0`, `y >= 0`, `x + w <= stage.width`, `y + h <= stage.height`. 기본 노드 크기는 `170 × 92`.
-9. **커밋 메시지**: `lesson: <id> 추가` / `fix: <id> 스텝 3 메트릭 수정` 처럼 무엇을 바꿨는지 남긴다.
+10. **커밋 메시지**: `lesson: <id> 추가` / `fix: <id> 스텝 3 메트릭 수정` 처럼 무엇을 바꿨는지 남긴다.
 
 ## MUST NOT
 
