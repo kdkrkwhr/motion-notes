@@ -218,3 +218,5 @@ CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 �
 MIT — [LICENSE](LICENSE)
 
 > 다크 테마 화면: [docs/preview-dark.png](docs/preview-dark.png)
+
+[기술 도감 브랜드 출처](docs/brand-assets.md)

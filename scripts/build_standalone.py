@@ -24,9 +24,11 @@ INDEX = ROOT / "index.html"
 CSS = ROOT / "viewer" / "styles.css"
 JS = ROOT / "viewer" / "app.js"
 ISO_JS = ROOT / "viewer" / "isometric.js"
+ATLAS_JS = ROOT / "viewer" / "atlas-visuals.js"
 CATALOG = ROOT / "data" / "catalog.json"
 GLOSSARY = ROOT / "data" / "glossary.json"
 
+ATLAS_RE = re.compile(r'<script src="viewer/atlas-visuals\.js(\?[^"]*)?" defer></script>')
 ISO_RE = re.compile(r'<script src="viewer/isometric\.js(\?[^"]*)?" defer></script>')
 CSS_RE = re.compile(r'<link rel="stylesheet" href="viewer/styles\.css(\?[^"]*)?" */>')
 JS_RE = re.compile(r'<script src="viewer/app\.js(\?[^"]*)?" defer></script>')
@@ -38,7 +40,7 @@ def js_safe_json(value) -> str:
 
 
 def build(lesson_path: pathlib.Path, out_path: pathlib.Path, title: str | None = None) -> pathlib.Path:
-    for path in (INDEX, CSS, JS, ISO_JS, lesson_path):
+    for path in (INDEX, CSS, JS, ISO_JS, ATLAS_JS, lesson_path):
         if not path.exists():
             raise SystemExit(f"필요한 파일이 없습니다: {path}")
 
@@ -46,6 +48,10 @@ def build(lesson_path: pathlib.Path, out_path: pathlib.Path, title: str | None =
     html = INDEX.read_text(encoding="utf-8")
     css = CSS.read_text(encoding="utf-8")
     js = JS.read_text(encoding="utf-8")
+
+    if not ATLAS_RE.search(html):
+        raise SystemExit("index.html에서 viewer/atlas-visuals.js 스크립트 태그를 찾지 못했습니다")
+    html = ATLAS_RE.sub(lambda _m: "<script>\n" + ATLAS_JS.read_text(encoding="utf-8") + "\n</script>", html, count=1)
 
     if not ISO_RE.search(html):
         raise SystemExit("index.html에서 viewer/isometric.js 스크립트 태그를 찾지 못했습니다")

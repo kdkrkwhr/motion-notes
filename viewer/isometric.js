@@ -928,7 +928,7 @@ const compactScenes=[
  {browser:[110,203],lb:[346,159],app:[318,343],cache:[133,492],db:[472,474]},
  {browser:[110,216],lb:[353,198],app:[361,365],cache:[164,478]}
 ];
-let projected={}, tween=null, edgesView=[], nodesView=[], sceneCompact=null, lessonId=null, custom=false, anchors=null, directed=false, shotWidth=0, shotHeight=0;
+let projected={}, tween=null, edgesView=[], nodesView=[], sceneCompact=null, lessonId=null, custom=false, anchors=null, directed=false, shotWidth=0, shotHeight=0, atlasShot=false;
 function point(x,y,a=1,scale=1){return {x,y,a,scale}}
 function stateColor(s){return colors[s]||colors.idle}
 // opaque pill behind an edge label so dashes and packets never cut through the text
@@ -940,8 +940,21 @@ function placePill(o,x,ty){
   o.pill.setAttribute('width',(w+px*2).toFixed(1));
   o.pill.setAttribute('height',(fs*.96+py*2).toFixed(1));
 }
+function atlasLabel(o, geo, boxes) {
+ const half=(o.labelW||72)/2+10, fs=mobile.matches?17:12;
+ for(const [dx,dy] of [[0,0],[0,-20],[0,20],[-22,0],[22,0],[0,-37],[0,37],[-42,-19],[42,-19],[-42,19],[42,19],[-72,0],[72,0],[-58,-52],[58,-52],[-58,52],[58,52],[0,76],[0,-76]]){
+   for(const u of [.5,.37,.63,.25,.75]){
+     const p=helpers.bezierPoint(geo,u),x=p.x+dx,y=p.y+dy;
+     const r={l:x-half,r:x+half,t:y-fs-4,b:y+7};
+     if(r.l<5||r.r>shotWidth-5||r.t<99||r.b>shotHeight-42)continue;
+     if(boxes.some(b=>r.l<b.r&&b.l<r.r&&r.t<b.b&&b.t<r.b))continue;
+     boxes.push(r);return {x,y};
+   }
+ }
+ return null;
+}
 function drawGeometry(){
- const byId=Object.create(null), labelBoxes=Object.create(null);
+ const byId=Object.create(null), labelBoxes=Object.create(null), obstacles=[];
  for(const o of nodesView){
    const v=projected[o.id];
    o.group.setAttribute('transform','translate('+v.x+','+v.y+') scale('+v.scale+')');
@@ -949,6 +962,10 @@ function drawGeometry(){
    if(!custom){
      const w=88*v.scale,h=42*v.scale;
      byId[o.id]={x:v.x-w/2,y:v.y-h/2,w,h};
+   }
+   if(atlasShot&&v.a>.25&&o.box){
+     const b=o.box;
+     obstacles.push({l:v.x+b.x*v.scale-5,r:v.x+(b.x+b.width)*v.scale+5,t:v.y+b.y*v.scale-5,b:v.y+(b.y+b.height)*v.scale+5});
    }
    if(v.a>.25) labelBoxes[o.id]={x:v.x-(custom?56:66)*v.scale,y:v.y-(custom?76:78)*v.scale,w:(custom?112:132)*v.scale,h:(custom?152:150)*v.scale};
  }
@@ -964,10 +981,13 @@ function drawGeometry(){
      o.path.setAttribute('d',o.geo.d);
      o.group.setAttribute('opacity',Math.min(f.a,t.a));
      if(o.label){
-       const label=helpers.placeEdgeLabel(o.geo,e.label,directed?labelBoxes:byId,shotWidth,shotHeight);
-       const ty=label.y-(directed?2:9);
-       o.label.setAttribute('x',label.x);o.label.setAttribute('y',ty);
-       placePill(o,label.x,ty);
+       const label=atlasShot?atlasLabel(o,o.geo,obstacles):helpers.placeEdgeLabel(o.geo,e.label,directed?labelBoxes:byId,shotWidth,shotHeight);
+       if(atlasShot) o.labelGroup.setAttribute('opacity', label&&f.a>.2&&t.a>.2?'1':'0');
+       if(label){
+         const ty=label.y-(atlasShot?0:directed?2:9);
+         o.label.setAttribute('x',label.x);o.label.setAttribute('y',ty);
+         placePill(o,label.x,ty);
+       }
      }
      continue;
    }
@@ -1006,7 +1026,10 @@ function render(lesson, step, idx, playTransition){
  activeLessonId=lesson.id;
  const board=storyboards[lesson.id];
  const shot=board?.shots.length===lesson.steps.length?board.shots[idx]:null;
- const layout=shot?layoutShot(shot,compact):null;
+ const atlas=window.MotionNotesAtlas;
+ const theme=shot&&atlas?.theme(lesson.id);
+ atlasShot=!!theme;
+ const layout=shot?(theme?atlas.layout(shot,compact,theme,idx):layoutShot(shot,compact)):null;
  directed=Boolean(layout);
  const W=layout?.width??(custom?(compact?560:850):lesson.stage.width);
  const H=layout?.height??(custom?(compact?610:432):lesson.stage.height);
@@ -1030,7 +1053,7 @@ function render(lesson, step, idx, playTransition){
    let ratio=shown?1:.82;
    if(directed){
      opacity=shown?(focus?1:.65):0;
-     ratio=shown?(shot[2]?.[n.id]??(focus?1.04:.88)):.80;
+     ratio=shown?(shot[2]?.[n.id]??(focus?1.04:.88))*(theme?(compact?1.11:1.16):1):.80;
    }else if(!custom){
      opacity=focus?1:state==='idle'?.26:.88;
      ratio=baseScale*(focus?1.08:state==='idle'?.82:1);
@@ -1052,35 +1075,41 @@ function render(lesson, step, idx, playTransition){
  sceneCompact=compact;lessonId=lesson.id;
  tween=moving?{from,to,start:now,duration:720}:null;
  svg.setAttribute('viewBox',(custom||directed)?'0 0 '+W+' '+H:'-30 -38 '+(W+60)+' '+(H+86));
- let out='<title>'+esc(step.title)+' · 입체 요청 흐름</title><defs>'+artDefs()+'<pattern id="iso-grid-pattern" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M0 11L22 0 44 11 22 22Z" fill="none" stroke="#92add7" stroke-opacity=".15"/></pattern></defs><rect class="iso-grid" x="-30" y="-38" width="'+(W+60)+'" height="'+(H+86)+'" fill="url(#iso-grid-pattern)"/>';
- if(shot){
+ let out='<title>'+esc(step.title)+' · 입체 요청 흐름</title><defs>'+artDefs()+(theme?atlas.defs(theme):"")+'<pattern id="iso-grid-pattern" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M0 11L22 0 44 11 22 22Z" fill="none" stroke="#92add7" stroke-opacity=".15"/></pattern></defs>'+(theme?atlas.panel(theme,W,H):"")+'<rect class="iso-grid" x="-30" y="-38" width="'+(W+60)+'" height="'+(H+86)+'" fill="url(#iso-grid-pattern)"/>';
+ if(theme){
+   out+=atlas.heading(theme,idx,compact,esc)+atlas.details(theme,idx,W,H,compact);
+   out+='<text class="iso-caption" x="'+(W/2)+'" y="'+(H-18)+'" text-anchor="middle" font-size="'+(compact?17:15)+'" font-weight="730" fill="'+theme.colors[0]+'">'+esc(shot[1])+'</text>';
+ }else if(shot){
    out+='<ellipse cx="'+(W/2)+'" cy="'+(H*.58)+'" rx="'+(W*.36)+'" ry="'+(H*.29)+'" fill="'+board.accent+'" opacity=".045"/>'+
    '<text class="iso-caption" x="'+(W/2)+'" y="'+(H-25)+'" text-anchor="middle" font-size="'+(compact?16:15)+'" font-weight="650" fill="'+board.accent+'">'+esc(shot[1])+'</text>';
  }
  let labelOut='';
+ const accent=theme?.colors[0]||board?.accent;
  out+=lesson.stage.edges.map(e=>{
    const st=(step.edges||{})[e.id]||'idle',active=packetEdges.has(e.id);
    // Labels live in their own layer above the nodes so a node illustration never covers them.
-   if(active && e.label) labelOut+='<g class="iso-label" data-label="'+esc(e.id)+'"><rect class="route-pill" rx="7" fill="#0e1a29" fill-opacity=".94" stroke="'+(shot&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity=".5" stroke-width="1" width="0" height="0"/>'+
+   if(active && e.label) labelOut+='<g class="iso-label" data-label="'+esc(e.id)+'"><rect class="route-pill" rx="7" fill="#0e1a29" fill-opacity=".94" stroke="'+(shot&&st!=='warn'&&st!=='error'?accent:stateColor(st))+'" stroke-opacity=".5" stroke-width="1" width="0" height="0"/>'+
      '<text font-size="'+(compact?17:12)+'" text-anchor="middle" fill="#e4eeff" stroke="#0e1a29" stroke-width="4" paint-order="stroke">'+esc(e.label)+'</text></g>';
-   return '<g data-route="'+esc(e.id)+'"><path class="route" fill="none" stroke="'+(shot&&active&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/></g>';
+   return '<g data-route="'+esc(e.id)+'"><path class="route" fill="none" stroke="'+(shot&&active&&st!=='warn'&&st!=='error'?accent:stateColor(st))+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/></g>';
  }).join('');
+ if(theme)out+='<g id="packets"></g>';
  out+=lesson.stage.nodes.map(n=>{
    const st=(step.nodes||{})[n.id]||'idle',c=stateColor(st);
-   const lines=custom?[n.label]:helpers.labelLines(n.label);
+   const lines=custom||theme&&/^[a-zA-Z][a-zA-Z0-9 .-]{0,12}$/.test(n.label)?[n.label]:helpers.labelLines(n.label);
+   const illustration=node3(n.id,c,n.icon,custom);
    return '<g data-node="'+esc(n.id)+'">'+
-   node3(n.id,c,n.icon,custom)+
+   (theme?atlas.paint(illustration,theme,n):illustration)+
    '<text x="0" y="54" text-anchor="middle" font-size="'+(custom?(compact?19:15):18)+'" font-weight="720" fill="'+(st==='idle'?'#d0daea':c)+'" stroke="#172130" stroke-width="5" paint-order="stroke">'+
    lines.map((label,i)=>'<tspan x="0" dy="'+(i?19:0)+'">'+esc(label)+'</tspan>').join('')+'</text></g>';
  }).join('');
  // Packets sit under the label layer so a moving dot never hides an edge label.
- out+='<g id="packets"></g>'+labelOut;
+ out+=(theme?'':'<g id="packets"></g>')+labelOut;
  svg.innerHTML=out;
- nodesView=Array.from(svg.querySelectorAll('[data-node]'),group=>({id:group.dataset.node,group}));
+ nodesView=Array.from(svg.querySelectorAll('[data-node]'),group=>({id:group.dataset.node,group,box:theme?group.getBBox():null}));
  edgesView=Array.from(svg.querySelectorAll('[data-route]'),(group,i)=>{
    const e=lesson.stage.edges[i];
    const lab=svg.querySelector('[data-label="'+e.id.replace(/"/g,'')+'"]');
-   const o={edge:e,group,path:group.querySelector('path'),label:lab?lab.querySelector('text'):null,pill:lab?lab.querySelector('rect'):null};
+   const o={edge:e,group,path:group.querySelector('path'),labelGroup:lab,label:lab?lab.querySelector('text'):null,pill:lab?lab.querySelector('rect'):null};
    if(o.label){try{const bb=o.label.getBBox();o.labelW=bb.width||0;}catch(err){o.labelW=0;}}
    return o;
  });
@@ -1089,17 +1118,21 @@ function render(lesson, step, idx, playTransition){
  for(const p of (step.packets||[])){
    const route=routes.get(p.edge);
    if(!route) continue;
-   const color={ok:colors.ok,warn:colors.warn,error:colors.error,muted:colors.idle}[p.color]||colors.active;
+   const color={ok:colors.ok,warn:colors.warn,error:colors.error,muted:colors.idle}[p.color]||(theme?theme.colors[1]:colors.active);
    for(let i=0;i<(p.count||1);i++){
-     const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
-     dot.setAttribute('r',compact?7:5.8);dot.setAttribute('fill',color);dot.setAttribute('stroke','#182337');dot.setAttribute('stroke-width','1.5');
-     svg.querySelector('#packets').append(dot);anim.push({dot,route,p,i});
+     const dot=document.createElementNS('http://www.w3.org/2000/svg',theme?'g':'circle');
+     if(theme){
+       dot.setAttribute('class','atlas-payload');dot.innerHTML=atlas.payload(theme,color);
+     }else{
+       dot.setAttribute('r',compact?7:5.8);dot.setAttribute('fill',color);dot.setAttribute('stroke','#182337');dot.setAttribute('stroke-width','1.5');
+     }
+     svg.querySelector('#packets').append(dot);anim.push({dot,route,p,i,shaped:!!theme});
    }
  }
  drawPackets(now+150);
 }
 function drawPackets(t){
- for(const {dot,route,p,i} of anim){
+ for(const {dot,route,p,i,shaped} of anim){
    const f=projected[route.edge.from],g=projected[route.edge.to];
    const phase=((Math.max(0,t-origin)+(i*(p.stagger||250)))%(p.duration||1400))/(p.duration||1400);
    const q=.06+.88*(p.direction==='reverse'?1-phase:phase);
@@ -1108,7 +1141,8 @@ function drawPackets(t){
      dot.setAttribute('cx',x+(u-x)*q);dot.setAttribute('cy',y+(v-y)*q);
    }else{
      const xy=helpers.bezierPoint(route.geo,q);
-     dot.setAttribute('cx',xy.x);dot.setAttribute('cy',xy.y);
+     if(shaped)dot.setAttribute('transform','translate('+xy.x+' '+xy.y+')');
+     else { dot.setAttribute('cx',xy.x);dot.setAttribute('cy',xy.y); }
    }
    dot.setAttribute('opacity',Math.min(f.a,g.a));
  }

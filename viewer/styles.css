@@ -946,3 +946,15 @@ body.glossary-open { overflow: hidden; }
   .view-toggle button, .ctl { min-height: 34px; }
   .step-dots .dot { min-height: 36px; }
 }
+
+/* Brand references sit apart from the original art, never tinted or warped. */
+.atlas-heading a:focus-visible rect { stroke: #9be7ff; stroke-width: 3; }
+.atlas-heading a:hover rect { stroke: #9be7ff; stroke-width: 1.5; }
+.atlas-scorecard, .atlas-columns { pointer-events: none; animation: reveal-atlas .38s ease-out both; }
+@keyframes reveal-atlas {
+  from { opacity: .15; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.brand-credit { display: none; margin-top: 8px; color: var(--muted); font-size: 11px; }
+body:has(.atlas-brand) .brand-credit { display: inline-block; }
