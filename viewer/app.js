@@ -228,6 +228,7 @@
       state.metricShown = {};
       state.metricEls = {};
       els.loading.classList.add("hidden");
+      els.loading.setAttribute("aria-hidden", "true");
       renderLessonMeta();
       renderMetricCards();
       renderSidebar();
@@ -236,6 +237,7 @@
       window.scrollTo(0, 0);
     }).catch(function (err) {
       els.loading.classList.add("hidden");
+      els.loading.setAttribute("aria-hidden", "true");
       els.stageEmpty.hidden = false;
       els.stageEmpty.textContent = "레슨을 불러오지 못했습니다. " + (err && err.message ? err.message : "");
       console.error(err);
@@ -1020,6 +1022,7 @@
       .catch(function (err) {
         console.error(err);
         els.loading.classList.add("hidden");
+        els.loading.setAttribute("aria-hidden", "true");
         els.stageEmpty.hidden = false;
         els.stageEmpty.textContent = "카탈로그를 불러오지 못했습니다. 정적 서버(예: GitHub Pages)에서 열어 주세요. " + (err && err.message ? err.message : "");
       });
