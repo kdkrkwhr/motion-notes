@@ -3,6 +3,11 @@
   "title": "DuckDB",
   "subtitle": "한 건의 주문과 한 달의 매출은 읽는 방식이 다르다",
   "summary": "가상의 주문 테이블을 하나씩 바꿔 읽습니다. 칼럼 선택, 행 그룹 건너뛰기, 묶음 연산이 각기 다른 일을 줄이는 과정을 살펴봅니다.",
+  "usage": {
+    "why": "파일이나 테이블의 많은 행을 분석용 SQL로 읽고 집계해요.",
+    "when": "Parquet·CSV를 노트북이나 배치에서 직접 조회해 리포트를 만들 때.",
+    "alternative": "주문 상태를 여러 서버에서 수정하는 운영 DB가 목적이라면 PostgreSQL 같은 OLTP DB부터 봐요."
+  },
   "level": "beginner",
   "minutes": 8,
   "tags": [

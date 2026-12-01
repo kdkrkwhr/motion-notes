@@ -3,6 +3,11 @@
   "title": "Terraform",
   "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
   "summary": "인프라를 코드로 옮기면 '지금 실제가 어떤 상태인지'를 읽는 일이 남습니다. state와 잠금, plan의 차이, apply 순서, 콘솔에서 생기는 드리프트와 복구까지 여덟 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
+  "usage": {
+    "why": "인프라 변경을 코드로 리뷰하고, 적용 전에 무엇이 바뀌는지 확인해요.",
+    "when": "개발·운영 환경을 반복해서 만들거나 여러 사람이 인프라를 관리할 때.",
+    "alternative": "곧 삭제할 일회성 실험이라면 콘솔로 시작하고, 반복이 생기면 코드화해요."
+  },
   "level": "advanced",
   "minutes": 15,
   "tags": [

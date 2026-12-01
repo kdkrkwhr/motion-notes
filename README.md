@@ -47,6 +47,8 @@ python3 -m http.server 8080
 
 ### 기술 도감
 
+첫 장면 해설 위에서 왜 쓰는지, 언제 쓰는지, 더 단순한 대안은 무엇인지 먼저 확인할 수 있습니다.
+
 | 단원 | 레슨 | 스텝 |
 | --- | --- | --- |
 | 인프라 · 배포 | [Docker](data/lessons/docker-build-run-data.json) | 6 |

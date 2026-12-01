@@ -3,6 +3,11 @@
   "title": "Redis",
   "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
   "summary": "캐시를 붙이면 조회는 빨라지지만, 그 순간부터 '언제 낡는가'를 관리해야 합니다. 캐시 미스 경로와 만료 폭주, 재계산 잠금, 쓰기 순서, LRU eviction까지 일곱 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
+  "usage": {
+    "why": "공유 메모리 데이터로 반복 DB 조회를 줄이거나 만료되는 상태를 관리해요.",
+    "when": "DB 조회가 실제 병목이거나 여러 앱 인스턴스가 세션·TTL 카운터를 공유할 때.",
+    "alternative": "DB 쿼리·인덱스로 충분하거나 최신성이 최우선이면 먼저 DB만으로 해결해요."
+  },
   "level": "intermediate",
   "minutes": 13,
   "tags": [

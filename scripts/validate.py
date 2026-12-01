@@ -160,13 +160,13 @@ def check_catalog(report: Report) -> list[dict]:
                 continue
             if path.stem != lid:
                 report.err(lw, f"카탈로그 id '{lid}'와 파일명 '{path.stem}'이 다릅니다")
-            entries.append({"where": lw, "entry": lesson, "path": path})
+            entries.append({"where": lw, "entry": lesson, "path": path, "track": chapter.get("track", "design")})
     return entries
 
 
 # ---------------------------------------------------------------------- lesson
 
-def check_lesson(path: pathlib.Path, where: str, report: Report) -> None:
+def check_lesson(path: pathlib.Path, where: str, report: Report, track: str | None = None) -> None:
     data = load_json(path, report, where)
     if data is None:
         return
@@ -188,6 +188,16 @@ def check_lesson(path: pathlib.Path, where: str, report: Report) -> None:
         value = data.get(key)
         if isinstance(value, str) and not value.strip():
             report.err(where, f"'{key}'가 비어 있습니다")
+
+    if track == "technology" or "usage" in data:
+        usage = data.get("usage")
+        fields = {"why", "when", "alternative"}
+        if not isinstance(usage, dict) or usage.keys() != fields:
+            report.err(where, "usage에는 why, when, alternative가 모두 필요합니다")
+        else:
+            for key, value in usage.items():
+                if not isinstance(value, str) or not 10 <= len(value.strip()) <= 100:
+                    report.err(f"{where}.usage", f"{key}는 양끝 공백을 뺀 길이가 10~100자인 문자열이어야 합니다")
 
     tags = data.get("tags", [])
     if tags is not None:
@@ -550,7 +560,7 @@ def main(argv: list[str]) -> int:
         catalog_entries = check_catalog(report)
         for item in catalog_entries:
             rel = str(item["path"].relative_to(ROOT))
-            check_lesson(item["path"], rel, report)
+            check_lesson(item["path"], rel, report, item["track"])
         # 카탈로그에 없는 레슨 파일
         listed = {item["path"].resolve() for item in catalog_entries}
         for path in sorted(LESSON_DIR.glob("*.json")):

@@ -14,7 +14,7 @@
   var iso = null, isoOn = false, viewMode = "3d";
   var sidebarTrack = "design", chapterOpen = new Map();
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "12"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "13"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -238,6 +238,7 @@
       renderMetricCards();
       renderSidebar(true);
       renderStep(true);
+      els.infoCol.scrollTop = 0;
       document.title = lesson.title + " · Motion Notes";
       window.scrollTo(0, 0);
     }).catch(function (err) {
@@ -774,6 +775,13 @@
   /* ---------------------------------------------------------------- info */
 
   function renderInfo(step) {
+    var usage = state.lesson.usage;
+    els.usage.hidden = !(step.n === 1 && usage);
+    if (!els.usage.hidden) {
+      els.usageWhy.textContent = usage.why;
+      els.usageWhen.textContent = usage.when;
+      els.usageAlternative.textContent = usage.alternative;
+    }
     els.kicker.textContent = "STEP " + step.n + " / " + state.lesson.steps.length;
     els.stepTitle.textContent = step.title;
     els.stepSubtitle.textContent = step.subtitle || "";
@@ -1163,6 +1171,11 @@
       kicker: $("#step-kicker"),
       stepTitle: $("#step-title"),
       stepSubtitle: $("#step-subtitle"),
+      infoCol: $("#info-col"),
+      usage: $("#lesson-usage"),
+      usageWhy: $("#usage-why"),
+      usageWhen: $("#usage-when"),
+      usageAlternative: $("#usage-alternative"),
       narrative: $("#step-narrative"),
       keyIdea: $("#step-keyidea"),
       tags: $("#lesson-tags"),

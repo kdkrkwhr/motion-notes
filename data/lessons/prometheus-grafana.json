@@ -3,6 +3,11 @@
   "title": "Prometheus & Grafana",
   "subtitle": "지표 수집 · 시계열 · 대시보드 · 알림",
   "summary": "Prometheus가 앱의 지표를 수집하고 Grafana가 그래프로 보여주는 과정을 일곱 장면으로 본다. Alertmanager의 역할과 수집 실패로 생긴 데이터 공백을 구분한다. 수치는 모두 가상 예시다.",
+  "usage": {
+    "why": "Prometheus로 메트릭을 모으고 Grafana로 추세를 보며 장애 징후를 찾기 쉽게 만들어요.",
+    "when": "여러 서비스의 오류율·응답 시간·처리량을 함께 보고 알림까지 운영할 때.",
+    "alternative": "기존 관리형 모니터링으로 조회와 알림이 충분하다면 새 스택부터 운영할 필요는 없어요."
+  },
   "level": "beginner",
   "minutes": 9,
   "tags": [

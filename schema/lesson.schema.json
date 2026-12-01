@@ -33,6 +33,17 @@
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1, "maxLength": 24 }
     },
+    "usage": {
+      "type": "object",
+      "description": "기술 도감 레슨의 첫 장면에 앞서 보여 주는 사용 기준.",
+      "additionalProperties": false,
+      "required": ["why", "when", "alternative"],
+      "properties": {
+        "why": { "type": "string", "minLength": 10, "maxLength": 100 },
+        "when": { "type": "string", "minLength": 10, "maxLength": 100 },
+        "alternative": { "type": "string", "minLength": 10, "maxLength": 100 }
+      }
+    },
     "source": {
       "type": "object",
       "additionalProperties": false,

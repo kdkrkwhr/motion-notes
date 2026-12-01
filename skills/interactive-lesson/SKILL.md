@@ -111,6 +111,8 @@ Motion Notes의 레슨 하나를 **설계 → 작성 → 검증 → 등록 → �
 
 ### 필드 규칙
 
+**usage** (기술 도감 필수): `why`(줄이는 문제), `when`(실제 선택 상황), `alternative`(생략 기준이나 대안). 각 10~100자로 첫 장면 해설 앞에만 표시한다. 시스템 설계에는 기본적으로 생략한다.
+
 **nodes**
 - `icon`: `phone, server, database, table, queue, chip, lock, bell, tray, refresh, cloud, user, shield, globe` 중 하나.
 - `x, y`는 좌상단. 기본 크기 `170 × 92`(`w`, `h`로 조정 가능).

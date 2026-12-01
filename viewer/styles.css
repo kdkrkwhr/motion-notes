@@ -550,6 +550,21 @@ code { font-family: var(--mono); }
 }
 .info-inner { padding: 24px 22px 30px; display: flex; flex-direction: column; gap: 16px; }
 
+.lesson-usage {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-top-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.lesson-usage h2 { margin: 0 0 9px; font-size: 13px; font-weight: 750; color: var(--text); }
+.lesson-usage dl { margin: 0; }
+.lesson-usage dl > div { display: grid; grid-template-columns: 65px minmax(0, 1fr); gap: 6px; padding: 6px 0; }
+.lesson-usage dl > div + div { border-top: 1px solid var(--border); }
+.lesson-usage dt { color: var(--accent); font-size: 12px; font-weight: 650; line-height: 1.6; }
+.lesson-usage dd { margin: 0; color: var(--text-soft); font-size: 12.5px; line-height: 1.58; overflow-wrap: anywhere; }
+.lesson-usage dl > div:last-child { padding-bottom: 0; }
+
 .step-kicker {
   margin: 0;
   font-family: var(--mono);
