@@ -308,10 +308,10 @@
     list.forEach(function (r) {
       var active = state.reportDay === r.day;
       html += '<button class="lesson-item report-item' + (active ? " active" : "") + '" data-report="' + r.day + '"' +
-        (active ? ' aria-current="page"' : "") + ">" +
+        (active ? ' aria-current="page"' : "") +
+        ' title="' + esc(r.day + "일차 · " + r.date + " · " + (r.topic || "")) + '">' +
         '<span class="li-main"><span class="li-title">' + esc(r.title || r.topic) + "</span>" +
         '<span class="li-meta"><span class="ri-day">' + r.day + '일차</span>' +
-        '<span class="sep">·</span><span>' + esc(r.date) + "</span>" +
         (r.lessonId ? '<span class="sep">·</span><span>3D</span>' : "") +
         (r.html ? '<span class="sep">·</span><span>HTML</span>' : "") +
         "</span></span></button>";

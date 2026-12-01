@@ -959,8 +959,9 @@ kbd { display: inline-block; min-width: 16px; padding: 1px 4px; border: 1px soli
 
 .report-chapter .chapter-title { color: var(--text-soft); text-transform: none; letter-spacing: 0; font-size: 12px; }
 .report-item { padding: 7px 10px; }
-.report-item .li-title { font-size: 12.5px; font-weight: 600; line-height: 1.35; }
-.report-item .li-meta { margin-top: 2px; font-size: 10.5px; }
+.report-item .li-title { font-size: 12.5px; font-weight: 600; line-height: 1.35; word-break: keep-all; }
+.report-item .li-meta { margin-top: 2px; font-size: 10.5px; gap: 4px; }
+.report-item .li-meta > span { white-space: nowrap; }
 .report-item .ri-day { color: var(--accent); font-family: var(--mono); font-weight: 600; }
 
 .report-view { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 10px; }
