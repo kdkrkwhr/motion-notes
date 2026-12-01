@@ -32,6 +32,8 @@ python3 -m http.server 8080
 | --- | --- | --- |
 | 백엔드 아키텍처 | [Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기](data/lessons/outbox-distributed-lock.json) | 8 |
 | 웹 기초 | [URL 하나가 DB까지 갔다 오는 길](data/lessons/http-request-journey.json) | 6 |
+| 백엔드 아키텍처 | [S3 업로드는 됐는데 왜 계속 처리 중일까?](data/lessons/s3-upload-stuck.json) | 9 |
+| LLM 엔지니어링 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
 
 ## 구조
 

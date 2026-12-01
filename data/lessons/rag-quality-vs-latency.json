@@ -1,0 +1,656 @@
+{
+  "id": "rag-quality-vs-latency",
+  "title": "RAG: F1은 올랐는데 왜 응답이 느려졌을까?",
+  "subtitle": "Top-4 vs Top-12 · 품질과 지연의 가상 비교",
+  "summary": "규정 문서에서 조건을 뽑는 가상 서비스에서 검색 문단 수를 바꿔 본다. F1과 사용자 완료 p95를 비교하고, 검색·대기열·Prefill·Decode를 나눠 다음 실험을 설계한다. 수치와 흐르는 패킷은 설명용이며 운영 실측이 아니다.",
+  "level": "intermediate",
+  "minutes": 9,
+  "tags": [
+    "llm",
+    "rag",
+    "f1",
+    "vllm",
+    "latency"
+  ],
+  "source": {
+    "title": "LLM 서비스 설계 한 장 지도",
+    "url": "https://kdkrkwhr.github.io/ai/2026/12/01/llm-service-field-guide.html#incident"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 710,
+    "nodes": [
+      {
+        "id": "query",
+        "label": "질문",
+        "sub": "정책 문서에서 조건 찾기",
+        "icon": "user",
+        "x": 35,
+        "y": 283
+      },
+      {
+        "id": "retrieve",
+        "label": "Hybrid·검색",
+        "sub": "BM25 + 벡터",
+        "icon": "database",
+        "x": 268,
+        "y": 283
+      },
+      {
+        "id": "context",
+        "label": "컨텍스트",
+        "sub": "최종 전달 문단",
+        "icon": "table",
+        "x": 501,
+        "y": 283
+      },
+      {
+        "id": "queue",
+        "label": "대기열",
+        "sub": "서빙 슬롯 대기",
+        "icon": "queue",
+        "x": 734,
+        "y": 283
+      },
+      {
+        "id": "prefill",
+        "label": "Prefill",
+        "sub": "입력 토큰 처리",
+        "icon": "chip",
+        "x": 967,
+        "y": 283
+      },
+      {
+        "id": "decode",
+        "label": "Decode",
+        "sub": "출력 토큰 생성",
+        "icon": "chip",
+        "x": 1200,
+        "y": 283
+      },
+      {
+        "id": "result",
+        "label": "응답",
+        "sub": "사용자 완료 시점",
+        "icon": "phone",
+        "x": 1200,
+        "y": 532
+      },
+      {
+        "id": "rerank",
+        "label": "Rerank",
+        "sub": "재정렬 + 토큰 예산",
+        "icon": "refresh",
+        "x": 501,
+        "y": 94
+      }
+    ],
+    "edges": [
+      {
+        "id": "request",
+        "from": "query",
+        "to": "retrieve",
+        "label": "검색 질의",
+        "kind": "sync"
+      },
+      {
+        "id": "retrieve-context",
+        "from": "retrieve",
+        "to": "context",
+        "label": "근거 후보",
+        "kind": "data"
+      },
+      {
+        "id": "context-queue",
+        "from": "context",
+        "to": "queue",
+        "label": "입력 토큰",
+        "kind": "data"
+      },
+      {
+        "id": "queue-prefill",
+        "from": "queue",
+        "to": "prefill",
+        "label": "실행 슬롯",
+        "kind": "sync"
+      },
+      {
+        "id": "prefill-decode",
+        "from": "prefill",
+        "to": "decode",
+        "label": "첫 토큰",
+        "kind": "sync"
+      },
+      {
+        "id": "decode-result",
+        "from": "decode",
+        "to": "result",
+        "label": "완료 응답",
+        "kind": "sync"
+      },
+      {
+        "id": "retrieve-rerank",
+        "from": "retrieve",
+        "to": "rerank",
+        "label": "후보 풀",
+        "kind": "sync"
+      },
+      {
+        "id": "rerank-context",
+        "from": "rerank",
+        "to": "context",
+        "label": "선별 문단",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "f1",
+      "label": "가상 F1",
+      "unit": "%",
+      "format": "float1",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "판정은 오탐과 누락을 함께 반영"
+    },
+    {
+      "id": "total",
+      "label": "가상 완료 p95",
+      "unit": "초",
+      "format": "float1",
+      "max": 6,
+      "betterWhen": "lower",
+      "hint": "사용자가 응답 완료까지 기다린 시간"
+    },
+    {
+      "id": "tokens",
+      "label": "가상 입력 중앙값",
+      "unit": "토큰",
+      "format": "int",
+      "max": 6000,
+      "betterWhen": "lower",
+      "hint": "입력 길이의 중앙값. 목표는 품질을 유지하면서 줄이는 것"
+    },
+    {
+      "id": "checkpoint",
+      "label": "진단 체크포인트",
+      "unit": "/5",
+      "format": "int",
+      "max": 5,
+      "betterWhen": "higher",
+      "hint": "성능 수치가 아닌 이 레슨의 확인 단계"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "Top-4로 기준선 잡기",
+      "subtitle": "가상 비교 · 같은 평가셋과 부하",
+      "narrative": "규정에서 필요한 조건을 추출하는 서비스다. 검색 상위 4개 문단을 모델에 전달하니 가상 결과는 F1 70.6%, 사용자 완료 p95 2.8초였다. 정답 조건 10개 중 6개를 찾고 4개를 놓쳤다.",
+      "keyIdea": "빠른 기준선을 만들고 어떤 정답 조건을 놓쳤는지 먼저 확인한다.",
+      "learn": [
+        "TP 6 · FP 1 · FN 4",
+        "입력 토큰 중앙값과 완료 p95의 차이"
+      ],
+      "nodes": {
+        "query": "ok",
+        "retrieve": "active",
+        "context": "active",
+        "queue": "ok",
+        "prefill": "ok",
+        "decode": "ok",
+        "result": "ok",
+        "rerank": "idle"
+      },
+      "edges": {
+        "request": "ok",
+        "retrieve-context": "active",
+        "context-queue": "ok",
+        "queue-prefill": "idle",
+        "prefill-decode": "idle",
+        "decode-result": "ok",
+        "retrieve-rerank": "idle",
+        "rerank-context": "idle"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 1,
+          "duration": 980,
+          "label": "질문",
+          "color": "ok"
+        },
+        {
+          "edge": "retrieve-context",
+          "count": 2,
+          "duration": 1500,
+          "label": "문단 4개",
+          "color": "accent"
+        },
+        {
+          "edge": "context-queue",
+          "count": 1,
+          "duration": 1100,
+          "label": "입력",
+          "color": "ok"
+        },
+        {
+          "edge": "decode-result",
+          "count": 1,
+          "duration": 960,
+          "label": "응답 완료",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "f1": 70.6,
+        "total": 2.8,
+        "tokens": 1400,
+        "checkpoint": 0
+      },
+      "highlights": [
+        "retrieve",
+        "context"
+      ],
+      "callouts": [
+        {
+          "node": "context",
+          "text": "상위 4개 문단",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 2,
+      "title": "Top-12로 넓히니 F1과 지연이 함께 오른다",
+      "subtitle": "가상 비교 · 모델과 부하는 그대로",
+      "narrative": "전달 문단을 12개로 늘리자 정답 조건 8개를 찾았지만 오탐도 1개에서 3개로 늘었다. 이 예에서는 Precision이 85.7%에서 72.7%로 하락해도 Recall이 60%에서 80%로 상승해 F1이 올랐다. 사용자 완료 p95는 4.6초로 예시 목표 3초를 넘었다.",
+      "keyIdea": "F1 개선만으로 배포를 결정할 수 없다.",
+      "learn": [
+        "TP 8 · FP 3 · FN 2",
+        "품질 개선과 응답시간 목표를 함께 판단"
+      ],
+      "nodes": {
+        "query": "ok",
+        "retrieve": "ok",
+        "context": "warn",
+        "queue": "ok",
+        "prefill": "ok",
+        "decode": "ok",
+        "result": "warn",
+        "rerank": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "retrieve-context": "active",
+        "context-queue": "warn",
+        "queue-prefill": "idle",
+        "prefill-decode": "idle",
+        "decode-result": "warn",
+        "retrieve-rerank": "idle",
+        "rerank-context": "idle"
+      },
+      "packets": [
+        {
+          "edge": "retrieve-context",
+          "count": 4,
+          "duration": 1550,
+          "label": "문단 12개",
+          "color": "accent"
+        },
+        {
+          "edge": "context-queue",
+          "count": 3,
+          "duration": 1450,
+          "label": "입력 증가",
+          "color": "warn"
+        },
+        {
+          "edge": "decode-result",
+          "count": 1,
+          "duration": 2400,
+          "label": "완료 4.6초",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "f1": 76.2,
+        "total": 4.6,
+        "tokens": 4100,
+        "checkpoint": 0
+      },
+      "highlights": [
+        "context",
+        "result"
+      ],
+      "callouts": [
+        {
+          "node": "result",
+          "text": "예시 목표 3초 초과",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 3,
+      "title": "검색 시간부터 따로 본다",
+      "subtitle": "구간 1/4 · 검색 및 컨텍스트",
+      "narrative": "문단 수가 늘었다고 검색이 병목이라고 단정할 수 없다. 검색 시작·종료와 컨텍스트 조립 종료를 같은 요청의 Trace에 남겨 어느 구간이 늘었는지 비교한다. 위 성능 카드는 Top-12 가상 값이며 개별 구간 시간은 아직 모른다.",
+      "keyIdea": "완료시간 하나로는 검색 지연과 추론 지연을 구분할 수 없다.",
+      "learn": [
+        "검색과 컨텍스트 조립의 계측 지점"
+      ],
+      "nodes": {
+        "query": "ok",
+        "retrieve": "active",
+        "context": "ok",
+        "queue": "idle",
+        "prefill": "idle",
+        "decode": "idle",
+        "result": "idle",
+        "rerank": "idle"
+      },
+      "edges": {
+        "request": "ok",
+        "retrieve-context": "active",
+        "context-queue": "idle",
+        "queue-prefill": "idle",
+        "prefill-decode": "idle",
+        "decode-result": "idle",
+        "retrieve-rerank": "idle",
+        "rerank-context": "idle"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 1,
+          "duration": 1000,
+          "label": "검색 시작",
+          "color": "ok"
+        },
+        {
+          "edge": "retrieve-context",
+          "count": 3,
+          "duration": 1300,
+          "label": "검색 종료",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "f1": 76.2,
+        "total": 4.6,
+        "tokens": 4100,
+        "checkpoint": 1
+      },
+      "highlights": [
+        "retrieve"
+      ],
+      "callouts": [
+        {
+          "node": "retrieve",
+          "text": "검색 시간 분리",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 4,
+      "title": "대기열에서 머문 시간을 잰다",
+      "subtitle": "구간 2/4 · GPU 슬롯 대기",
+      "narrative": "엔진에 요청이 들어온 시점과 GPU에서 처리가 시작된 시점은 다르다. 같은 부하에서 대기열 시간과 동시 요청 수를 확인해 첫 토큰이 늦어진 이유가 계산량인지 슬롯 대기인지 좁힌다.",
+      "keyIdea": "GPU 처리 시작 전의 대기 시간은 Prefill과 분리한다.",
+      "learn": [
+        "엔진 요청 접수와 실행 시작 구분"
+      ],
+      "nodes": {
+        "query": "idle",
+        "retrieve": "idle",
+        "context": "ok",
+        "queue": "active",
+        "prefill": "idle",
+        "decode": "idle",
+        "result": "idle",
+        "rerank": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "retrieve-context": "idle",
+        "context-queue": "ok",
+        "queue-prefill": "active",
+        "prefill-decode": "idle",
+        "decode-result": "idle",
+        "retrieve-rerank": "idle",
+        "rerank-context": "idle"
+      },
+      "packets": [
+        {
+          "edge": "context-queue",
+          "count": 2,
+          "duration": 1000,
+          "label": "엔진 접수",
+          "color": "ok"
+        },
+        {
+          "edge": "queue-prefill",
+          "count": 1,
+          "duration": 2300,
+          "label": "실행 시작",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "f1": 76.2,
+        "total": 4.6,
+        "tokens": 4100,
+        "checkpoint": 2
+      },
+      "highlights": [
+        "queue"
+      ],
+      "callouts": [
+        {
+          "node": "queue",
+          "text": "접수와 실행 사이",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 5,
+      "title": "Prefill을 확인한다",
+      "subtitle": "구간 3/4 · 엔진 TTFT p95 0.9초 → 2.2초",
+      "narrative": "가상 비교에서 입력 토큰 중앙값은 1,400개에서 4,100개로 늘었다. 더 긴 입력은 Prefill 비용을 늘릴 수 있지만, 엔진 TTFT에는 대기도 포함될 수 있다. 실제 원인은 요청별 입력 토큰과 Prefill 시간을 함께 봐야 확인된다.",
+      "keyIdea": "TTFT가 늘었다고 늘어난 시간 전부를 Prefill에 돌리지 않는다.",
+      "learn": [
+        "Prefill과 엔진 TTFT의 경계 구분"
+      ],
+      "nodes": {
+        "query": "idle",
+        "retrieve": "idle",
+        "context": "warn",
+        "queue": "ok",
+        "prefill": "active",
+        "decode": "idle",
+        "result": "idle",
+        "rerank": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "retrieve-context": "idle",
+        "context-queue": "idle",
+        "queue-prefill": "warn",
+        "prefill-decode": "active",
+        "decode-result": "idle",
+        "retrieve-rerank": "idle",
+        "rerank-context": "idle"
+      },
+      "packets": [
+        {
+          "edge": "queue-prefill",
+          "count": 3,
+          "duration": 1600,
+          "label": "긴 입력",
+          "color": "warn"
+        },
+        {
+          "edge": "prefill-decode",
+          "count": 1,
+          "duration": 2500,
+          "label": "첫 토큰",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "f1": 76.2,
+        "total": 4.6,
+        "tokens": 4100,
+        "checkpoint": 3
+      },
+      "highlights": [
+        "prefill"
+      ],
+      "callouts": [
+        {
+          "node": "prefill",
+          "text": "입력 처리 시간 확인",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 6,
+      "title": "Decode부터 실제 완료까지 확인한다",
+      "subtitle": "구간 4/4 · 첫 토큰 이후의 생성·전달",
+      "narrative": "첫 토큰을 빨리 받아도 출력이 길거나 전달이 늦으면 사용자의 완료 p95는 늘 수 있다. 출력 토큰 수, 출력 토큰당 시간(TPOT), 클라이언트 완료를 구분한다. 구간별 p95는 더하지 말고 같은 요청의 Trace로 이어 본다.",
+      "keyIdea": "첫 토큰과 마지막 응답은 서로 다른 사용자 경험이다.",
+      "learn": [
+        "TTFT·TPOT·사용자 완료의 차이"
+      ],
+      "nodes": {
+        "query": "idle",
+        "retrieve": "idle",
+        "context": "idle",
+        "queue": "idle",
+        "prefill": "ok",
+        "decode": "active",
+        "result": "warn",
+        "rerank": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "retrieve-context": "idle",
+        "context-queue": "idle",
+        "queue-prefill": "idle",
+        "prefill-decode": "ok",
+        "decode-result": "active",
+        "retrieve-rerank": "idle",
+        "rerank-context": "idle"
+      },
+      "packets": [
+        {
+          "edge": "prefill-decode",
+          "count": 1,
+          "duration": 900,
+          "label": "첫 토큰",
+          "color": "ok"
+        },
+        {
+          "edge": "decode-result",
+          "count": 3,
+          "duration": 1900,
+          "label": "토큰 스트림",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "f1": 76.2,
+        "total": 4.6,
+        "tokens": 4100,
+        "checkpoint": 4
+      },
+      "highlights": [
+        "decode",
+        "result"
+      ],
+      "callouts": [
+        {
+          "node": "result",
+          "text": "완료까지 따로 계측",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 7,
+      "title": "후보는 넓게, 모델에 넣을 근거는 작게",
+      "subtitle": "재실험 설계 · 카드의 수치는 Top-12 기준",
+      "narrative": "후보 검색 범위는 유지하되 Rerank와 중복 제거를 거쳐 토큰 예산 내에서 모델에 전달한다. 이 구성의 F1·지연은 미측정이다. 동일한 평가셋과 부하에서 F1, 근거 품질, 완료 p95와 실패율을 재측정해 배포 여부를 정한다.",
+      "keyIdea": "최적화 후보는 적용했다고 성공한 것이 아니라 재측정해 목표를 통과해야 한다.",
+      "learn": [
+        "검색 후보 수와 최종 문단 수 분리",
+        "재실험 전까지 가상 기준과 개선 결과 구분"
+      ],
+      "nodes": {
+        "query": "idle",
+        "retrieve": "ok",
+        "context": "active",
+        "queue": "idle",
+        "prefill": "idle",
+        "decode": "idle",
+        "result": "idle",
+        "rerank": "active"
+      },
+      "edges": {
+        "request": "idle",
+        "retrieve-context": "idle",
+        "context-queue": "idle",
+        "queue-prefill": "idle",
+        "prefill-decode": "idle",
+        "decode-result": "idle",
+        "retrieve-rerank": "active",
+        "rerank-context": "ok"
+      },
+      "packets": [
+        {
+          "edge": "retrieve-rerank",
+          "count": 3,
+          "duration": 1200,
+          "label": "넓은 후보",
+          "color": "accent"
+        },
+        {
+          "edge": "rerank-context",
+          "count": 1,
+          "duration": 1400,
+          "label": "선별 문단",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "f1": 76.2,
+        "total": 4.6,
+        "tokens": 4100,
+        "checkpoint": 5
+      },
+      "highlights": [
+        "rerank",
+        "context"
+      ],
+      "callouts": [
+        {
+          "node": "rerank",
+          "text": "개선 후보 · 미측정",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    }
+  ]
+}

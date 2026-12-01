@@ -1,0 +1,783 @@
+{
+  "id": "s3-upload-stuck",
+  "title": "S3 업로드는 됐는데 왜 계속 처리 중일까?",
+  "subtitle": "가상 장애 · S3, Outbox, Kafka, 상태 조회 따라가기",
+  "summary": "S3에 원본이 있는데 화면은 처리 중입니다. 같은 fileId와 eventId로 완료 API, Outbox, Kafka, Processor와 상태 조회를 따라가며, 서로 다른 실패 분기와 실제로 확인할 증거를 구분합니다. 시간과 확인 건수는 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 10,
+  "tags": [
+    "s3",
+    "outbox",
+    "kafka",
+    "redis",
+    "troubleshooting"
+  ],
+  "source": {
+    "title": "AWS 인프라와 Spring Boot MSA · 운영 장애 사례",
+    "url": "https://kdkrkwhr.github.io/technology/2026/12/01/aws-spring-boot-infrastructure.html#s-incidents"
+  },
+  "stage": {
+    "width": 1300,
+    "height": 700,
+    "nodes": [
+      {
+        "id": "browser",
+        "label": "브라우저",
+        "sub": "진행 표시 · 폴링",
+        "icon": "globe",
+        "x": 100,
+        "y": 310
+      },
+      {
+        "id": "source",
+        "label": "원본 S3",
+        "sub": "원본 객체 · objectKey",
+        "icon": "cloud",
+        "x": 100,
+        "y": 95
+      },
+      {
+        "id": "result",
+        "label": "결과 S3",
+        "sub": "변환 결과 · 별도 키",
+        "icon": "cloud",
+        "x": 100,
+        "y": 550
+      },
+      {
+        "id": "api",
+        "label": "File API",
+        "sub": "완료 요청 · 상태 조회",
+        "icon": "server",
+        "x": 515,
+        "y": 310
+      },
+      {
+        "id": "cache",
+        "label": "Redis",
+        "sub": "상태 조회 캐시 · TTL",
+        "icon": "database",
+        "x": 515,
+        "y": 95
+      },
+      {
+        "id": "db",
+        "label": "상태 DB",
+        "sub": "파일 접수 · DONE",
+        "icon": "database",
+        "x": 1045,
+        "y": 95
+      },
+      {
+        "id": "outbox",
+        "label": "Outbox",
+        "sub": "상태 DB와 같은 트랜잭션",
+        "icon": "table",
+        "x": 1045,
+        "y": 550
+      },
+      {
+        "id": "relay",
+        "label": "Relay",
+        "sub": "미발행 이벤트 재전송",
+        "icon": "refresh",
+        "x": 808,
+        "y": 550
+      },
+      {
+        "id": "kafka",
+        "label": "Kafka",
+        "sub": "eventId · Consumer Group",
+        "icon": "queue",
+        "x": 568,
+        "y": 550
+      },
+      {
+        "id": "worker",
+        "label": "Processor",
+        "sub": "원본 변환 · 완료 보고",
+        "icon": "chip",
+        "x": 330,
+        "y": 550
+      }
+    ],
+    "edges": [
+      {
+        "id": "upload",
+        "from": "browser",
+        "to": "source",
+        "label": "원본 PUT",
+        "kind": "data"
+      },
+      {
+        "id": "request",
+        "from": "browser",
+        "to": "api",
+        "label": "완료 요청 / 조회",
+        "kind": "sync"
+      },
+      {
+        "id": "state",
+        "from": "api",
+        "to": "db",
+        "label": "상태 기록 / 조회",
+        "kind": "sync"
+      },
+      {
+        "id": "event",
+        "from": "api",
+        "to": "outbox",
+        "label": "동일 커밋",
+        "kind": "data"
+      },
+      {
+        "id": "pull",
+        "from": "outbox",
+        "to": "relay",
+        "label": "미발행 읽기",
+        "kind": "async"
+      },
+      {
+        "id": "publish",
+        "from": "relay",
+        "to": "kafka",
+        "label": "이벤트 발행",
+        "kind": "async"
+      },
+      {
+        "id": "consume",
+        "from": "kafka",
+        "to": "worker",
+        "label": "이벤트 소비",
+        "kind": "async"
+      },
+      {
+        "id": "store",
+        "from": "worker",
+        "to": "result",
+        "label": "결과 저장",
+        "kind": "data"
+      },
+      {
+        "id": "complete",
+        "from": "worker",
+        "to": "api",
+        "label": "완료 보고",
+        "kind": "sync"
+      },
+      {
+        "id": "lookup",
+        "from": "api",
+        "to": "cache",
+        "label": "상태 캐시",
+        "kind": "sync"
+      },
+      {
+        "id": "download",
+        "from": "result",
+        "to": "browser",
+        "label": "결과 내려받기",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "evidence",
+      "label": "확인 증거 · 예시",
+      "unit": "개",
+      "format": "int",
+      "max": 7,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "elapsed",
+      "label": "진단 경과 · 예시",
+      "unit": "분",
+      "format": "int",
+      "max": 10,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "title": "S3에 파일이 있는데 화면은 처리 중",
+      "subtitle": "가상 사례 · 파일 바이트와 처리 접수는 별개",
+      "narrative": "브라우저가 서명된 URL로 S3에 원본을 직접 올렸습니다. 이 성공 응답만으로 File API가 처리를 접수했다고 볼 수 없습니다. 이 레슨의 시간과 확인 건수는 가상 사례를 설명하는 값입니다.",
+      "keyIdea": "S3 PUT 성공은 파일 저장만 증명합니다.",
+      "learn": [
+        "원본 업로드와 처리 요청의 경계"
+      ],
+      "nodes": {
+        "browser": "warn",
+        "source": "ok",
+        "result": "idle",
+        "api": "idle",
+        "cache": "idle",
+        "db": "idle",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle"
+      },
+      "edges": {
+        "upload": "ok",
+        "request": "idle",
+        "state": "idle",
+        "event": "idle",
+        "pull": "idle",
+        "publish": "idle",
+        "consume": "idle",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "idle",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "upload",
+          "count": 2,
+          "duration": 1400,
+          "color": "ok",
+          "label": "원본 PUT"
+        }
+      ],
+      "metrics": {
+        "evidence": 1,
+        "elapsed": 0
+      },
+      "highlights": [
+        "source"
+      ],
+      "callouts": [
+        {
+          "node": "source",
+          "text": "확인 ① 원본 객체",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500,
+      "n": 1
+    },
+    {
+      "title": "접수가 없다면 완료 API부터",
+      "subtitle": "분기 A · 미접수라면 여기서 멈춘다",
+      "narrative": "같은 fileId의 접수 기록이 없다면 Kafka를 보기 전에 브라우저의 완료 API 호출과 응답을 확인합니다. 객체 검증이나 권한 검사에서 실패했다면 원인을 바로잡고 같은 fileId로 멱등하게 다시 요청합니다. 이 분기는 이후 시나리오와 별개입니다.",
+      "keyIdea": "접수 기록이 없으면 아직 아래쪽 파이프라인을 조사할 때가 아닙니다.",
+      "learn": [
+        "완료 API 호출 여부와 응답 확인"
+      ],
+      "nodes": {
+        "browser": "active",
+        "source": "ok",
+        "result": "idle",
+        "api": "error",
+        "cache": "idle",
+        "db": "idle",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "error",
+        "state": "idle",
+        "event": "idle",
+        "pull": "idle",
+        "publish": "idle",
+        "consume": "idle",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "idle",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 1,
+          "duration": 2300,
+          "color": "error",
+          "label": "접수 없음",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "evidence": 1,
+        "elapsed": 1
+      },
+      "highlights": [
+        "api"
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "분기 A: 접수 기록 없음",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8500,
+      "n": 2
+    },
+    {
+      "title": "접수됐으면 상태와 Outbox를 확인",
+      "subtitle": "본 사례 · 같은 fileId로 커밋 확인",
+      "narrative": "이번 본 사례에서는 상태 DB에 접수가 있습니다. 예제는 파일 상태와 Outbox 이벤트를 같은 트랜잭션에서 기록합니다. fileId에서 eventId를 확인해 이후 구간을 같은 요청으로 추적합니다.",
+      "keyIdea": "DB 접수와 Outbox 생성은 같은 커밋이지만, Kafka 발행은 별개입니다.",
+      "learn": [
+        "fileId에서 eventId 추적하기"
+      ],
+      "nodes": {
+        "browser": "idle",
+        "source": "ok",
+        "result": "idle",
+        "api": "active",
+        "cache": "idle",
+        "db": "ok",
+        "outbox": "ok",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "idle",
+        "state": "ok",
+        "event": "ok",
+        "pull": "idle",
+        "publish": "idle",
+        "consume": "idle",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "idle",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "state",
+          "count": 1,
+          "duration": 1300,
+          "color": "ok",
+          "label": "접수 저장"
+        },
+        {
+          "edge": "event",
+          "count": 1,
+          "duration": 1500,
+          "color": "ok",
+          "label": "Outbox INSERT"
+        }
+      ],
+      "metrics": {
+        "evidence": 2,
+        "elapsed": 2
+      },
+      "highlights": [
+        "db",
+        "outbox"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "확인 ② 접수·Outbox",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500,
+      "n": 3
+    },
+    {
+      "title": "Kafka에 없다면 Relay 조사",
+      "subtitle": "분기 B · 접수는 됐지만 발행되지 않음",
+      "narrative": "Outbox에 이벤트가 남아 있고 같은 eventId의 Kafka 발행을 확인하지 못했다면 Relay 오류를 봅니다. 가장 오래된 미발행 이벤트의 나이가 늘어날수록 발행 경계가 막혀 있을 가능성이 큽니다. 원인을 고친 뒤 해당 이벤트부터 안전하게 재처리합니다.",
+      "keyIdea": "접수가 됐어도 Relay가 넘기기 전에는 소비자가 처리할 수 없습니다.",
+      "learn": [
+        "Outbox 대기와 Kafka 발행 분리하기"
+      ],
+      "nodes": {
+        "browser": "idle",
+        "source": "idle",
+        "result": "idle",
+        "api": "idle",
+        "cache": "idle",
+        "db": "ok",
+        "outbox": "ok",
+        "relay": "error",
+        "kafka": "idle",
+        "worker": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "idle",
+        "state": "idle",
+        "event": "idle",
+        "pull": "warn",
+        "publish": "error",
+        "consume": "idle",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "idle",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "pull",
+          "count": 1,
+          "duration": 1800,
+          "color": "warn",
+          "label": "미발행 이벤트"
+        }
+      ],
+      "metrics": {
+        "evidence": 2,
+        "elapsed": 3
+      },
+      "highlights": [
+        "relay"
+      ],
+      "callouts": [
+        {
+          "node": "relay",
+          "text": "분기 B: 발행 실패",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8500,
+      "n": 4
+    },
+    {
+      "title": "발행됐지만 소비가 밀릴 수 있다",
+      "subtitle": "분기 C · 그룹 lag는 해당 파일의 위치가 아니다",
+      "narrative": "같은 eventId가 이미 Kafka에서 확인되면 해당 Consumer Group의 lag와 Processor 오류를 봅니다. lag가 높더라도 이 파일이 실제로 처리됐는지는 파티션·오프셋과 eventId 로그를 대조해야 압니다. 이 분기라면 오프셋 전체를 되감기 전에 병목을 확인합니다.",
+      "keyIdea": "그룹의 적체 수치와 한 파일의 처리 위치는 다른 증거입니다.",
+      "learn": [
+        "Consumer Group lag와 eventId 로그 구분"
+      ],
+      "nodes": {
+        "browser": "idle",
+        "source": "idle",
+        "result": "idle",
+        "api": "idle",
+        "cache": "idle",
+        "db": "idle",
+        "outbox": "ok",
+        "relay": "ok",
+        "kafka": "ok",
+        "worker": "warn"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "idle",
+        "state": "idle",
+        "event": "idle",
+        "pull": "idle",
+        "publish": "ok",
+        "consume": "warn",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "idle",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "consume",
+          "count": 2,
+          "duration": 2800,
+          "color": "warn",
+          "label": "처리 대기"
+        }
+      ],
+      "metrics": {
+        "evidence": 3,
+        "elapsed": 4
+      },
+      "highlights": [
+        "kafka",
+        "worker"
+      ],
+      "callouts": [
+        {
+          "node": "kafka",
+          "text": "확인 ③ eventId 발행",
+          "tone": "ok"
+        },
+        {
+          "node": "worker",
+          "text": "분기 C: 소비 지연",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500,
+      "n": 5
+    },
+    {
+      "title": "결과 S3가 있으면 완료 보고를 확인",
+      "subtitle": "본 사례로 복귀 · 결과 저장과 상태 기록은 별개",
+      "narrative": "본 사례의 Processor는 원본을 변환해 결과 S3에 저장했습니다. 결과 객체가 있는데 DB는 미완료라면 완료 보고가 실패한 별도 분기입니다. 그때는 기존 결과를 재사용해 완료 상태만 멱등하게 기록하고, 변환부터 다시 돌리지 않습니다.",
+      "keyIdea": "결과 저장 성공만으로 DB의 완료 상태가 보장되지는 않습니다.",
+      "learn": [
+        "결과 객체와 완료 API를 나눠 확인"
+      ],
+      "nodes": {
+        "browser": "idle",
+        "source": "idle",
+        "result": "ok",
+        "api": "warn",
+        "cache": "idle",
+        "db": "idle",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "ok",
+        "worker": "active"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "idle",
+        "state": "idle",
+        "event": "idle",
+        "pull": "idle",
+        "publish": "idle",
+        "consume": "idle",
+        "store": "ok",
+        "complete": "warn",
+        "lookup": "idle",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "store",
+          "count": 1,
+          "duration": 1150,
+          "color": "ok",
+          "label": "결과 저장"
+        },
+        {
+          "edge": "complete",
+          "count": 1,
+          "duration": 2200,
+          "color": "warn",
+          "label": "완료 보고"
+        }
+      ],
+      "metrics": {
+        "evidence": 4,
+        "elapsed": 5
+      },
+      "highlights": [
+        "result",
+        "api"
+      ],
+      "callouts": [
+        {
+          "node": "result",
+          "text": "확인 ④ 결과 객체",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500,
+      "n": 6
+    },
+    {
+      "title": "DB는 DONE인데 화면만 처리 중",
+      "subtitle": "본 사례 원인 · 오래된 Redis 캐시",
+      "narrative": "같은 fileId로 상태 DB를 보니 이미 DONE입니다. 상태 API 응답만 PROCESSING이라면 Redis의 오래된 캐시와 실제 폴링 응답을 비교합니다. 여기서는 오래된 캐시가 원인인 가상 사례를 따라갑니다.",
+      "keyIdea": "DB가 DONE이면 워커를 재실행하기 전에 조회 경로를 봅니다.",
+      "learn": [
+        "DB 상태와 상태 API 응답 대조"
+      ],
+      "nodes": {
+        "browser": "warn",
+        "source": "idle",
+        "result": "ok",
+        "api": "active",
+        "cache": "error",
+        "db": "ok",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "warn",
+        "state": "ok",
+        "event": "idle",
+        "pull": "idle",
+        "publish": "idle",
+        "consume": "idle",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "error",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "lookup",
+          "count": 1,
+          "duration": 1500,
+          "color": "error",
+          "label": "오래된 상태",
+          "direction": "reverse"
+        },
+        {
+          "edge": "request",
+          "count": 1,
+          "duration": 1650,
+          "color": "warn",
+          "label": "PROCESSING",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "evidence": 5,
+        "elapsed": 6
+      },
+      "highlights": [
+        "cache"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "확인 ⑤ DONE",
+          "tone": "ok"
+        },
+        {
+          "node": "cache",
+          "text": "오래된 PROCESSING",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8500,
+      "n": 7
+    },
+    {
+      "title": "캐시를 비우고 폴링 응답을 확인",
+      "subtitle": "본 사례 조치 · 해당 파일 상태만 복구",
+      "narrative": "해당 fileId의 캐시를 무효화한 뒤 상태 API가 DB에서 DONE을 읽는지 확인합니다. 다음 폴링에서 브라우저가 DONE을 받으면 새 화면을 보여줍니다. 재발에 대비해 상태 변경 커밋 후 캐시를 무효화하고 짧은 TTL을 둡니다.",
+      "keyIdea": "상태만 오래됐다면 결과나 Kafka 메시지를 재처리할 필요가 없습니다.",
+      "learn": [
+        "fileId 단위 캐시 무효화와 폴링 검증"
+      ],
+      "nodes": {
+        "browser": "active",
+        "source": "idle",
+        "result": "ok",
+        "api": "ok",
+        "cache": "warn",
+        "db": "ok",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "ok",
+        "state": "ok",
+        "event": "idle",
+        "pull": "idle",
+        "publish": "idle",
+        "consume": "idle",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "idle",
+        "download": "idle"
+      },
+      "packets": [
+        {
+          "edge": "state",
+          "count": 1,
+          "duration": 1300,
+          "color": "ok",
+          "label": "DONE 읽기",
+          "direction": "reverse"
+        },
+        {
+          "edge": "request",
+          "count": 1,
+          "duration": 1600,
+          "color": "ok",
+          "label": "DONE 응답",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "evidence": 6,
+        "elapsed": 7
+      },
+      "highlights": [
+        "api",
+        "browser"
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "확인 ⑥ 상태 API DONE",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500,
+      "n": 8
+    },
+    {
+      "title": "다운로드까지 되어야 복구 완료",
+      "subtitle": "최종 확인 · 같은 fileId의 전체 경로",
+      "narrative": "브라우저가 완료를 표시하고 접근 권한이 있는 결과를 내려받는지 확인합니다. 운영에서는 테스트 파일 하나를 처음부터 업로드해 접수, 변환, 폴링, 다운로드를 다시 검증합니다.",
+      "keyIdea": "지표가 정상으로 돌아와도 사용자 경로가 끝까지 되는지 확인합니다.",
+      "learn": [
+        "접수부터 다운로드까지 한 건으로 검증"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "source": "idle",
+        "result": "ok",
+        "api": "ok",
+        "cache": "ok",
+        "db": "ok",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle"
+      },
+      "edges": {
+        "upload": "idle",
+        "request": "idle",
+        "state": "idle",
+        "event": "idle",
+        "pull": "idle",
+        "publish": "idle",
+        "consume": "idle",
+        "store": "idle",
+        "complete": "idle",
+        "lookup": "idle",
+        "download": "ok"
+      },
+      "packets": [
+        {
+          "edge": "download",
+          "count": 2,
+          "duration": 1350,
+          "color": "ok",
+          "label": "결과 다운로드"
+        }
+      ],
+      "metrics": {
+        "evidence": 7,
+        "elapsed": 8
+      },
+      "highlights": [
+        "browser",
+        "result"
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "확인 ⑦ 다운로드 성공",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500,
+      "n": 9
+    }
+  ]
+}

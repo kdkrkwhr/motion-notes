@@ -15,6 +15,14 @@
           "level": "intermediate",
           "minutes": 14,
           "path": "data/lessons/outbox-distributed-lock.json"
+        },
+        {
+          "id": "s3-upload-stuck",
+          "title": "S3 업로드는 됐는데 왜 계속 처리 중일까?",
+          "subtitle": "가상 장애 · S3, Outbox, Kafka, 상태 조회 따라가기",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/s3-upload-stuck.json"
         }
       ]
     },
@@ -30,6 +38,21 @@
           "level": "beginner",
           "minutes": 8,
           "path": "data/lessons/http-request-journey.json"
+        }
+      ]
+    },
+    {
+      "id": "llm-engineering",
+      "title": "LLM 엔지니어링",
+      "description": "검색 품질과 추론 지연이 달라지는 지점을 단계별로 따라간다.",
+      "lessons": [
+        {
+          "id": "rag-quality-vs-latency",
+          "title": "RAG: F1은 올랐는데 왜 응답이 느려졌을까?",
+          "subtitle": "Top-4 vs Top-12 · 품질과 지연의 가상 비교",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/rag-quality-vs-latency.json"
         }
       ]
     }
