@@ -5,8 +5,8 @@
   "chapters": [
     {
       "id": "web-foundations",
-      "title": "01. Foundations · 기초",
-      "description": "Designed to Scale의 기초 주제 순서: 요청 흐름, 지연과 처리량, 용량 어림잡기.",
+      "title": "01. 시스템 설계 기초",
+      "description": "웹 요청이 어디로 가는지부터 지연, 용량 추정, 확장 판단까지 순서대로 봅니다.",
       "lessons": [
         {
           "id": "http-request-journey",
@@ -31,14 +31,7 @@
           "level": "beginner",
           "minutes": 8,
           "path": "data/lessons/napkin-math.json"
-        }
-      ]
-    },
-    {
-      "id": "scaling",
-      "title": "02. Scaling · 확장",
-      "description": "트래픽이 커질 때 처리 용량을 늘리고, 장애 영향과 공유 병목을 살펴봅니다.",
-      "lessons": [
+        },
         {
           "id": "vertical-horizontal",
           "title": "Vertical vs Horizontal",
@@ -51,8 +44,8 @@
     },
     {
       "id": "backend-architecture",
-      "title": "백엔드 아키텍처",
-      "description": "유실·중복·장애가 실제로 일어나는 순서를 따라가며 시스템을 다시 짓는다.",
+      "title": "02. 백엔드 설계 · 장애 대응",
+      "description": "알림의 유실·중복, 무중단 데이터 이전, 파일 처리 지연을 사례로 봅니다.",
       "lessons": [
         {
           "id": "outbox-distributed-lock",
@@ -63,36 +56,28 @@
           "path": "data/lessons/outbox-distributed-lock.json"
         },
         {
-          "id": "s3-upload-stuck",
-          "title": "S3 업로드는 됐는데 왜 계속 처리 중일까?",
-          "subtitle": "가상 장애 · S3, Outbox, Kafka, 상태 조회 따라가기",
-          "level": "intermediate",
-          "minutes": 10,
-          "path": "data/lessons/s3-upload-stuck.json"
-        },
-        {
           "id": "review-migration-cache-invalidation",
           "title": "통합 리뷰 플랫폼 무중단 마이그레이션과 캐시 무효화",
           "subtitle": "레거시 단일 DB에서 이벤트 동기화 · 카나리 · 스탬피드 방어까지 8장면",
           "level": "advanced",
           "minutes": 15,
           "path": "data/lessons/review-migration-cache-invalidation.json"
+        },
+        {
+          "id": "s3-upload-stuck",
+          "title": "S3 업로드는 됐는데 왜 계속 처리 중일까?",
+          "subtitle": "가상 장애 · S3, Outbox, Kafka, 상태 조회 따라가기",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/s3-upload-stuck.json"
         }
       ]
     },
     {
       "id": "llm-engineering",
-      "title": "AI · LLM 서빙",
-      "description": "검색하고, 학습하고, 서빙한다. RAG의 품질·지연 트레이드오프와 GPU 처리량을 같은 다이어그램에서 본다.",
+      "title": "03. AI 시스템 설계",
+      "description": "여러 구성 요소를 엮어 RAG 정확도와 지연을 조절하고 에이전트의 작업 규칙을 맞춥니다.",
       "lessons": [
-        {
-          "id": "rag-quality-vs-latency",
-          "title": "RAG: F1은 올랐는데 왜 응답이 느려졌을까?",
-          "subtitle": "Top-4 vs Top-12 · 품질과 지연의 가상 비교",
-          "level": "intermediate",
-          "minutes": 9,
-          "path": "data/lessons/rag-quality-vs-latency.json"
-        },
         {
           "id": "domain-hybrid-rag-mapping",
           "title": "도메인 하이브리드 RAG와 표준 코드 매핑",
@@ -102,20 +87,13 @@
           "path": "data/lessons/domain-hybrid-rag-mapping.json"
         },
         {
-          "id": "llm-lora-vllm-gpu-serving",
-          "title": "도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙",
-          "subtitle": "프롬프트의 한계에서 vLLM 연속 배칭 · 동적 어댑터까지 8장면",
-          "level": "advanced",
-          "minutes": 15,
-          "path": "data/lessons/llm-lora-vllm-gpu-serving.json"
-        }
-      ]
-    },
-    {
-      "id": "ai-agent-harness",
-      "title": "AI 에이전트 · 하네스",
-      "description": "여러 AI 도구가 같은 규칙으로 일하게 만드는 구조를 따라간다.",
-      "lessons": [
+          "id": "rag-quality-vs-latency",
+          "title": "RAG: F1은 올랐는데 왜 응답이 느려졌을까?",
+          "subtitle": "Top-4 vs Top-12 · 품질과 지연의 가상 비교",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/rag-quality-vs-latency.json"
+        },
         {
           "id": "multi-agent-ssot-llm-wiki",
           "title": "멀티 AI 에이전트 오케스트레이션과 Git SSoT",
@@ -127,10 +105,43 @@
       ]
     },
     {
-      "id": "shipping",
-      "title": "배포 · 운영",
-      "description": "코드 변경이 새 버전으로 배포되고 실제 트래픽을 받기까지의 흐름을 봅니다.",
+      "id": "atlas-infra",
+      "title": "인프라 · 배포",
+      "description": "컨테이너, 이미지 저장소, 인프라 코드, 클러스터와 배포 절차를 기술별로 살펴봅니다.",
+      "track": "technology",
       "lessons": [
+        {
+          "id": "docker-build-run-data",
+          "title": "Docker: 이미지를 다시 배포하면 뭐가 남을까?",
+          "subtitle": "Dockerfile · 이미지 · 컨테이너 · 볼륨",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/docker-build-run-data.json"
+        },
+        {
+          "id": "ghcr-image-registry",
+          "title": "GHCR: 같은 이름인데 이미지가 왜 달라질까?",
+          "subtitle": "이미지 저장소 · 권한 · 태그 · Digest",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/ghcr-image-registry.json"
+        },
+        {
+          "id": "terraform-iac-state",
+          "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
+          "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/terraform-iac-state.json"
+        },
+        {
+          "id": "eks-pod-rollout",
+          "title": "EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?",
+          "subtitle": "관리형 Control Plane · 스케줄링 · Readiness · 롤아웃",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/eks-pod-rollout.json"
+        },
         {
           "id": "cicd-docker-eks-elb",
           "title": "코드 푸시에서 트래픽 전환까지",
@@ -142,57 +153,9 @@
       ]
     },
     {
-      "id": "atlas-infra",
-      "title": "인프라",
-      "description": "레지스트리에서 실행 환경까지: 이미지, 인프라 코드, 서비스 경계.",
-      "track": "technology",
-      "lessons": [
-        {
-          "id": "ghcr-image-registry",
-          "title": "GHCR: 같은 이름인데 이미지가 왜 달라질까?",
-          "subtitle": "이미지 저장소 · 권한 · 태그 · Digest",
-          "level": "intermediate",
-          "minutes": 9,
-          "path": "data/lessons/ghcr-image-registry.json"
-        },
-        {
-          "id": "msa-communication-patterns",
-          "title": "MSA 통신: 타임아웃이 전파되는 순간",
-          "subtitle": "동기 호출 체인 · 연쇄 실패 · 서킷브레이커 · 비동기 이벤트",
-          "level": "advanced",
-          "minutes": 15,
-          "path": "data/lessons/msa-communication-patterns.json"
-        },
-        {
-          "id": "terraform-iac-state",
-          "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
-          "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
-          "level": "advanced",
-          "minutes": 15,
-          "path": "data/lessons/terraform-iac-state.json"
-        },
-        {
-          "id": "docker-build-run-data",
-          "title": "Docker: 이미지를 다시 배포하면 뭐가 남을까?",
-          "subtitle": "Dockerfile · 이미지 · 컨테이너 · 볼륨",
-          "level": "intermediate",
-          "minutes": 9,
-          "path": "data/lessons/docker-build-run-data.json"
-        },
-        {
-          "id": "eks-pod-rollout",
-          "title": "EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?",
-          "subtitle": "관리형 Control Plane · 스케줄링 · Readiness · 롤아웃",
-          "level": "intermediate",
-          "minutes": 9,
-          "path": "data/lessons/eks-pod-rollout.json"
-        }
-      ]
-    },
-    {
       "id": "atlas-data",
-      "title": "Data",
-      "description": "분석 쿼리, 암호문 계산, 검색 근거를 각각 장면으로 따라갑니다.",
+      "title": "데이터 · 검색",
+      "description": "분석 쿼리, 암호문 계산, 검색 근거를 살펴봅니다.",
       "track": "technology",
       "lessons": [
         {
@@ -223,8 +186,8 @@
     },
     {
       "id": "atlas-ai",
-      "title": "AI",
-      "description": "로컬 서빙에서 학습과 평가까지, 목적이 다른 세 층을 비교합니다.",
+      "title": "AI · 모델",
+      "description": "로컬 에이전트 서빙과 모델 학습, 평가, GPU 서빙을 나누어 배웁니다.",
       "track": "technology",
       "lessons": [
         {
@@ -244,6 +207,14 @@
           "path": "data/lessons/sft-dpo-learning.json"
         },
         {
+          "id": "llm-lora-vllm-gpu-serving",
+          "title": "도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙",
+          "subtitle": "프롬프트의 한계에서 vLLM 연속 배칭 · 동적 어댑터까지 8장면",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/llm-lora-vllm-gpu-serving.json"
+        },
+        {
           "id": "model-evaluation-f1",
           "title": "F1은 오탐과 누락을 어떻게 볼까",
           "subtitle": "고정 Holdout · Precision · Recall · 임곗값",
@@ -255,34 +226,10 @@
     },
     {
       "id": "atlas-backend",
-      "title": "백엔드 · 시스템 아키텍처",
-      "description": "동기 호출, 메시지 전달, API 계약, 데이터 정합성을 살펴봅니다.",
+      "title": "백엔드 · 분산 처리",
+      "description": "API 계약과 트랜잭션부터 서비스 경계, 메시징, 캐시까지 기술과 패턴을 봅니다.",
       "track": "technology",
       "lessons": [
-        {
-          "id": "redis-deep-dive",
-          "title": "Redis 캐시: 5ms의 응답과 오래된 데이터 사이",
-          "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
-          "level": "intermediate",
-          "minutes": 13,
-          "path": "data/lessons/redis-deep-dive.json"
-        },
-        {
-          "id": "kafka-deep-dive",
-          "title": "Kafka: 주문 이벤트가 밀리지 않게",
-          "subtitle": "토픽 · 파티션 · 키 해싱 · 리밸런싱 · 오프셋 · 랙",
-          "level": "intermediate",
-          "minutes": 14,
-          "path": "data/lessons/kafka-deep-dive.json"
-        },
-        {
-          "id": "async-event-architecture",
-          "title": "비동기와 이벤트 기반 아키텍처",
-          "subtitle": "작업 큐에서 시작해 구독별 완료까지 추적한다",
-          "level": "intermediate",
-          "minutes": 10,
-          "path": "data/lessons/async-event-architecture.json"
-        },
         {
           "id": "rest-api-design-levels",
           "title": "REST API 설계 원칙과 레벨",
@@ -298,6 +245,38 @@
           "level": "intermediate",
           "minutes": 10,
           "path": "data/lessons/transaction-isolation-levels.json"
+        },
+        {
+          "id": "msa-communication-patterns",
+          "title": "MSA 통신: 타임아웃이 전파되는 순간",
+          "subtitle": "동기 호출 체인 · 연쇄 실패 · 서킷브레이커 · 비동기 이벤트",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/msa-communication-patterns.json"
+        },
+        {
+          "id": "async-event-architecture",
+          "title": "비동기와 이벤트 기반 아키텍처",
+          "subtitle": "작업 큐에서 시작해 구독별 완료까지 추적한다",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/async-event-architecture.json"
+        },
+        {
+          "id": "kafka-deep-dive",
+          "title": "Kafka: 주문 이벤트가 밀리지 않게",
+          "subtitle": "토픽 · 파티션 · 키 해싱 · 리밸런싱 · 오프셋 · 랙",
+          "level": "intermediate",
+          "minutes": 14,
+          "path": "data/lessons/kafka-deep-dive.json"
+        },
+        {
+          "id": "redis-deep-dive",
+          "title": "Redis 캐시: 5ms의 응답과 오래된 데이터 사이",
+          "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
+          "level": "intermediate",
+          "minutes": 13,
+          "path": "data/lessons/redis-deep-dive.json"
         }
       ]
     }

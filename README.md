@@ -28,45 +28,45 @@ python3 -m http.server 8080
 
 ## 레슨 목록
 
-왼쪽에서 **시스템 설계**와 **기술 도감**을 선택합니다. 기술 도감은 인프라, Data, AI, 백엔드 · 시스템 아키텍처로 나뉩니다. 기존 레슨 링크는 그대로 사용할 수 있습니다.
+왼쪽 **시스템 설계**는 요청 흐름, 설계 판단, 운영 사례를 다룹니다. **기술 도감**은 특정 기술이나 패턴의 동작과 사용법을 다룹니다. 같은 주제라도 서비스 설계 사례와 기술 자체를 설명하는 레슨은 구분합니다. 기존 레슨 링크는 그대로 사용할 수 있습니다.
 
 ### 시스템 설계
 
 | 단원 | 레슨 | 스텝 |
 | --- | --- | --- |
-| 01. Foundations · 기초 | [How a Request Travels · 웹 요청 흐름](data/lessons/http-request-journey.json) | 6 |
-| 01. Foundations · 기초 | [Latency & Throughput](data/lessons/latency-throughput.json) | 6 |
-| 01. Foundations · 기초 | [Napkin Math](data/lessons/napkin-math.json) | 6 |
-| 02. Scaling · 확장 | [Vertical vs Horizontal](data/lessons/vertical-horizontal.json) | 7 |
-| 백엔드 아키텍처 | [Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기](data/lessons/outbox-distributed-lock.json) | 8 |
-| 백엔드 아키텍처 | [S3 업로드는 됐는데 왜 계속 처리 중일까?](data/lessons/s3-upload-stuck.json) | 9 |
-| 백엔드 아키텍처 | [통합 리뷰 플랫폼 무중단 마이그레이션과 캐시 무효화](data/lessons/review-migration-cache-invalidation.json) | 8 |
-| AI · LLM 서빙 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
-| AI · LLM 서빙 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |
-| AI · LLM 서빙 | [도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙](data/lessons/llm-lora-vllm-gpu-serving.json) | 8 |
-| AI 에이전트 · 하네스 | [멀티 AI 에이전트 오케스트레이션과 Git SSoT](data/lessons/multi-agent-ssot-llm-wiki.json) | 7 |
-| 배포 · 운영 | [코드 푸시에서 트래픽 전환까지](data/lessons/cicd-docker-eks-elb.json) | 7 |
+| 01. 시스템 설계 기초 | [How a Request Travels · 웹 요청 흐름](data/lessons/http-request-journey.json) | 6 |
+| 01. 시스템 설계 기초 | [Latency & Throughput](data/lessons/latency-throughput.json) | 6 |
+| 01. 시스템 설계 기초 | [Napkin Math](data/lessons/napkin-math.json) | 6 |
+| 01. 시스템 설계 기초 | [Vertical vs Horizontal](data/lessons/vertical-horizontal.json) | 7 |
+| 02. 백엔드 설계 · 장애 대응 | [Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기](data/lessons/outbox-distributed-lock.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [통합 리뷰 플랫폼 무중단 마이그레이션과 캐시 무효화](data/lessons/review-migration-cache-invalidation.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [S3 업로드는 됐는데 왜 계속 처리 중일까?](data/lessons/s3-upload-stuck.json) | 9 |
+| 03. AI 시스템 설계 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |
+| 03. AI 시스템 설계 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
+| 03. AI 시스템 설계 | [멀티 AI 에이전트 오케스트레이션과 Git SSoT](data/lessons/multi-agent-ssot-llm-wiki.json) | 7 |
 
 ### 기술 도감
 
 | 단원 | 레슨 | 스텝 |
 | --- | --- | --- |
-| 인프라 | [GHCR: 같은 이름인데 이미지가 왜 달라질까?](data/lessons/ghcr-image-registry.json) | 6 |
-| 인프라 | [MSA 통신: 타임아웃이 전파되는 순간](data/lessons/msa-communication-patterns.json) | 8 |
-| 인프라 | [Terraform: plan이 말해 주는 인프라의 진짜 상태](data/lessons/terraform-iac-state.json) | 8 |
-| 인프라 | [Docker: 이미지를 다시 배포하면 뭐가 남을까?](data/lessons/docker-build-run-data.json) | 6 |
-| 인프라 | [EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?](data/lessons/eks-pod-rollout.json) | 6 |
-| Data | [OLAP와 DuckDB](data/lessons/olap-duckdb.json) | 6 |
-| Data | [데이터 암호화와 동형암호](data/lessons/homomorphic-encryption.json) | 7 |
-| Data | [RAG의 기본 흐름](data/lessons/rag-foundations.json) | 6 |
-| AI | [로컬 LLM에서 에이전트까지](data/lessons/local-agent-serving.json) | 7 |
-| AI | [SFT와 DPO는 무엇을 다르게 배우나](data/lessons/sft-dpo-learning.json) | 7 |
-| AI | [F1은 오탐과 누락을 어떻게 볼까](data/lessons/model-evaluation-f1.json) | 7 |
-| 백엔드 · 시스템 아키텍처 | [Redis 캐시: 5ms의 응답과 오래된 데이터 사이](data/lessons/redis-deep-dive.json) | 7 |
-| 백엔드 · 시스템 아키텍처 | [Kafka: 주문 이벤트가 밀리지 않게](data/lessons/kafka-deep-dive.json) | 7 |
-| 백엔드 · 시스템 아키텍처 | [비동기와 이벤트 기반 아키텍처](data/lessons/async-event-architecture.json) | 7 |
-| 백엔드 · 시스템 아키텍처 | [REST API 설계 원칙과 레벨](data/lessons/rest-api-design-levels.json) | 7 |
-| 백엔드 · 시스템 아키텍처 | [트랜잭션 격리 수준](data/lessons/transaction-isolation-levels.json) | 7 |
+| 인프라 · 배포 | [Docker: 이미지를 다시 배포하면 뭐가 남을까?](data/lessons/docker-build-run-data.json) | 6 |
+| 인프라 · 배포 | [GHCR: 같은 이름인데 이미지가 왜 달라질까?](data/lessons/ghcr-image-registry.json) | 6 |
+| 인프라 · 배포 | [Terraform: plan이 말해 주는 인프라의 진짜 상태](data/lessons/terraform-iac-state.json) | 8 |
+| 인프라 · 배포 | [EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?](data/lessons/eks-pod-rollout.json) | 6 |
+| 인프라 · 배포 | [코드 푸시에서 트래픽 전환까지](data/lessons/cicd-docker-eks-elb.json) | 7 |
+| 데이터 · 검색 | [OLAP와 DuckDB](data/lessons/olap-duckdb.json) | 6 |
+| 데이터 · 검색 | [데이터 암호화와 동형암호](data/lessons/homomorphic-encryption.json) | 7 |
+| 데이터 · 검색 | [RAG의 기본 흐름](data/lessons/rag-foundations.json) | 6 |
+| AI · 모델 | [로컬 LLM에서 에이전트까지](data/lessons/local-agent-serving.json) | 7 |
+| AI · 모델 | [SFT와 DPO는 무엇을 다르게 배우나](data/lessons/sft-dpo-learning.json) | 7 |
+| AI · 모델 | [도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙](data/lessons/llm-lora-vllm-gpu-serving.json) | 8 |
+| AI · 모델 | [F1은 오탐과 누락을 어떻게 볼까](data/lessons/model-evaluation-f1.json) | 7 |
+| 백엔드 · 분산 처리 | [REST API 설계 원칙과 레벨](data/lessons/rest-api-design-levels.json) | 7 |
+| 백엔드 · 분산 처리 | [트랜잭션 격리 수준](data/lessons/transaction-isolation-levels.json) | 7 |
+| 백엔드 · 분산 처리 | [MSA 통신: 타임아웃이 전파되는 순간](data/lessons/msa-communication-patterns.json) | 8 |
+| 백엔드 · 분산 처리 | [비동기와 이벤트 기반 아키텍처](data/lessons/async-event-architecture.json) | 7 |
+| 백엔드 · 분산 처리 | [Kafka: 주문 이벤트가 밀리지 않게](data/lessons/kafka-deep-dive.json) | 7 |
+| 백엔드 · 분산 처리 | [Redis 캐시: 5ms의 응답과 오래된 데이터 사이](data/lessons/redis-deep-dive.json) | 7 |
 
 ## 용어 사전
 
