@@ -35,6 +35,21 @@
       ]
     },
     {
+      "id": "scaling",
+      "title": "02. Scaling · 확장",
+      "description": "트래픽이 커질 때 처리 용량을 늘리고, 장애 영향과 공유 병목을 살펴봅니다.",
+      "lessons": [
+        {
+          "id": "vertical-horizontal",
+          "title": "Vertical vs Horizontal",
+          "subtitle": "한 대를 키울까, 여러 대로 나눌까?",
+          "level": "beginner",
+          "minutes": 9,
+          "path": "data/lessons/vertical-horizontal.json"
+        }
+      ]
+    },
+    {
       "id": "backend-architecture",
       "title": "백엔드 아키텍처",
       "description": "유실·중복·장애가 실제로 일어나는 순서를 따라가며 시스템을 다시 짓는다.",

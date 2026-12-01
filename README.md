@@ -35,6 +35,7 @@ python3 -m http.server 8080
 | Foundations | [How a Request Travels · 웹 요청 흐름](data/lessons/http-request-journey.json) | 6 |
 | Foundations | [Latency & Throughput](data/lessons/latency-throughput.json) | 6 |
 | Foundations | [Napkin Math](data/lessons/napkin-math.json) | 6 |
+| Scaling | [Vertical vs Horizontal](data/lessons/vertical-horizontal.json) | 7 |
 | 백엔드 아키텍처 | [S3 업로드는 됐는데 왜 계속 처리 중일까?](data/lessons/s3-upload-stuck.json) | 9 |
 | AI · LLM 서빙 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
 | AI · LLM 서빙 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |

@@ -1,0 +1,550 @@
+{
+  "id": "vertical-horizontal",
+  "title": "Vertical vs Horizontal",
+  "subtitle": "한 대를 키울까, 여러 대로 나눌까?",
+  "summary": "가상 API의 처리 한계와 장애 영향을 비교합니다. 수치는 설계를 설명하기 위한 가정이며 실제 장비의 벤치마크가 아닙니다.",
+  "level": "beginner",
+  "minutes": 9,
+  "tags": [
+    "scaling",
+    "scale-up",
+    "scale-out",
+    "load-balancing"
+  ],
+  "source": {
+    "title": "AWS 인프라와 Spring Boot MSA · 언제 한 대에서 벗어날까",
+    "url": "https://kdkrkwhr.github.io/technology/2026/12/01/aws-spring-boot-infrastructure.html#s6"
+  },
+  "stage": {
+    "width": 1050,
+    "height": 610,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "icon": "phone",
+        "x": 55,
+        "y": 240
+      },
+      {
+        "id": "lb",
+        "label": "로드밸런서",
+        "icon": "shield",
+        "x": 288,
+        "y": 240
+      },
+      {
+        "id": "a",
+        "label": "서버 A",
+        "icon": "server",
+        "x": 520,
+        "y": 75
+      },
+      {
+        "id": "b",
+        "label": "서버 B",
+        "icon": "server",
+        "x": 520,
+        "y": 250
+      },
+      {
+        "id": "c",
+        "label": "서버 C",
+        "icon": "server",
+        "x": 520,
+        "y": 425
+      },
+      {
+        "id": "db",
+        "label": "공유 DB",
+        "icon": "database",
+        "x": 790,
+        "y": 250
+      }
+    ],
+    "edges": [
+      {
+        "id": "client-a",
+        "from": "client",
+        "to": "a",
+        "kind": "sync",
+        "label": "직접 요청"
+      },
+      {
+        "id": "client-lb",
+        "from": "client",
+        "to": "lb",
+        "kind": "sync",
+        "label": "진입 요청"
+      },
+      {
+        "id": "lb-a",
+        "from": "lb",
+        "to": "a",
+        "kind": "sync",
+        "label": "서버 A"
+      },
+      {
+        "id": "lb-b",
+        "from": "lb",
+        "to": "b",
+        "kind": "sync",
+        "label": "서버 B"
+      },
+      {
+        "id": "lb-c",
+        "from": "lb",
+        "to": "c",
+        "kind": "sync",
+        "label": "서버 C"
+      },
+      {
+        "id": "a-db",
+        "from": "a",
+        "to": "db",
+        "kind": "data",
+        "label": "DB 조회"
+      },
+      {
+        "id": "b-db",
+        "from": "b",
+        "to": "db",
+        "kind": "data",
+        "label": "DB 조회"
+      },
+      {
+        "id": "c-db",
+        "from": "c",
+        "to": "db",
+        "kind": "data",
+        "label": "DB 조회"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "demand",
+      "label": "유입 요청",
+      "unit": "rps",
+      "max": 180,
+      "betterWhen": "lower",
+      "format": "int"
+    },
+    {
+      "id": "capacity",
+      "label": "처리 한계",
+      "unit": "rps",
+      "max": 180,
+      "betterWhen": "higher",
+      "format": "int"
+    },
+    {
+      "id": "healthy",
+      "label": "가동 앱 서버",
+      "unit": "대",
+      "max": 3,
+      "betterWhen": "higher",
+      "format": "int"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "한 대로 시작한다",
+      "subtitle": "가상 사례 · 한 대 · 60 rps 한계",
+      "narrative": "가상의 API 서버 한 대는 초당 60건까지 처리한다고 가정합니다. 평소에는 초당 40건이 들어와 아직 여유가 있습니다. 공유 DB의 처리 한계는 120 rps라고 가정합니다.",
+      "keyIdea": "현재 부하와 병목의 처리 한계를 먼저 비교합니다.",
+      "nodes": {
+        "client": "active",
+        "lb": "idle",
+        "a": "active",
+        "b": "idle",
+        "c": "idle",
+        "db": "active"
+      },
+      "edges": {
+        "client-a": "active",
+        "client-lb": "idle",
+        "lb-a": "idle",
+        "lb-b": "idle",
+        "lb-c": "idle",
+        "a-db": "active",
+        "b-db": "idle",
+        "c-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-a",
+          "count": 1,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "a-db",
+          "count": 1,
+          "duration": 1100,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "demand": 40,
+        "capacity": 60,
+        "healthy": 1
+      },
+      "highlights": [
+        "db"
+      ],
+      "learn": [
+        "현재 부하와 병목의 처리 한계를 먼저 비교합니다."
+      ]
+    },
+    {
+      "n": 2,
+      "title": "유입이 한계를 넘는다",
+      "subtitle": "가상 사례 · 유입 90 rps > 서버 한계 60 rps",
+      "narrative": "유입이 초당 90건으로 늘었지만 서버 한계는 그대로입니다. 초과분이 즉시 처리되지는 않으므로 대기하거나 제한에 걸립니다. 서버가 포화됐는지, DB가 먼저 막혔는지는 같은 의미가 아닙니다.",
+      "keyIdea": "확장하기 전에 먼저 포화된 구간을 찾습니다.",
+      "nodes": {
+        "client": "active",
+        "lb": "idle",
+        "a": "warn",
+        "b": "idle",
+        "c": "idle",
+        "db": "active"
+      },
+      "edges": {
+        "client-a": "active",
+        "client-lb": "idle",
+        "lb-a": "idle",
+        "lb-b": "idle",
+        "lb-c": "idle",
+        "a-db": "active",
+        "b-db": "idle",
+        "c-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-a",
+          "count": 5,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "a-db",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "demand": 90,
+        "capacity": 60,
+        "healthy": 1
+      },
+      "highlights": [
+        "a"
+      ],
+      "learn": [
+        "확장하기 전에 먼저 포화된 구간을 찾습니다."
+      ]
+    },
+    {
+      "n": 3,
+      "title": "Vertical · 서버 한 대를 키운다",
+      "subtitle": "가상 사례 · 서버 A의 처리 능력 증가",
+      "narrative": "서버 A의 CPU와 메모리 여유를 늘려 이 가상 실험의 한계를 120 rps로 높였습니다. 실제로 사양이 두 배라고 요청 처리량이 두 배가 되는 것은 아닙니다. 서버 개수와 요청 경로는 그대로입니다.",
+      "keyIdea": "Scale up은 같은 서버에 더 많은 자원을 줍니다.",
+      "nodes": {
+        "client": "active",
+        "lb": "idle",
+        "a": "active",
+        "b": "idle",
+        "c": "idle",
+        "db": "active"
+      },
+      "edges": {
+        "client-a": "active",
+        "client-lb": "idle",
+        "lb-a": "idle",
+        "lb-b": "idle",
+        "lb-c": "idle",
+        "a-db": "active",
+        "b-db": "idle",
+        "c-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-a",
+          "count": 3,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "a-db",
+          "count": 3,
+          "duration": 1100,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "demand": 90,
+        "capacity": 120,
+        "healthy": 1
+      },
+      "highlights": [
+        "db"
+      ],
+      "learn": [
+        "Scale up은 같은 서버에 더 많은 자원을 줍니다."
+      ]
+    },
+    {
+      "n": 4,
+      "title": "큰 서버도 한 대뿐이다",
+      "subtitle": "가상 사례 · 단일 서버 장애 · 이 구성의 처리 한계 0",
+      "narrative": "고사양 서버가 멈추면 요청을 받을 다른 앱 서버가 없습니다. CPU나 메모리를 늘리는 것만으로는 단일 장애 지점이 사라지지 않습니다.",
+      "keyIdea": "처리 용량과 장애 때 남는 용량을 따로 봅니다.",
+      "nodes": {
+        "client": "active",
+        "lb": "idle",
+        "a": "error",
+        "b": "idle",
+        "c": "idle",
+        "db": "ok"
+      },
+      "edges": {
+        "client-a": "error",
+        "client-lb": "idle",
+        "lb-a": "idle",
+        "lb-b": "idle",
+        "lb-c": "idle",
+        "a-db": "idle",
+        "b-db": "idle",
+        "c-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-a",
+          "count": 3,
+          "duration": 1400,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "demand": 90,
+        "capacity": 0,
+        "healthy": 0
+      },
+      "highlights": [
+        "a"
+      ],
+      "learn": [
+        "처리 용량과 장애 때 남는 용량을 따로 봅니다."
+      ]
+    },
+    {
+      "n": 5,
+      "title": "Horizontal · 서버를 한 대 더 둔다",
+      "subtitle": "가상 사례 · 서버 A + B · 요청을 나눠 처리",
+      "narrative": "한 대당 60 rps인 서버 두 대를 두고 요청을 분산한다고 가정합니다. 앱이 세션 같은 상태를 로컬에만 들고 있으면 요청이 다른 서버로 갈 때 문제가 생길 수 있어, 이 예제는 앱 바깥에서 상태를 공유한다고 가정합니다.",
+      "keyIdea": "Scale out은 인스턴스 수를 늘리고 처리 경로를 나눕니다.",
+      "nodes": {
+        "client": "active",
+        "lb": "active",
+        "a": "active",
+        "b": "active",
+        "c": "idle",
+        "db": "active"
+      },
+      "edges": {
+        "client-a": "idle",
+        "client-lb": "active",
+        "lb-a": "active",
+        "lb-b": "active",
+        "lb-c": "idle",
+        "a-db": "active",
+        "b-db": "active",
+        "c-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-lb",
+          "count": 4,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "lb-a",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "lb-b",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "a-db",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "b-db",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "demand": 90,
+        "capacity": 120,
+        "healthy": 2
+      },
+      "highlights": [
+        "db"
+      ],
+      "learn": [
+        "Scale out은 인스턴스 수를 늘리고 처리 경로를 나눕니다."
+      ]
+    },
+    {
+      "n": 6,
+      "title": "한 대가 빠져도 일부는 처리한다",
+      "subtitle": "가상 사례 · 장애 서버 제외 · 살아 있는 서버만 처리",
+      "narrative": "로드밸런서가 준비 상태를 잃은 B를 분배 대상에서 뺍니다. A가 남아 일부 요청을 처리하지만 용량은 60 rps로 내려가므로, 90 rps를 그대로 받으면 지연이나 오류가 생길 수 있습니다.",
+      "keyIdea": "한 대가 빠져도 서비스를 유지하려면 남는 용량이 필요합니다.",
+      "nodes": {
+        "client": "active",
+        "lb": "active",
+        "a": "active",
+        "b": "error",
+        "c": "idle",
+        "db": "active"
+      },
+      "edges": {
+        "client-a": "idle",
+        "client-lb": "active",
+        "lb-a": "active",
+        "lb-b": "idle",
+        "lb-c": "idle",
+        "a-db": "active",
+        "b-db": "idle",
+        "c-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-lb",
+          "count": 4,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "lb-a",
+          "count": 3,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "a-db",
+          "count": 3,
+          "duration": 1100,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "demand": 90,
+        "capacity": 60,
+        "healthy": 1
+      },
+      "highlights": [
+        "b"
+      ],
+      "learn": [
+        "한 대가 빠져도 서비스를 유지하려면 남는 용량이 필요합니다."
+      ]
+    },
+    {
+      "n": 7,
+      "title": "서버를 더 늘려도 DB 한계가 남는다",
+      "subtitle": "가상 사례 · 앱 합산 180 rps · 시스템은 DB의 120 rps까지",
+      "narrative": "B를 복구하고 C를 추가했습니다. 앱 서버의 이론 합계는 180 rps지만 모든 요청이 읽는 공유 DB는 120 rps까지라는 가정입니다. 추가 서버가 제공하는 여유와 시스템 전체의 처리 한계를 구분합니다.",
+      "keyIdea": "다음 병목이 어디인지 보면서 확장 방식을 결정합니다.",
+      "nodes": {
+        "client": "active",
+        "lb": "active",
+        "a": "active",
+        "b": "active",
+        "c": "active",
+        "db": "warn"
+      },
+      "edges": {
+        "client-a": "idle",
+        "client-lb": "active",
+        "lb-a": "active",
+        "lb-b": "active",
+        "lb-c": "active",
+        "a-db": "active",
+        "b-db": "active",
+        "c-db": "active"
+      },
+      "packets": [
+        {
+          "edge": "client-lb",
+          "count": 6,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "lb-a",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "lb-b",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "lb-c",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "a-db",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "b-db",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "c-db",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "demand": 150,
+        "capacity": 120,
+        "healthy": 3
+      },
+      "highlights": [
+        "db"
+      ],
+      "learn": [
+        "다음 병목이 어디인지 보면서 확장 방식을 결정합니다."
+      ]
+    }
+  ]
+}

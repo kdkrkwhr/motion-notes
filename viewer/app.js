@@ -13,7 +13,7 @@
   var VIEW_KEY = "ils.view.v1";
   var iso = null, isoOn = false, viewMode = "3d", activeChapter = null;
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "4"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "5"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -260,11 +260,24 @@
     });
   }
 
+  function renderLessonSource(source) {
+    var url = null;
+    try { if (source && source.url) url = new URL(source.url); } catch (_) {}
+    var visible = !!(url && url.protocol === "https:");
+    els.source.hidden = !visible;
+    els.source.removeAttribute("href");
+    if (!visible) { els.source.textContent = ""; return; }
+    var blog = url.hostname === "kdkrkwhr.github.io";
+    els.source.href = url.href;
+    els.source.textContent = (blog ? "관련 블로그" : "참고 자료") + " · " + (source.title || url.hostname) + " ↗";
+  }
+
   function renderLessonMeta() {
     var lesson = state.lesson;
     els.chapter.textContent = state.chapterTitle || "레슨";
     els.lessonTitle.textContent = lesson.title;
     els.lessonSubtitle.textContent = lesson.subtitle || "";
+    renderLessonSource(lesson.source);
     els.level.textContent = LEVEL_LABEL[lesson.level] || lesson.level || "";
     els.level.hidden = !lesson.level;
     els.minutes.textContent = lesson.minutes ? lesson.minutes + "분" : "";
@@ -1004,6 +1017,7 @@
       chapter: $("#lesson-chapter"),
       lessonTitle: $("#lesson-title"),
       lessonSubtitle: $("#lesson-subtitle"),
+      source: $("#lesson-source"),
       level: $("#lesson-level"),
       minutes: $("#lesson-minutes"),
       donePill: $("#lesson-done"),

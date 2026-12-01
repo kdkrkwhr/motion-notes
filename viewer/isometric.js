@@ -7,6 +7,7 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "vertical-horizontal":{"accent":"#83dec8","shots":[["client a db","한 대 · 60 rps 한계"],["client a db","유입 90 rps > 서버 한계 60 rps"],["client a db","서버 A의 처리 능력 증가",{"a":1.3}],["client a db","단일 서버 장애 · 이 구성의 처리 한계 0",{"a":1.3}],["client lb / a b db","서버 A + B · 요청을 나눠 처리"],["client lb / b a db","장애 서버 제외 · 살아 있는 서버만 처리"],["client lb db / a b c","앱 합산 180 rps · 시스템은 DB의 120 rps까지"]]},
  "latency-throughput":{"accent":"#9ed4fb","shots":[["client one exit / queue","지연은 요청 하나의 출발부터 완료까지"],["client queue one exit","처리량은 1초 동안 끝낸 요청 수"],["client queue one / exit","유입 30 rps > 최대 약 20 rps"],["client queue / one two exit","서로 독립적인 작업이라면 병렬 처리 가능"],["queue one two / db exit","작업 슬롯을 늘려도 DB 한계를 넘지는 못한다"],["queue one two / db exit","공유 DB 개선 뒤 같은 부하로 재검증"]]},
  "napkin-math":{"accent":"#eac78c","shots":[["day rate / logs","864만 ÷ 86,400 = 평균 100 rps"],["day rate peak","평균 100 rps × 피크 배수 3 = 300 rps"],["peak api network","300 rps × 40 KB = 12 MB/s = 96 Mbps"],["day logs retention","864만 건 × 2 KB = 하루 17.28 GB"],["day logs retention","17.28 GB × 30일 = 518.4 GB"],["rate peak api network","피크가 6배라면 600 rps · 24 MB/s"]]},
  "s3-upload-stuck":{accent:"#81cef8",shots:[
@@ -232,7 +233,7 @@ function render(lesson, step, idx, playTransition){
    let ratio=shown?1:.82;
    if(directed){
      opacity=shown?(focus?1:.65):0;
-     ratio=shown?(focus?1.04:.88):.80;
+     ratio=shown?(shot[2]?.[n.id]??(focus?1.04:.88)):.80;
    }else if(!custom){
      opacity=focus?1:state==='idle'?.26:.88;
      ratio=baseScale*(focus?1.08:state==='idle'?.82:1);

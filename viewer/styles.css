@@ -828,3 +828,8 @@ summary.chapter-head:focus-visible, .step-dots button:focus-visible, .view-toggl
   .stage-col { min-width: 0; }
   .stage-card.isometric #stage { width: 100%; height: auto; }
 }
+
+/* Contextual source link shown only for lessons with a verified URL field. */
+.lesson-source { display: inline-block; max-width: 100%; margin-top: 5px; color: var(--accent-ink, var(--accent)); font-size: 12px; line-height: 1.5; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.lesson-source[hidden] { display: none; }
+.lesson-source:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
