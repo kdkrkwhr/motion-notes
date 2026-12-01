@@ -7,6 +7,8 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "latency-throughput":{"accent":"#9ed4fb","shots":[["client one exit / queue","지연은 요청 하나의 출발부터 완료까지"],["client queue one exit","처리량은 1초 동안 끝낸 요청 수"],["client queue one / exit","유입 30 rps > 최대 약 20 rps"],["client queue / one two exit","서로 독립적인 작업이라면 병렬 처리 가능"],["queue one two / db exit","작업 슬롯을 늘려도 DB 한계를 넘지는 못한다"],["queue one two / db exit","공유 DB 개선 뒤 같은 부하로 재검증"]]},
+ "napkin-math":{"accent":"#eac78c","shots":[["day rate / logs","864만 ÷ 86,400 = 평균 100 rps"],["day rate peak","평균 100 rps × 피크 배수 3 = 300 rps"],["peak api network","300 rps × 40 KB = 12 MB/s = 96 Mbps"],["day logs retention","864만 건 × 2 KB = 하루 17.28 GB"],["day logs retention","17.28 GB × 30일 = 518.4 GB"],["rate peak api network","피크가 6배라면 600 rps · 24 MB/s"]]},
  "s3-upload-stuck":{accent:"#81cef8",shots:[
   ["browser source","파일은 도착했지만 아직 처리에 접수되지 않았다"],
   ["browser api / source","완료 API에서 접수 여부 확인"],

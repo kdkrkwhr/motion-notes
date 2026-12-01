@@ -13,7 +13,7 @@
   var VIEW_KEY = "ils.view.v1";
   var iso = null, isoOn = false, viewMode = "3d", activeChapter = null;
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "3"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "4"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }

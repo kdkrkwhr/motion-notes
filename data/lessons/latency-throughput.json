@@ -1,0 +1,530 @@
+{
+  "id": "latency-throughput",
+  "title": "Latency & Throughput",
+  "subtitle": "지연 시간과 처리량은 왜 다른가",
+  "summary": "가상의 API와 작업 슬롯을 단계별로 살펴봅니다. 표시 수치는 관계를 설명하는 예시이며 실제 부하 테스트 결과가 아닙니다.",
+  "level": "beginner",
+  "minutes": 8,
+  "tags": [
+    "latency",
+    "throughput"
+  ],
+  "source": {
+    "title": "Designed to Scale · 주제 참고",
+    "url": "https://designed-to-scale.vercel.app/#/latency-throughput/1"
+  },
+  "stage": {
+    "width": 1200,
+    "height": 640,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "icon": "phone",
+        "x": 65,
+        "y": 264
+      },
+      {
+        "id": "queue",
+        "label": "대기열",
+        "icon": "queue",
+        "x": 290,
+        "y": 264
+      },
+      {
+        "id": "one",
+        "label": "작업 슬롯 A",
+        "icon": "server",
+        "x": 530,
+        "y": 140
+      },
+      {
+        "id": "two",
+        "label": "작업 슬롯 B",
+        "icon": "server",
+        "x": 530,
+        "y": 380
+      },
+      {
+        "id": "db",
+        "label": "공유 DB",
+        "icon": "database",
+        "x": 770,
+        "y": 120
+      },
+      {
+        "id": "exit",
+        "label": "완료 응답",
+        "icon": "tray",
+        "x": 990,
+        "y": 320
+      }
+    ],
+    "edges": [
+      {
+        "id": "client-queue",
+        "from": "client",
+        "to": "queue",
+        "label": "요청 도착",
+        "kind": "sync"
+      },
+      {
+        "id": "queue-one",
+        "from": "queue",
+        "to": "one",
+        "label": "작업 전달",
+        "kind": "sync"
+      },
+      {
+        "id": "queue-two",
+        "from": "queue",
+        "to": "two",
+        "label": "다른 슬롯",
+        "kind": "sync"
+      },
+      {
+        "id": "one-exit",
+        "from": "one",
+        "to": "exit",
+        "label": "완료",
+        "kind": "data"
+      },
+      {
+        "id": "two-exit",
+        "from": "two",
+        "to": "exit",
+        "label": "완료",
+        "kind": "data"
+      },
+      {
+        "id": "one-db",
+        "from": "one",
+        "to": "db",
+        "label": "DB 조회",
+        "kind": "sync"
+      },
+      {
+        "id": "two-db",
+        "from": "two",
+        "to": "db",
+        "label": "DB 조회",
+        "kind": "sync"
+      },
+      {
+        "id": "db-exit",
+        "from": "db",
+        "to": "exit",
+        "label": "조회 완료",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "arrival",
+      "label": "유입 요청",
+      "unit": "rps",
+      "max": 40,
+      "format": "int",
+      "betterWhen": "lower"
+    },
+    {
+      "id": "done",
+      "label": "완료 처리량",
+      "unit": "rps",
+      "max": 40,
+      "format": "int",
+      "betterWhen": "lower"
+    },
+    {
+      "id": "p95",
+      "label": "사용자 지연 p95",
+      "unit": "ms",
+      "max": 650,
+      "format": "int",
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "한 요청이 얼마나 걸릴까?",
+      "subtitle": "가상 예시 · 지연은 요청 하나의 출발부터 완료까지",
+      "narrative": "동시에 한 건만 처리하는 작업 슬롯을 가정합니다. 요청이 드물어서 기다리지 않으면 응답은 약 50ms에 돌아옵니다. p95는 관측한 요청의 95%가 이 시간 이내에 끝났다는 뜻입니다.",
+      "keyIdea": "지연 시간은 한 요청의 시작부터 완료까지 걸린 시간입니다.",
+      "learn": [
+        "지연 시간은 한 요청의 시작부터 완료까지 걸린 시간입니다."
+      ],
+      "nodes": {
+        "client": "active",
+        "queue": "active",
+        "one": "active",
+        "two": "idle",
+        "db": "idle",
+        "exit": "active"
+      },
+      "edges": {
+        "client-queue": "active",
+        "queue-one": "active",
+        "queue-two": "idle",
+        "one-exit": "active",
+        "two-exit": "idle",
+        "one-db": "idle",
+        "two-db": "idle",
+        "db-exit": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-queue",
+          "count": 1,
+          "duration": 1500,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-one",
+          "count": 1,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "one-exit",
+          "count": 1,
+          "duration": 950,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "arrival": 10,
+        "done": 10,
+        "p95": 50
+      },
+      "highlights": [
+        "exit"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 2,
+      "title": "같은 50ms여도 처리량은 늘 수 있다",
+      "subtitle": "가상 예시 · 처리량은 1초 동안 끝낸 요청 수",
+      "narrative": "유입을 초당 18건으로 늘립니다. 요청이 고르게 도착하는 예시에서는 작업당 시간은 50ms 그대로지만, 초당 완료 건수는 10에서 18로 오릅니다. 18 rps는 단일 슬롯 한계인 약 20 rps에 가깝습니다.",
+      "keyIdea": "빠른 요청과 많은 요청을 끝내는 능력은 다른 지표입니다.",
+      "learn": [
+        "빠른 요청과 많은 요청을 끝내는 능력은 다른 지표입니다."
+      ],
+      "nodes": {
+        "client": "active",
+        "queue": "active",
+        "one": "warn",
+        "two": "idle",
+        "db": "idle",
+        "exit": "active"
+      },
+      "edges": {
+        "client-queue": "active",
+        "queue-one": "active",
+        "queue-two": "idle",
+        "one-exit": "active",
+        "two-exit": "idle",
+        "one-db": "idle",
+        "two-db": "idle",
+        "db-exit": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-queue",
+          "count": 2,
+          "duration": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-one",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "one-exit",
+          "count": 2,
+          "duration": 950,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "arrival": 18,
+        "done": 18,
+        "p95": 50
+      },
+      "highlights": [
+        "one"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 3,
+      "title": "처리 한계를 넘으면 줄이 쌓인다",
+      "subtitle": "가상 예시 · 유입 30 rps > 최대 약 20 rps",
+      "narrative": "작업 하나에 50ms가 걸리는 단일 슬롯은 이 단순 모델에서 초당 약 20건을 처리합니다. 초당 30건이 들어오는 동안 차이만큼 요청이 대기열에 쌓여 지연이 커집니다. 표시한 p95는 한 관측 구간의 가상 값입니다.",
+      "keyIdea": "처리량이 한계에 붙으면 유입이 늘어도 지연만 계속 커질 수 있습니다.",
+      "learn": [
+        "처리량이 한계에 붙으면 유입이 늘어도 지연만 계속 커질 수 있습니다."
+      ],
+      "nodes": {
+        "client": "active",
+        "queue": "warn",
+        "one": "active",
+        "two": "idle",
+        "db": "idle",
+        "exit": "active"
+      },
+      "edges": {
+        "client-queue": "active",
+        "queue-one": "active",
+        "queue-two": "idle",
+        "one-exit": "active",
+        "two-exit": "idle",
+        "one-db": "idle",
+        "two-db": "idle",
+        "db-exit": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-queue",
+          "count": 5,
+          "duration": 850,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-one",
+          "count": 2,
+          "duration": 1650,
+          "color": "accent"
+        },
+        {
+          "edge": "one-exit",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "arrival": 30,
+        "done": 20,
+        "p95": 480
+      },
+      "highlights": [
+        "queue",
+        "exit"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 4,
+      "title": "작업 슬롯을 두 개로 나눈다",
+      "subtitle": "가상 예시 · 서로 독립적인 작업이라면 병렬 처리 가능",
+      "narrative": "새 실험에서 작업 슬롯을 두 개로 늘리고 같은 30 rps를 넣습니다. 두 슬롯이 독립적으로 50ms씩 처리하므로, 이 예시에서는 대기열이 줄고 완료 처리량이 유입을 따라갑니다.",
+      "keyIdea": "병렬 처리는 다른 공유 병목이 없을 때 전체 처리량을 늘립니다.",
+      "learn": [
+        "병렬 처리는 다른 공유 병목이 없을 때 전체 처리량을 늘립니다."
+      ],
+      "nodes": {
+        "client": "active",
+        "queue": "active",
+        "one": "active",
+        "two": "active",
+        "db": "idle",
+        "exit": "active"
+      },
+      "edges": {
+        "client-queue": "active",
+        "queue-one": "active",
+        "queue-two": "active",
+        "one-exit": "active",
+        "two-exit": "active",
+        "one-db": "idle",
+        "two-db": "idle",
+        "db-exit": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-queue",
+          "count": 4,
+          "duration": 850,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-one",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-two",
+          "count": 2,
+          "duration": 1100,
+          "color": "accent"
+        },
+        {
+          "edge": "one-exit",
+          "count": 2,
+          "duration": 1000,
+          "color": "accent"
+        },
+        {
+          "edge": "two-exit",
+          "count": 2,
+          "duration": 1000,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "arrival": 30,
+        "done": 30,
+        "p95": 52
+      },
+      "highlights": [
+        "exit"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 5,
+      "title": "병목이 공유 DB로 옮겨간다",
+      "subtitle": "가상 예시 · 작업 슬롯을 늘려도 DB 한계를 넘지는 못한다",
+      "narrative": "이번에는 두 작업 슬롯이 모두 하나의 DB를 조회합니다. DB가 초당 25건까지만 받아 주면 앞단 처리에 여유가 있어도 완료 처리량은 25건 근처에서 멈춥니다.",
+      "keyIdea": "가장 느린 공유 구간을 찾아야 시스템 전체를 개선할 수 있습니다.",
+      "learn": [
+        "가장 느린 공유 구간을 찾아야 시스템 전체를 개선할 수 있습니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "queue": "active",
+        "one": "active",
+        "two": "active",
+        "db": "warn",
+        "exit": "active"
+      },
+      "edges": {
+        "client-queue": "idle",
+        "queue-one": "active",
+        "queue-two": "active",
+        "one-exit": "idle",
+        "two-exit": "idle",
+        "one-db": "active",
+        "two-db": "active",
+        "db-exit": "active"
+      },
+      "packets": [
+        {
+          "edge": "queue-one",
+          "count": 3,
+          "duration": 1050,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-two",
+          "count": 3,
+          "duration": 1050,
+          "color": "accent"
+        },
+        {
+          "edge": "one-db",
+          "count": 2,
+          "duration": 1900,
+          "color": "accent"
+        },
+        {
+          "edge": "two-db",
+          "count": 2,
+          "duration": 1900,
+          "color": "accent"
+        },
+        {
+          "edge": "db-exit",
+          "count": 2,
+          "duration": 900,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "arrival": 30,
+        "done": 25,
+        "p95": 360
+      },
+      "highlights": [
+        "db",
+        "exit"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 6,
+      "title": "유입·완료·p95를 다시 비교한다",
+      "subtitle": "가상 예시 · 공유 DB 개선 뒤 같은 부하로 재검증",
+      "narrative": "이 가상 실험에서는 DB 여유를 확보해 완료 처리량이 다시 유입 30 rps를 따라갑니다. 실제 측정에서는 같은 부하에서 유입과 완료뿐 아니라 p95, 오류율, 대기열 길이도 함께 기록합니다.",
+      "keyIdea": "성능 개선은 같은 유입을 기준으로 지연과 완료 처리량을 함께 확인합니다.",
+      "learn": [
+        "성능 개선은 같은 유입을 기준으로 지연과 완료 처리량을 함께 확인합니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "queue": "active",
+        "one": "active",
+        "two": "active",
+        "db": "active",
+        "exit": "active"
+      },
+      "edges": {
+        "client-queue": "idle",
+        "queue-one": "active",
+        "queue-two": "active",
+        "one-exit": "idle",
+        "two-exit": "idle",
+        "one-db": "active",
+        "two-db": "active",
+        "db-exit": "active"
+      },
+      "packets": [
+        {
+          "edge": "queue-one",
+          "count": 2,
+          "duration": 950,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-two",
+          "count": 2,
+          "duration": 950,
+          "color": "accent"
+        },
+        {
+          "edge": "one-db",
+          "count": 2,
+          "duration": 950,
+          "color": "accent"
+        },
+        {
+          "edge": "two-db",
+          "count": 2,
+          "duration": 950,
+          "color": "accent"
+        },
+        {
+          "edge": "db-exit",
+          "count": 4,
+          "duration": 850,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "arrival": 30,
+        "done": 30,
+        "p95": 65
+      },
+      "highlights": [
+        "exit"
+      ],
+      "dwell": 7800
+    }
+  ]
+}

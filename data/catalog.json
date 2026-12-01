@@ -4,6 +4,37 @@
   "version": 1,
   "chapters": [
     {
+      "id": "web-foundations",
+      "title": "01. Foundations · 기초",
+      "description": "Designed to Scale의 기초 주제 순서: 요청 흐름, 지연과 처리량, 용량 어림잡기.",
+      "lessons": [
+        {
+          "id": "http-request-journey",
+          "title": "How a Request Travels · 웹 요청 흐름",
+          "subtitle": "DNS · TLS · 로드밸런서 · 캐시를 한 장면씩",
+          "level": "beginner",
+          "minutes": 8,
+          "path": "data/lessons/http-request-journey.json"
+        },
+        {
+          "id": "latency-throughput",
+          "title": "Latency & Throughput",
+          "subtitle": "지연 시간과 처리량은 왜 다른가",
+          "level": "beginner",
+          "minutes": 8,
+          "path": "data/lessons/latency-throughput.json"
+        },
+        {
+          "id": "napkin-math",
+          "title": "Napkin Math",
+          "subtitle": "트래픽·대역폭·저장량을 빠르게 어림잡기",
+          "level": "beginner",
+          "minutes": 8,
+          "path": "data/lessons/napkin-math.json"
+        }
+      ]
+    },
+    {
       "id": "backend-architecture",
       "title": "백엔드 아키텍처",
       "description": "유실·중복·장애가 실제로 일어나는 순서를 따라가며 시스템을 다시 짓는다.",
@@ -31,21 +62,6 @@
           "level": "advanced",
           "minutes": 15,
           "path": "data/lessons/review-migration-cache-invalidation.json"
-        }
-      ]
-    },
-    {
-      "id": "web-foundations",
-      "title": "웹 기초",
-      "description": "주소창에 Enter를 친 뒤 실제로 무슨 일이 일어나는지 따라간다.",
-      "lessons": [
-        {
-          "id": "http-request-journey",
-          "title": "URL 하나가 DB까지 갔다 오는 길",
-          "subtitle": "DNS · TLS · 로드밸런서 · 캐시를 한 장면씩",
-          "level": "beginner",
-          "minutes": 8,
-          "path": "data/lessons/http-request-journey.json"
         }
       ]
     },

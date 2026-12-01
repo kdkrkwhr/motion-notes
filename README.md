@@ -32,7 +32,9 @@ python3 -m http.server 8080
 | --- | --- | --- |
 | 백엔드 아키텍처 | [Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기](data/lessons/outbox-distributed-lock.json) | 8 |
 | 백엔드 아키텍처 | [통합 리뷰 플랫폼 무중단 마이그레이션과 캐시 무효화](data/lessons/review-migration-cache-invalidation.json) | 8 |
-| 웹 기초 | [URL 하나가 DB까지 갔다 오는 길](data/lessons/http-request-journey.json) | 6 |
+| Foundations | [How a Request Travels · 웹 요청 흐름](data/lessons/http-request-journey.json) | 6 |
+| Foundations | [Latency & Throughput](data/lessons/latency-throughput.json) | 6 |
+| Foundations | [Napkin Math](data/lessons/napkin-math.json) | 6 |
 | 백엔드 아키텍처 | [S3 업로드는 됐는데 왜 계속 처리 중일까?](data/lessons/s3-upload-stuck.json) | 9 |
 | AI · LLM 서빙 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
 | AI · LLM 서빙 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |
@@ -44,6 +46,8 @@ python3 -m http.server 8080
 이 저장소는 Public입니다. 레슨은 실무 경험을 옮겨 쓰되 **기업명·사내 제품/프로젝트명·내부 수치는 쓰지 않습니다.**
 아키텍처와 트레이드오프만 일반화된 도메인 용어로 남깁니다. 자세한 규칙은 [AGENTS.md](AGENTS.md)의 "보안 · 비식별화" 절에 있습니다.
 이 원칙은 레슨 JSON, README, 커밋 메시지에 모두 적용됩니다.
+
+기초 단원의 주제명과 순서는 [Designed to Scale](https://designed-to-scale.vercel.app/#/request-lifecycle/1)을 참고했고, 레슨의 설명과 예시는 Motion Notes용으로 새로 구성했습니다.
 
 ## 구조
 
