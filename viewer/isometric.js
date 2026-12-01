@@ -80,6 +80,439 @@ const storyboards={
   ["user api / llm guard","후보 안에서만 채택하고 벗어나면 보류"]
  ]}
 };
+/* Isometric illustration set for the Motion Notes 3D view.
+   Local coordinates: (0,0) is the centre of the platform top face, -y is up.
+   Every object is anchored to the ground (bottom ≈ BASE) or stacks on the part
+   below it, so nothing floats. The state colour `c` is used only for emissive
+   details (LEDs, screens, cores, rims), so an object keeps the same steel
+   material in every state while its glow tells the state. */
+
+const AC = { edge: "#a8c6ea", rim: "#eaf5ff", deep: "#0c1624" };
+const BASE = 4;
+
+function r1(n) { return Math.round(n * 10) / 10; }
+function pg(pts, fill, extra) { return '<polygon points="' + pts + '" fill="' + fill + '"' + (extra ? " " + extra : "") + "/>"; }
+function st(c, o, w) { return 'stroke="' + (c || AC.edge) + '" stroke-opacity="' + (o == null ? .5 : o) + '" stroke-width="' + (w || 1) + '" stroke-linejoin="round"'; }
+function sr(c, o, w) { return 'stroke="' + (c || AC.edge) + '" stroke-opacity="' + (o == null ? .5 : o) + '" stroke-width="' + (w || 1) + '" fill="none" stroke-linecap="round"'; }
+
+function artDefs() {
+  return '<linearGradient id="isoTop" x1=".08" y1="0" x2=".6" y2="1">' +
+      '<stop offset="0" stop-color="#c2d8f4"/><stop offset=".45" stop-color="#84a3cb"/><stop offset="1" stop-color="#5b7ca4"/></linearGradient>' +
+    '<linearGradient id="isoLeft" x1="0" y1="0" x2=".45" y2="1">' +
+      '<stop offset="0" stop-color="#54739a"/><stop offset="1" stop-color="#2c4462"/></linearGradient>' +
+    '<linearGradient id="isoRight" x1="0" y1="0" x2=".4" y2="1">' +
+      '<stop offset="0" stop-color="#3a5878"/><stop offset="1" stop-color="#1a2c42"/></linearGradient>' +
+    '<linearGradient id="isoMetal" x1="0" y1="0" x2=".3" y2="1">' +
+      '<stop offset="0" stop-color="#e6f1fd"/><stop offset=".5" stop-color="#93aed0"/><stop offset="1" stop-color="#4b6683"/></linearGradient>' +
+    '<linearGradient id="isoGlass" x1=".15" y1="0" x2=".55" y2="1">' +
+      '<stop offset="0" stop-color="#e9f4ff"/><stop offset=".4" stop-color="#a2c7ec"/><stop offset="1" stop-color="#40688c"/></linearGradient>' +
+    '<linearGradient id="isoGlassDark" x1=".15" y1="0" x2=".55" y2="1">' +
+      '<stop offset="0" stop-color="#c3ddf8"/><stop offset=".55" stop-color="#4d7298"/><stop offset="1" stop-color="#1c2f47"/></linearGradient>' +
+    '<linearGradient id="isoDeep" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#1d3149"/><stop offset="1" stop-color="#0b1624"/></linearGradient>' +
+    '<linearGradient id="isoPlate" x1=".2" y1="0" x2=".55" y2="1">' +
+      '<stop offset="0" stop-color="#4f6f98"/><stop offset="1" stop-color="#27394f"/></linearGradient>' +
+    '<linearGradient id="isoPlateSide" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#21334b"/><stop offset="1" stop-color="#0d1927"/></linearGradient>' +
+    '<linearGradient id="isoPaper" x1="0" y1="0" x2=".4" y2="1">' +
+      '<stop offset="0" stop-color="#f4f9ff"/><stop offset="1" stop-color="#acc6e2"/></linearGradient>' +
+    '<radialGradient id="isoSphere" cx=".34" cy=".26" r=".9">' +
+      '<stop offset="0" stop-color="#ecf6ff"/><stop offset=".4" stop-color="#93b6dc"/><stop offset="1" stop-color="#1e3451"/></radialGradient>' +
+    '<radialGradient id="isoDome" cx=".38" cy=".2" r=".95">' +
+      '<stop offset="0" stop-color="#e0effe"/><stop offset=".5" stop-color="#8badcf"/><stop offset="1" stop-color="#2d4766"/></radialGradient>' +
+    '<filter id="isoGlow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="4.5"/></filter>' +
+    '<filter id="isoGlowL" x="-90%" y="-90%" width="280%" height="280%"><feGaussianBlur stdDeviation="9"/></filter>';
+}
+
+/* --- primitives ------------------------------------------------------- */
+
+function bx(w, d, y, h, o) {
+  o = o || {};
+  const s = st(o.edge || AC.edge, o.so == null ? .45 : o.so, o.sw || 1);
+  return pg("0," + r1(y - d) + " " + r1(w) + "," + r1(y) + " 0," + r1(y + d) + " " + r1(-w) + "," + r1(y), o.top || "url(#isoTop)", s) +
+    pg(r1(-w) + "," + r1(y) + " 0," + r1(y + d) + " 0," + r1(y + d + h) + " " + r1(-w) + "," + r1(y + h), o.left || "url(#isoLeft)", s) +
+    pg("0," + r1(y + d) + " " + r1(w) + "," + r1(y) + " " + r1(w) + "," + r1(y + h) + " 0," + r1(y + d + h), o.right || "url(#isoRight)", s);
+}
+
+/* a box standing on the ground: bottom edge sits at `bottom` */
+function bxg(w, d, h, bottom, o) { return bx(w, d, (bottom == null ? BASE : bottom) - d - h, h, o); }
+
+function rim(w, d, y, op) {
+  return '<path d="M' + r1(-w) + " " + r1(y) + " L0 " + r1(y - d) + '" ' + sr(AC.rim, op == null ? .5 : op, 1.15) + "/>";
+}
+
+/* thin lines on the right face, parallel to its top edge */
+function slots(w, d, y, h, n, c, op) {
+  let s = "", a = Math.max(4, w * .16);
+  for (let i = 1; i <= n; i++) {
+    const k = h * i / (n + 1);
+    s += '<path d="M' + r1(a) + " " + r1(y + d - d * a / w + k) + " L" + r1(w - a) + " " + r1(y + d * a / w + k) + '" ' + sr(c || AC.edge, op || .3, 1.1) + "/>";
+  }
+  return s;
+}
+
+/* a line on the top face at a fixed x */
+function topLine(w, d, y, x, c, op, inset) {
+  const t = Math.min(Math.abs(x), w), k = d * t / w, i = inset || 0;
+  return '<path d="M' + r1(x) + " " + r1(y - k + i) + " L" + r1(x) + " " + r1(y + k - i) + '" ' + sr(c || AC.edge, op || .22, 1) + "/>";
+}
+
+function led(x, y, c, r) {
+  return '<circle cx="' + r1(x) + '" cy="' + r1(y) + '" r="' + (r || 2) + '" fill="' + c + '"/>' +
+    '<circle cx="' + r1(x) + '" cy="' + r1(y) + '" r="' + (r || 2) * 2.6 + '" fill="' + c + '" opacity=".38" filter="url(#isoGlow)"/>';
+}
+
+/* vertical panel standing on a point: bottom-left (x,y) */
+function panel(x, y, w, h, fill, edge, op) {
+  return pg(r1(x) + "," + r1(y) + " " + r1(x + w) + "," + r1(y - w * .5) + " " + r1(x + w) + "," + r1(y - w * .5 - h) + " " + r1(x) + "," + r1(y - h),
+    fill, st(edge || AC.edge, op == null ? .55 : op, 1));
+}
+
+function cubeAt(x, y, w, d, h, o) {
+  return '<g transform="translate(' + r1(x) + "," + r1(y) + ')">' + bx(w, d, -d - h, h, o) + rim(w, d, -d - h, .35) + "</g>";
+}
+
+/* soft shadow + warm contact glow under the object */
+function ground(c, rx, ry, cy) {
+  return '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1(rx || 24) + '" ry="' + r1(ry || 9) + '" fill="#070d16" opacity=".55"/>' +
+    '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1((rx || 24) * 1.5) + '" ry="' + r1((ry || 9) * 2.1) + '" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+}
+
+function platform(c) {
+  const R = 54, D = 27, T = 8;
+  return '<ellipse cy="12" rx="58" ry="17" fill="#060b13" opacity=".6"/>' +
+    pg("0," + (-D) + " " + R + ",0 0," + D + " " + (-R) + ",0", "url(#isoPlate)", st("#b6d2f2", .32, 1)) +
+    pg((-R) + ",0 0," + D + " 0," + (D + T) + " " + (-R) + "," + T, "url(#isoPlateSide)", st("#b6d2f2", .18, 1)) +
+    pg("0," + D + " " + R + ",0 " + R + "," + T + " 0," + (D + T), "#0e1a28", st("#b6d2f2", .12, 1)) +
+    '<path d="M' + (-R + 12) + " 3 L0 " + (-D + 5) + " L" + (R - 12) + " 3\" " + sr(c, .35, 1.1) + "/>" +
+    '<ellipse cy="0" rx="26" ry="11" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+}
+
+/* --- object illustrations --------------------------------------------- */
+
+function artServer(c) {
+  const w = 31, d = 13, h = 54, y = BASE - d - h;
+  let s = '<ellipse cx="0" cy="-30" rx="34" ry="28" fill="' + c + '" opacity=".08" filter="url(#isoGlowL)"/>';
+  s += ground(c, 26, 8);
+  s += bx(w, d, y, h);
+  s += rim(w, d, y, .55);
+  s += '<path d="M' + (-w) + " " + (y + 3) + " L" + (-w) + " " + (y + h) + '" ' + sr(c, .55, 2) + "/>";
+  s += '<path d="M' + (-w) + " " + y + " L" + (-w) + " " + (y + h) + '" ' + sr("#dbeaff", .2, 1) + "/>";
+  for (let i = 0; i < 3; i++) {
+    const y0 = y + 5 + i * 16, bh = 12, a = 6;
+    s += pg(r1(a) + "," + r1(y0 + d - d * a / w) + " " + r1(w - a) + "," + r1(y0 + d * a / w) + " " + r1(w - a) + "," + r1(y0 + bh + d * a / w) + " " + r1(a) + "," + r1(y0 + d - d * a / w + bh),
+      "url(#isoDeep)", 'opacity=".6" stroke="' + c + '" stroke-opacity=".26" stroke-width="1"');
+    s += '<path d="M' + (a + 3) + " " + r1(y0 + d - d * a / w + 4) + " L" + (w - a - 8) + " " + r1(y0 + d * a / w + 4) + '" ' + sr("#cfe4ff", .22, 1) + "/>";
+    s += '<path d="M' + (a + 3) + " " + r1(y0 + d - d * a / w + 7) + " L" + (w - a - 12) + " " + r1(y0 + d * a / w + 7) + '" ' + sr("#cfe4ff", .15, 1) + "/>";
+    s += led(w - a - 2.5, y0 + d * a / w + 4.5, c, 1.9);
+  }
+  s += topLine(w, d, y, -12, "#e6f2ff", .3, 3) + topLine(w, d, y, 9, "#e6f2ff", .22, 3);
+  return s;
+}
+
+function artDatabase(c) {
+  const rx = 25, ry = 10, h = 17, ys = [-13, -34, -55];
+  let s = '<ellipse cx="0" cy="-30" rx="32" ry="26" fill="' + c + '" opacity=".09" filter="url(#isoGlowL)"/>';
+  s += ground(c, 26, 9);
+  ys.forEach(function (y) {
+    s += '<path d="M' + (-rx) + " " + y + " L" + (-rx) + " " + (y + h) + " A" + rx + " " + ry + " 0 0 0 " + rx + " " + (y + h) + " L" + rx + " " + y + ' Z" fill="url(#isoLeft)" ' + st(AC.edge, .45) + "/>";
+    s += '<path d="M' + rx + " " + y + " L" + rx + " " + (y + h) + " A" + rx + " " + ry + " 0 0 1 0 " + (y + h) + ' Z" fill="url(#isoRight)" opacity=".62"/>';
+    s += '<path d="M' + (-rx) + " " + y + " L" + (-rx) + " " + (y + h) + '" ' + sr("#cbe2ff", .2, 1) + "/>";
+    s += '<ellipse cx="0" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="url(#isoTop)" ' + st(AC.edge, .55) + "/>";
+    s += '<ellipse cx="0" cy="' + y + '" rx="' + (rx - 6) + '" ry="' + (ry - 2.5) + '" ' + sr(c, .5, 1.2) + "/>";
+    s += '<ellipse cx="0" cy="' + (y + h) + '" rx="' + rx + '" ry="' + ry + '" ' + sr("#cbe2ff", .1, 1) + "/>";
+    s += '<path d="M' + (-rx + 1) + " " + (y + 7) + " A" + rx + " " + ry + " 0 0 0 " + (rx - 1) + " " + (y + 7) + '" ' + sr(c, .28, 2) + "/>";
+  });
+  return s;
+}
+
+function artCache(c) {
+  let s = '<ellipse cx="0" cy="-28" rx="30" ry="24" fill="' + c + '" opacity=".14" filter="url(#isoGlowL)"/>';
+  s += ground(c, 27, 9);
+  const w = 30, d = 15, h = 6, y = BASE - d - h;
+  s += bx(w, d, y, h, { top: "url(#isoDeep)", so: .4 });
+  s += rim(w, d, y, .4);
+  s += slots(w, d, y, h, 1, AC.edge, .18);
+  const mw = 22, md = 11, mh = 17, my = y - md - mh;
+  s += bx(mw, md, my, mh);
+  s += rim(mw, md, my, .55);
+  s += '<path d="M' + (-mw) + " " + (my + 3) + " L" + (-mw) + " " + (my + mh) + '" ' + sr(c, .5, 1.8) + "/>";
+  s += slots(mw, md, my, mh, 2, c, .22);
+  s += topLine(mw, md, my, -8, "#e6f2ff", .3, 2) + topLine(mw, md, my, 8, "#e6f2ff", .22, 2);
+  // bolt badge on the front face
+  const by = my + 4;
+  s += pg("0," + (by - 1) + " " + (mw - 4) + "," + (by + md * .78) + " 0," + (by + md * 1.55) + " 4," + (by + md * .78), c, 'opacity=".12"');
+  s += '<path d="M' + (mw * .62) + " " + (by + 3) + " L" + (mw * .3) + " " + (by + 8) + " L" + (mw * .5) + " " + (by + 8) + " L" + (mw * .36) + " " + (by + 13) +
+    " L" + (mw * .68) + " " + (by + 6.5) + " L" + (mw * .48) + " " + (by + 6.5) + ' Z" fill="' + c + '" opacity=".95"/>';
+  s += '<path d="M' + (mw * .62) + " " + (by + 3) + " L" + (mw * .3) + " " + (by + 8) + " L" + (mw * .5) + " " + (by + 8) + " L" + (mw * .36) + " " + (by + 13) +
+    " L" + (mw * .68) + " " + (by + 6.5) + " L" + (mw * .48) + " " + (by + 6.5) + ' Z" fill="' + c + '" opacity=".5" filter="url(#isoGlow)"/>';
+  s += led(w - 6, y + 3, c, 1.7);
+  return s;
+}
+
+function artChip(c) {
+  let s = '<ellipse cx="0" cy="-32" rx="28" ry="22" fill="' + c + '" opacity=".13" filter="url(#isoGlowL)"/>';
+  s += ground(c, 25, 8);
+  const w = 27, d = 14, h = 6, y = BASE - d - h;
+  s += bx(w, d, y, h, { top: "url(#isoDeep)", so: .4 });         // board
+  s += rim(w, d, y, .35);
+  const pw = 22, pd = 11, ph = 13, py = y - pd - ph;
+  for (let i = -2; i <= 2; i++) {                                  // pins
+    const px = i * 8.4, k = pd * Math.min(Math.abs(px), pw) / pw;
+    s += '<path d="M' + px + " " + r1(py + pd + ph - 1 - k + 2) + " L" + px + " " + r1(y + d * Math.abs(px) / w) + '" ' + sr("#cfe4ff", .33, 1.8) + "/>";
+  }
+  s += bx(pw, pd, py, ph);                                         // package
+  s += rim(pw, pd, py, .55);
+  s += '<path d="M' + (-pw) + " " + (py + 3) + " L" + (-pw) + " " + (py + ph) + '" ' + sr(c, .45, 1.8) + "/>";
+  s += slots(pw, pd, py, ph, 2, AC.edge, .16);
+  [[-15, py + 5], [-15, py + 9], [15, py + 5], [15, py + 9], [-7, py - 3], [7, py - 3]].forEach(function (p) {
+    s += '<circle cx="' + p[0] + '" cy="' + r1(p[1]) + '" r="1.4" fill="' + c + '" opacity=".7"/>';
+  });
+  const dw = 11, dd = 5.5, dh = 4, dy = py - dd - dh;              // die
+  s += bx(dw, dd, dy, dh, { top: "url(#isoMetal)", so: .55 });
+  s += '<ellipse cx="0" cy="' + r1(dy) + '" rx="10" ry="5" fill="' + c + '" opacity=".38" filter="url(#isoGlow)"/>';
+  s += '<ellipse cx="0" cy="' + r1(dy) + '" rx="6" ry="2.8" ' + sr(c, .9, 1.5) + "/>";
+  s += '<path d="M-6 ' + r1(dy + 1) + " L-14 " + r1(py + 2) + '" ' + sr(c, .5, 1) + "/>";
+  s += '<path d="M6 ' + r1(dy + 1) + " L14 " + r1(py + 2) + '" ' + sr(c, .5, 1) + "/>";
+  return s;
+}
+
+function artTable(c) {
+  let s = '<ellipse cx="0" cy="-26" rx="30" ry="16" fill="' + c + '" opacity=".09" filter="url(#isoGlowL)"/>';
+  s += ground(c, 28, 9);
+  const layers = [[4, 30], [-3, 27], [-10, 24]];   // [bottom, half width]
+  const d = 13, th = 6;
+  layers.forEach(function (l, i) {
+    const w = l[1], bt = l[0], y = bt - d - th;
+    s += '<ellipse cx="0" cy="' + r1(bt + 1) + '" rx="' + r1(w * .9) + '" ry="' + r1(d * .5) + '" fill="#060d16" opacity=".4"/>';
+    s += bx(w, d, y, th, { top: i === 2 ? "url(#isoTop)" : "url(#isoLeft)", so: i === 2 ? .55 : .4 });
+    s += '<path d="M' + (-w) + " " + y + " L0 " + (y - d) + " L" + w + " " + y + '" ' + sr(i === 2 ? AC.rim : "#cbe2ff", i === 2 ? .55 : .25, 1.1) + "/>";
+    s += '<path d="M' + (-w) + " " + y + " L" + (-w) + " " + (y + th) + '" ' + sr(c, .35, 1.4) + "/>";
+  });
+  const w = 24, bt = -10, y = bt - d - th;
+  s += topLine(w, d, y, -w * .58, "#f0f8ff", .35, 3) + topLine(w, d, y, -w * .1, "#f0f8ff", .22, 3) + topLine(w, d, y, w * .38, "#f0f8ff", .22, 3);
+  s += '<path d="M' + (-w + 5) + " " + r1(y - d + 6) + " L" + (w - 6) + " " + r1(y + 1) + '" ' + sr(c, .9, 2.6) + "/>";
+  s += '<path d="M' + (-w + 5) + " " + r1(y - d + 9) + " L" + (-2) + " " + r1(y + 5) + '" ' + sr("#e6f2ff", .3, 1.2) + "/>";
+  return s;
+}
+
+function artQueue(c) {
+  const w = 34, d = 11, h = 7, y = BASE - d - h;
+  let s = '<ellipse cx="0" cy="-16" rx="36" ry="14" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+  s += ground(c, 34, 8);
+  s += bx(w, d, y, h, { top: "url(#isoDeep)" });
+  for (let i = -3; i <= 3; i++) s += topLine(w, d, y, i * 8.5, "#cfe4ff", .2, 3);
+  s += rim(w, d, y, .4);
+  s += '<ellipse cx="' + (w - 6) + '" cy="' + (y + 4) + '" rx="4" ry="3.4" fill="url(#isoMetal)" ' + st(AC.edge, .4) + "/>";
+  s += '<ellipse cx="' + (-w + 6) + '" cy="' + (y + d - 1) + '" rx="3.4" ry="2.8" fill="url(#isoMetal)" ' + st(AC.edge, .3) + "/>";
+  s += slots(w, d, y, h, 2, AC.edge, .2);
+  [[-18, 6.5], [-2, 6], [15, 6.5]].forEach(function (b, i) {
+    s += cubeAt(b[0], y, b[1], 4, b[1], { top: i === 1 ? "url(#isoMetal)" : "url(#isoTop)" });
+    s += '<circle cx="' + b[0] + '" cy="' + r1(y - b[1] * 1.5) + '" r="1.6" fill="' + c + '" opacity=".85"/>';
+  });
+  s += '<path d="M-26 -46 L12 -46" ' + sr(c, .85, 2.4) + "/>";
+  s += '<path d="M8 -51 L17 -46 L8 -41" ' + sr(c, .85, 2.4) + "/>";
+  s += '<path d="M-24 -46 L10 -46" ' + sr(c, .3, 7) + "/>";
+  return s;
+}
+
+function artGlobe(c) {
+  let s = '<ellipse cx="0" cy="-38" rx="28" ry="24" fill="' + c + '" opacity=".13" filter="url(#isoGlowL)"/>';
+  s += ground(c, 20, 7);
+  s += bxg(15, 8, 5, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M-4 -9 L-4 -19 L4 -19 L4 -9" fill="url(#isoMetal)" ' + st(AC.edge, .3) + "/>";
+  s += '<circle cx="0" cy="-40" r="21" fill="url(#isoSphere)" ' + st("#cfe6ff", .5) + "/>";
+  s += '<ellipse cx="0" cy="-40" rx="7.5" ry="21" ' + sr("#dceeff", .32, 1) + "/>";
+  s += '<ellipse cx="0" cy="-40" rx="15" ry="21" ' + sr("#dceeff", .2, 1) + "/>";
+  s += '<path d="M-20.5 -46 L20.5 -46" ' + sr("#dceeff", .26, 1) + "/>";
+  s += '<path d="M-21 -40 L21 -40" ' + sr("#dceeff", .18, 1) + "/>";
+  s += '<path d="M-13 -53 A21 21 0 0 1 11 -56" ' + sr("#ffffff", .55, 1.4) + "/>";
+  s += '<ellipse cx="0" cy="-40" rx="29" ry="8.5" transform="rotate(-18 0 -40)" ' + sr(c, .5, 1.3) + "/>";
+  s += '<circle cx="23" cy="-46.5" r="2.4" fill="' + c + '"/><circle cx="-23" cy="-33.5" r="1.8" fill="' + c + '" opacity=".8"/>';
+  return s;
+}
+
+function artCloud(c) {
+  let s = '<ellipse cx="0" cy="-40" rx="32" ry="22" fill="' + c + '" opacity=".09" filter="url(#isoGlowL)"/>';
+  s += ground(c, 26, 8);
+  const w = 29, d = 15, h = 6, y = BASE - d - h;
+  s += bx(w, d, y, h);
+  s += rim(w, d, y, .4);
+  s += slots(w, d, y, h, 1, AC.edge, .2);
+  s += led(23, y + 3.5, c, 1.8);
+  s += '<path d="M' + (-w) + " " + y + " L" + (-w) + " " + (y + h) + '" ' + sr(c, .5, 1.6) + "/>";
+  // data pool on the bay, then the cloud resting over it
+  s += '<ellipse cx="0" cy="' + y + '" rx="17" ry="7" fill="' + c + '" opacity=".3" filter="url(#isoGlow)"/>';
+  s += '<ellipse cx="0" cy="' + y + '" rx="13" ry="5" ' + sr(c, .55, 1) + "/>";
+  s += '<circle cx="-13" cy="-38" r="11" fill="url(#isoDome)" ' + st("#d5e8ff", .45) + "/>";
+  s += '<circle cx="2" cy="-46" r="15" fill="url(#isoDome)" ' + st("#d5e8ff", .45) + "/>";
+  s += '<circle cx="17" cy="-37" r="10" fill="url(#isoDome)" ' + st("#d5e8ff", .45) + "/>";
+  s += '<path d="M-24 -30 C-24 -22 -12 -19 -6 -23 L14 -23 C20 -19 28 -23 27 -30 Z" fill="url(#isoDome)" ' + st("#d5e8ff", .4) + "/>";
+  s += '<path d="M-21 -34 C-15 -43 -5 -40 -1 -35" ' + sr("#ffffff", .45, 1.6) + "/>";
+  s += '<path d="M6 -42 C12 -49 20 -45 21 -39" ' + sr("#ffffff", .35, 1.4) + "/>";
+  s += '<path d="M-14 -26 L-14 -21" ' + sr(c, .5, 1.8) + "/>" + '<path d="M2 -26 L2 -18" ' + sr(c, .8, 2.2) + "/>" + '<path d="M14 -26 L14 -21" ' + sr(c, .5, 1.8) + "/>";
+  return s;
+}
+
+function artShield(c) {
+  let s = '<ellipse cx="0" cy="-28" rx="30" ry="22" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+  s += ground(c, 28, 9);
+  const w = 30, d = 16, h = 12, y = BASE - d - h;
+  s += bx(w, d, y, h);
+  s += rim(w, d, y, .4);
+  s += slots(w, d, y, h, 2, AC.edge, .2);
+  for (let i = 0; i < 4; i++) {
+    s += '<rect x="' + r1(-19 + i * 9.5) + '" y="' + r1(y + 3 + i * 3.9) + '" width="5.5" height="2.2" rx="1" fill="#0b1624" ' + st(c, .4) + "/>";
+  }
+  s += led(24, y + 3.5, c, 1.8);
+  s += '<path d="M20 ' + (y - 6) + " L26 " + (y - 20) + '" ' + sr("#cfe4ff", .38, 1.6) + "/>" + '<circle cx="26" cy="' + (y - 21) + '" r="2" fill="' + c + '"/>';
+  // shield badge floating above the router
+  s += '<path d="M0 -70 C6 -66 13 -64 19 -62 C19 -49 12 -40 0 -34 C-12 -40 -19 -49 -19 -62 C-13 -64 -6 -66 0 -70 Z" fill="url(#isoGlass)" ' + st("#e2f0ff", .6, 1.2) + "/>";
+  s += '<path d="M0 -70 C6 -66 13 -64 19 -62 C19 -49 12 -40 0 -34 L0 -70 Z" fill="#1d3350" opacity=".22"/>';
+  s += '<path d="M-8 -55 L-2 -48 L9 -60" ' + sr("#0e2033", .5, 3.4) + "/>";
+  s += '<path d="M-8 -55 L-2 -48 L9 -60" ' + sr("#f2f9ff", .95, 1.9) + "/>";
+  s += '<path d="M13 -30 L19 -24" ' + sr(c, .6, 1.8) + "/><path d=\"M-13 -30 L-19 -24\" " + sr(c, .6, 1.8) + "/>";
+  return s;
+}
+
+function artLock(c) {
+  let s = '<ellipse cx="0" cy="-26" rx="24" ry="18" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  s += ground(c, 22, 8);
+  s += bxg(19, 10, 5, BASE);
+  const w = 14, d = 8.5, h = 24, y = -38;
+  s += '<path d="M-8 ' + (y - 1) + " L-8 " + (y - 12) + " A8 8 0 0 1 8 " + (y - 12) + " L8 " + (y - 1) + '" ' + sr("#31465f", .9, 6.5) + "/>";
+  s += '<path d="M-8 ' + (y - 1) + " L-8 " + (y - 12) + " A8 8 0 0 1 8 " + (y - 12) + " L8 " + (y - 1) + '" ' + sr("url(#isoMetal)", .95, 3) + "/>";
+  s += bx(w, d, y, h);
+  s += rim(w, d, y, .55);
+  s += '<path d="M' + (-w) + " " + (y + 2) + " L" + (-w) + " " + (y + h) + '" ' + sr("#dcecff", .2, 1) + "/>";
+  s += slots(w, d, y, h, 2, AC.edge, .14);
+  s += '<circle cx="0" cy="' + (y + 9) + '" r="4" fill="' + c + '"/>';
+  s += '<path d="M0 ' + (y + 12) + " L0 " + (y + 18) + '" ' + sr(c, .9, 2.4) + "/>";
+  s += '<circle cx="0" cy="' + (y + 9) + '" r="8" fill="' + c + '" opacity=".42" filter="url(#isoGlow)"/>';
+  return s;
+}
+
+function artBell(c) {
+  let s = '<ellipse cx="0" cy="-24" rx="26" ry="18" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  s += ground(c, 20, 7);
+  s += bxg(20, 11, 5, BASE);
+  s += '<path d="M-17 -15 C-17 -35 -9 -49 0 -49 C9 -49 17 -35 17 -15 Z" fill="url(#isoDome)" ' + st("#d5e8ff", .5) + "/>";
+  s += '<path d="M0 -49 C9 -49 17 -35 17 -15 L0 -15 Z" fill="#1d3350" opacity=".18"/>';
+  s += '<ellipse cx="0" cy="-15" rx="17" ry="6" fill="url(#isoTop)" ' + st("#d5e8ff", .5) + "/>";
+  s += '<path d="M-15 -19 C-10 -25 10 -25 15 -19" ' + sr(c, .8, 2) + "/>";
+  s += '<circle cx="0" cy="-8" r="3.2" fill="url(#isoMetal)" ' + st(AC.edge, .5) + "/>";
+  s += '<path d="M-24 -44 C-28 -38 -28 -30 -24 -24" ' + sr(c, .55, 2) + "/>";
+  s += '<path d="M24 -44 C28 -38 28 -30 24 -24" ' + sr(c, .55, 2) + "/>";
+  s += '<circle cx="0" cy="-55" r="2.2" fill="' + c + '"/>';
+  return s;
+}
+
+function artTray(c) {
+  let s = '<ellipse cx="0" cy="-22" rx="28" ry="16" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+  s += ground(c, 26, 8);
+  const w = 29, d = 15, h = 9, y = BASE - d - h;
+  s += bx(w, d, y, h);
+  s += rim(w, d, y, .45);
+  s += pg("0," + r1(y - d + 4) + " " + (w - 5) + "," + r1(y) + " 0," + r1(y + d - 4) + " " + (-w + 5) + "," + r1(y),
+    "#08121e", 'opacity=".85" stroke="' + c + '" stroke-opacity=".3" stroke-width="1"');
+  s += slots(w, d, y, h, 2, AC.edge, .22);
+  s += panel(-11, y - 1, 19, 21, "url(#isoPaper)", "#ffffff", .6);
+  s += '<path d="M-6 ' + (y - 8) + " L5 " + (y - 13) + '" ' + sr("#48668c", .5, 1.2) + "/>" + '<path d="M-6 ' + (y - 4) + " L7 " + (y - 10) + '" ' + sr("#48668c", .36, 1.2) + "/>" + '<path d="M-6 ' + y + " L1 " + (y - 3) + '" ' + sr("#48668c", .28, 1.2) + "/>";
+  s += '<path d="M2 -50 L2 -60" ' + sr(c, .9, 2.4) + "/>" + '<path d="M-3 -56 L2 -63 L7 -56" ' + sr(c, .9, 2.4) + "/>";
+  return s;
+}
+
+function artRefresh(c) {
+  let s = '<ellipse cx="0" cy="-34" rx="26" ry="20" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  s += ground(c, 20, 7);
+  s += bxg(17, 10, 7, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M-5 -14 L-5 -25 L5 -25 L5 -14" fill="url(#isoMetal)" ' + st(AC.edge, .35) + "/>";
+  s += '<ellipse cx="0" cy="-40" rx="21" ry="12.5" ' + sr("#31465f", .9, 6) + "/>";
+  s += '<ellipse cx="0" cy="-40" rx="21" ry="12.5" ' + sr("url(#isoMetal)", .85, 1.8) + "/>";
+  s += '<path d="M-19 -46 A21 12.5 0 0 1 6 -52.3" ' + sr(c, .95, 3) + "/>";
+  s += '<path d="M19 -34 A21 12.5 0 0 1 -6 -27.7" ' + sr(c, .95, 3) + "/>";
+  s += '<path d="M10 -55 L5 -52 L8 -46" ' + sr(c, .95, 2.4) + "/>";
+  s += '<path d="M-10 -25 L-5 -28 L-8 -34" ' + sr(c, .95, 2.4) + "/>";
+  s += '<circle cx="0" cy="-40" r="5" fill="' + c + '" opacity=".32" filter="url(#isoGlow)"/>';
+  s += '<circle cx="0" cy="-40" r="2.4" fill="' + c + '"/>';
+  return s;
+}
+
+function artUser(c) {
+  let s = '<ellipse cx="0" cy="-38" rx="22" ry="26" fill="' + c + '" opacity=".14" filter="url(#isoGlowL)"/>';
+  s += ground(c, 18, 7);
+  s += bxg(17, 9, 5, BASE);
+  s += '<path d="M-14 -11 C-14 -23 -7 -30 0 -30 C7 -30 14 -23 14 -11 Z" fill="url(#isoLeft)" ' + st(AC.edge, .45) + "/>";
+  s += '<path d="M0 -30 C7 -30 14 -23 14 -11 L0 -11 Z" fill="url(#isoRight)" opacity=".55"/>';
+  s += '<circle cx="0" cy="-44" r="10.5" fill="url(#isoSphere)" ' + st("#e2f0ff", .5) + "/>";
+  s += '<path d="M-7 -49 A10.5 10.5 0 0 1 4 -53" ' + sr("#ffffff", .5, 1.4) + "/>";
+  s += '<ellipse cx="0" cy="-11" rx="14" ry="4.5" fill="#0d1a29" opacity=".5"/>';
+  s += '<path d="M-10 -21 L-5 -21" ' + sr(c, .8, 1.6) + "/>" + '<path d="M5 -21 L10 -21" ' + sr(c, .8, 1.6) + "/>";
+  return s;
+}
+
+function artPhone(c) {
+  let s = '<ellipse cx="0" cy="-34" rx="24" ry="22" fill="' + c + '" opacity=".14" filter="url(#isoGlowL)"/>';
+  s += ground(c, 20, 7);
+  const dy = BASE - 11 - 5;
+  s += bx(19, 11, dy, 5);
+  s += '<path d="M-4 ' + dy + " L-4 " + (dy - 4) + " L4 " + (dy - 4) + " L4 " + dy + '" fill="url(#isoMetal)" ' + st(AC.edge, .3) + "/>";
+  s += panel(-11, dy - 4, 22, 46, "url(#isoDeep)", "#dbeaff", .6);
+  s += panel(-8, dy - 8, 16, 38, "url(#isoGlassDark)", c, .75);
+  s += '<path d="M-6 ' + (dy - 12) + " L4 " + (dy - 17) + '" ' + sr("#e9f5ff", .8, 2.2) + "/>";
+  s += '<path d="M-6 ' + (dy - 17) + " L6 " + (dy - 23) + '" ' + sr("#e9f5ff", .5, 1.8) + "/>";
+  s += '<path d="M-6 ' + (dy - 22) + " L2 " + (dy - 26) + '" ' + sr("#e9f5ff", .35, 1.6) + "/>";
+  s += '<circle cx="1" cy="' + (dy - 38) + '" r="2.2" fill="' + c + '"/>';
+  s += '<circle cx="1" cy="' + (dy - 38) + '" r="6" fill="' + c + '" opacity=".38" filter="url(#isoGlow)"/>';
+  s += '<path d="M13 ' + (dy - 4) + " L13 " + (dy - 44) + '" ' + sr("#ffffff", .3, 1.4) + "/>";
+  return s;
+}
+
+function artBrowser(c) {
+  let s = '<ellipse cx="0" cy="-32" rx="32" ry="24" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  s += ground(c, 30, 9);
+  const dy = BASE - 18 - 5;
+  s += bx(37, 18, dy, 5);
+  s += rim(37, 18, dy, .45);
+  for (let i = -2; i <= 2; i++) s += topLine(37, 18, dy, i * 7, "#cfe4ff", .16, 4);
+  s += '<path d="M-30 ' + (dy + 2) + " L-2 " + (dy + 15) + '" ' + sr("#dbeaff", .18, 1) + "/>";
+  s += panel(-28, dy - 2, 40, 38, "url(#isoDeep)", "#dbeaff", .6);
+  s += panel(-25, dy - 5, 34, 32, "url(#isoGlassDark)", c, .7);
+  s += '<path d="M-25 ' + (dy - 32) + " L9 " + (dy - 49) + '" ' + sr("#e9f5ff", .75, 1.6) + "/>";
+  s += '<circle cx="-21" cy="' + (dy - 35.5) + '" r="1.5" fill="' + c + '"/><circle cx="-16" cy="' + (dy - 37.5) + '" r="1.5" fill="#9db8d8" opacity=".65"/><circle cx="-11" cy="' + (dy - 39.5) + '" r="1.5" fill="#9db8d8" opacity=".45"/>';
+  s += '<path d="M-22 ' + (dy - 29) + " L4 " + (dy - 41) + '" ' + sr("#8fb2d8", .65, 1.2) + "/>";
+  s += '<path d="M-22 ' + (dy - 23) + " L0 " + (dy - 33) + '" ' + sr("#8fb2d8", .5, 1.2) + "/>";
+  s += '<path d="M-22 ' + (dy - 17) + " L6 " + (dy - 29) + '" ' + sr("#8fb2d8", .38, 1.2) + "/>";
+  s += '<path d="M-22 ' + (dy - 11) + " L-4 " + (dy - 19) + '" ' + sr("#8fb2d8", .28, 1.2) + "/>";
+  return s;
+}
+
+/* --- node kind resolution --------------------------------------------- */
+
+const ART = {
+  server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
+  queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
+  bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser
+};
+
+function kindOf(id, icon, custom) {
+  if (custom) {
+    if (id === "browser") return "browser";
+    if (id === "db") return "database";
+    if (id === "cache") return "cache";
+    if (id === "dns") return "globe";
+    if (id === "cdn") return "cloud";
+    if (id === "lb") return "shield";
+    return "server";
+  }
+  return ART[icon] ? icon : "server";
+}
+
+function node3(id, c, icon, custom) {
+  const kind = kindOf(id, icon, custom);
+  return platform(c) + ART[kind](c);
+}
+
 function supports(lesson){
   const stage=lesson && lesson.stage;
   return Boolean(stage && Array.isArray(stage.nodes) && stage.nodes.length &&
@@ -92,42 +525,6 @@ function usesUrlScenes(lesson){
 function create(svg, esc, helpers){
 const mobile=matchMedia("(max-width: 690px)"), reduce=matchMedia("(prefers-reduced-motion: reduce)");
 let anim=[], origin=0;
-function node3(id,c,icon,custom){
-  const line='#b4cfff', fill='#334d71', light='#55749b', dark='#21334d';
-  const poly=(pts,col)=>'<polygon points="'+pts+'" fill="'+col+'" stroke="'+line+'" stroke-opacity=".76" stroke-width="1.4" stroke-linejoin="round"/>';
-  const box=(w,d,h,fillColor=fill)=>poly('0,'+(-h-d)+' '+w+','+(-h)+' 0,'+(-h+d)+' '+(-w)+','+(-h),light)+poly((-w)+','+(-h)+' 0,'+(-h+d)+' 0,'+d+' '+(-w)+',0',fillColor)+poly('0,'+(-h+d)+' '+w+','+(-h)+' '+w+',0 0,'+d,dark);
-  const platform=poly('0,-19 56,0 0,19 -56,0','#3e5675')+poly('-56,0 0,19 0,28 -56,9','#283a56')+poly('0,19 56,0 56,9 0,28','#1e2c45');
-  let shape='';
-  if(custom ? id==='browser' : id==='browser'||icon==='phone'){
-    shape='<g transform="translate(0,-5)">'+poly('0,-20 41,-4 0,13 -40,-3','#7693b8')+poly('-39,-5 1,11 1,16 -39,0','#354f72')+poly('0,11 41,-4 41,1 0,16','#263a58')+poly('-35,-10 9,7 9,-42 -35,-60','#283b59')+poly('-30,-13 4,0 4,-39 -30,-52','#a9c9ff')+'<path d="M-25 -40L-3 -31M-25 -33L-9 -27" stroke="#466386" stroke-width="2"/><path d="M12 -2l10 -4 10 4 -10 4z" fill="#b8d3ff"/></g>';
-  }else if(custom ? id==='db'||id==='cache' : icon==='database'){
-    const fc=id==='cache'?'#496178':'#36587a';
-    shape=[-9,-22,-35].map(y=>'<g transform="translate(0,'+y+')"><path d="M-29 -5v10c0 13 58 13 58 0V-5Z" fill="'+fc+'" stroke="'+line+'" stroke-width="1.3"/><ellipse cx="0" cy="-5" rx="29" ry="10" fill="#6f8db2" stroke="'+line+'" stroke-width="1.3"/></g>').join('');
-  }else if(custom ? id==='dns' : icon==='globe'){
-    shape='<circle cy="-32" r="25" fill="#385879" stroke="'+line+'" stroke-width="2"/><ellipse cy="-32" rx="10" ry="25" fill="none" stroke="'+line+'"/><path d="M-24 -32h48M-20 -43c11 5 29 5 40 0M-20 -21c11-5 29-5 40 0" fill="none" stroke="'+line+'"/>';
-  }else if(custom ? id==='lb' : icon==='shield'){
-    shape='<g transform="translate(0,-6)">'+box(29,11,24)+'</g><path d="M0 -58c8 7 16 9 24 11 0 14-6 25-24 32-18-7-24-18-24-32 8-2 16-4 24-11z" fill="#6b8bb7" stroke="'+line+'" stroke-width="1.5"/><path d="M-9 -37l6 6 13-14" fill="none" stroke="#e9f4ff" stroke-width="2.5"/>';
-  }else if(custom ? id==='cdn' : icon==='cloud'){
-    shape='<path d="M-25 -12c-22 0-24-28-5-33 5-20 37-19 43 1 23-4 31 32 7 32z" fill="#526f98" stroke="'+line+'" stroke-width="1.5"/><path d="M-15 -22h30" stroke="#d7e9ff"/>';
-  }else if(!custom && icon==='queue'){
-    shape=[-2,-16,-30].map(y=>'<g transform="translate(0,'+y+')">'+box(34,12,13)+
-      '<path d="M-27 -5l18 6" stroke="#91b3df" stroke-width="2"/><circle cx="18" cy="-5" r="2.3" fill="'+c+'"/></g>').join('');
-  }else if(!custom && icon==='table'){
-    shape=poly('0,-55 38,-41 3,-26 -34,-41','#7c98bd')+
-      poly('-34,-41 3,-26 3,-11 -34,-26','#355375')+poly('3,-26 38,-41 38,-26 3,-11','#263d59')+
-      '<path d="M-21 -40 L5 -30 M-12 -45 L15 -35 M-1 -49 L26 -39" fill="none" stroke="#e1eeff" stroke-width="2"/>';
-  }else if(!custom && icon==='chip'){
-    shape='<g transform="translate(0,-9)">'+box(33,14,28)+
-      '<path d="M-20 -28 0 -36 20 -28 0 -20Z" fill="#9db5e0" stroke="'+c+'" stroke-width="2"/>'+
-      '<path d="M-29 -21l9 4m-5-9 10 4m29 1 9-4m-15 0 10-5" fill="none" stroke="#ecf3ff" stroke-width="1.5"/></g>';
-  }else if (!custom && icon !== 'server'){
-    shape=box(32,13,42)+'<g transform="translate(-11,-47) scale(.88) skewY(13)" fill="none" stroke="'+c+'" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+
-       (helpers.icons[icon] || helpers.icons.server)+'</g>';
-  }else{
-    shape='<g transform="translate(0,-8)">'+box(34,11,47)+'<path d="M-27 -37l21 8m-21 2l21 8m-21 2l21 8" stroke="'+line+'" stroke-width="1.6"/><circle cx="19" cy="-24" r="2.8" fill="'+c+'"/><circle cx="19" cy="-15" r="2.8" fill="'+c+'"/></g>';
-  }
-  return '<ellipse cy="13" rx="58" ry="17" fill="#0a111a" opacity=".55"/>'+platform+shape;
-}
 // Stage direction: position the actors for each teaching beat, not the whole network.
 const scenes=[
  {browser:[295,250],dns:[565,181]},
@@ -148,6 +545,15 @@ const compactScenes=[
 let projected={}, tween=null, edgesView=[], nodesView=[], sceneCompact=null, lessonId=null, custom=false, anchors=null, directed=false, shotWidth=0, shotHeight=0;
 function point(x,y,a=1,scale=1){return {x,y,a,scale}}
 function stateColor(s){return colors[s]||colors.idle}
+// opaque pill behind an edge label so dashes and packets never cut through the text
+function placePill(o,x,ty){
+  if(!o.pill) return;
+  const fs=compact?17:12,w=o.labelW||(String(o.edge.label||'').length*fs*.9),px=fs*.55,py=fs*.34;
+  o.pill.setAttribute('x',(x-w/2-px).toFixed(1));
+  o.pill.setAttribute('y',(ty-fs*.78-py).toFixed(1));
+  o.pill.setAttribute('width',(w+px*2).toFixed(1));
+  o.pill.setAttribute('height',(fs*.96+py*2).toFixed(1));
+}
 function drawGeometry(){
  const byId=Object.create(null), labelBoxes=Object.create(null);
  for(const o of nodesView){
@@ -173,7 +579,9 @@ function drawGeometry(){
      o.group.setAttribute('opacity',Math.min(f.a,t.a));
      if(o.label){
        const label=helpers.placeEdgeLabel(o.geo,e.label,directed?labelBoxes:byId,shotWidth,shotHeight);
-       o.label.setAttribute('x',label.x);o.label.setAttribute('y',label.y-(directed?2:9));
+       const ty=label.y-(directed?2:9);
+       o.label.setAttribute('x',label.x);o.label.setAttribute('y',ty);
+       placePill(o,label.x,ty);
      }
      continue;
    }
@@ -186,6 +594,7 @@ function drawGeometry(){
    if(o.label){
       const lx=(x+u)/2,ly=(y+v)/2+((o.edge.id==='e-app-cache'&&!mobile.matches)?13:-10);
       o.label.setAttribute('x',lx);o.label.setAttribute('y',ly);
+      placePill(o,lx,ly);
    }
  }
 }
@@ -255,7 +664,7 @@ function render(lesson, step, idx, playTransition){
  sceneCompact=compact;lessonId=lesson.id;
  tween=moving?{from,to,start:now,duration:720}:null;
  svg.setAttribute('viewBox',(custom||directed)?'0 0 '+W+' '+H:'-30 -38 '+(W+60)+' '+(H+86));
- let out='<title>'+esc(step.title)+' · 입체 요청 흐름</title><defs><pattern id="iso-grid-pattern" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M0 11L22 0 44 11 22 22Z" fill="none" stroke="#92add7" stroke-opacity=".15"/></pattern></defs><rect class="iso-grid" x="-30" y="-38" width="'+(W+60)+'" height="'+(H+86)+'" fill="url(#iso-grid-pattern)"/>';
+ let out='<title>'+esc(step.title)+' · 입체 요청 흐름</title><defs>'+artDefs()+'<pattern id="iso-grid-pattern" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M0 11L22 0 44 11 22 22Z" fill="none" stroke="#92add7" stroke-opacity=".15"/></pattern></defs><rect class="iso-grid" x="-30" y="-38" width="'+(W+60)+'" height="'+(H+86)+'" fill="url(#iso-grid-pattern)"/>';
  if(shot){
    out+='<ellipse cx="'+(W/2)+'" cy="'+(H*.58)+'" rx="'+(W*.36)+'" ry="'+(H*.29)+'" fill="'+board.accent+'" opacity=".045"/>'+
    '<text x="'+(W/2)+'" y="'+(H-25)+'" text-anchor="middle" font-size="'+(compact?16:15)+'" font-weight="650" fill="'+board.accent+'">'+esc(shot[1])+'</text>';
@@ -263,7 +672,7 @@ function render(lesson, step, idx, playTransition){
  out+=lesson.stage.edges.map(e=>{
    const st=(step.edges||{})[e.id]||'idle',active=packetEdges.has(e.id);
    return '<g data-route="'+esc(e.id)+'"><path class="route" fill="none" stroke="'+(shot&&active&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/>'+
-    (active?'<text font-size="'+(compact?17:12)+'" text-anchor="middle" fill="#dce9ff" stroke="#182437" stroke-width="4" paint-order="stroke">'+esc(e.label)+'</text>':'')+'</g>';
+    (active?'<rect class="route-pill" rx="7" fill="#0e1a29" fill-opacity=".94" stroke="'+(shot&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity=".5" stroke-width="1" width="0" height="0"/>'+'<text font-size="'+(compact?17:12)+'" text-anchor="middle" fill="#e4eeff" stroke="#0e1a29" stroke-width="4" paint-order="stroke">'+esc(e.label)+'</text>':'')+'</g>';
  }).join('');
  out+=lesson.stage.nodes.map(n=>{
    const st=(step.nodes||{})[n.id]||'idle',c=stateColor(st);
@@ -275,8 +684,11 @@ function render(lesson, step, idx, playTransition){
  }).join('');
  svg.innerHTML=out+'<g id="packets"></g>';
  nodesView=Array.from(svg.querySelectorAll('[data-node]'),group=>({id:group.dataset.node,group}));
- edgesView=Array.from(svg.querySelectorAll('[data-route]'),(group,i)=>
-   ({edge:lesson.stage.edges[i],group,path:group.querySelector('path'),label:group.querySelector('text')}));
+ edgesView=Array.from(svg.querySelectorAll('[data-route]'),(group,i)=>{
+   const o={edge:lesson.stage.edges[i],group,path:group.querySelector('path'),label:group.querySelector('text'),pill:group.querySelector('rect')};
+   if(o.label){try{const bb=o.label.getBBox();o.labelW=bb.width||0;}catch(err){o.labelW=0;}}
+   return o;
+ });
  const routes=new Map(edgesView.map(o=>[o.edge.id,o]));
  anim=[];origin=now;drawGeometry();
  for(const p of (step.packets||[])){
@@ -324,5 +736,5 @@ function clear(){
 }
 return {render,frame,clear,mobile,reduce};
 }
-window.MotionNotesIso={supports,create};
+window.MotionNotesIso={supports,create,art:{defs:artDefs,node:node3,kind:kindOf,types:Object.keys(ART)}};
 })();
