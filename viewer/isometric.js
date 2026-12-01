@@ -564,7 +564,7 @@ function drawGeometry(){
      const w=88*v.scale,h=42*v.scale;
      byId[o.id]={x:v.x-w/2,y:v.y-h/2,w,h};
    }
-   if(v.a>.25) labelBoxes[o.id]={x:v.x-(custom?56:61)*v.scale,y:v.y-(custom?76:68)*v.scale,w:(custom?112:122)*v.scale,h:(custom?152:117)*v.scale};
+   if(v.a>.25) labelBoxes[o.id]={x:v.x-(custom?56:66)*v.scale,y:v.y-(custom?76:78)*v.scale,w:(custom?112:132)*v.scale,h:(custom?152:150)*v.scale};
  }
  for(const o of edgesView){
    const f=projected[o.edge.from], t=projected[o.edge.to];
