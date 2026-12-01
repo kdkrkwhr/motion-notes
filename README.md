@@ -42,6 +42,19 @@ python3 -m http.server 8080
 | AI · LLM 서빙 | [도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙](data/lessons/llm-lora-vllm-gpu-serving.json) | 8 |
 | AI 에이전트 · 하네스 | [멀티 AI 에이전트 오케스트레이션과 Git SSoT](data/lessons/multi-agent-ssot-llm-wiki.json) | 7 |
 
+## 용어 사전
+
+레슨을 읽다가 모르는 용어가 나오면 그 자리에서 풀어 볼 수 있습니다. 용어는 레슨 JSON과 분리된
+[`data/glossary.json`](data/glossary.json)에 모여 있고, 각 항목이 `{ term, shortDef, detail, lessons: [{lessonId, step}] }`
+형태로 어느 레슨의 어느 스텝에서 나오는지를 가리킵니다.
+
+- **오른쪽 패널 · 이 단계의 핵심 용어**: 지금 보고 있는 스텝에 연결된 용어가 칩으로 표시되고, 누르면 한 줄 설명과 조금 더 자세한 설명이 그 자리에서 펼쳐집니다.
+- **헤더 · 📖 용어 사전**: 전체 용어를 검색(용어·설명·별칭)하고, 카드의 레슨 배지를 누르면 `#lessonId/step`으로 바로 이동합니다. `G` 키로도 열립니다.
+- 짧은 정의(`shortDef`)는 비전공자도 바로 감이 오도록 한 줄로, `detail`은 한두 문장으로 유지합니다.
+
+`python3 scripts/validate.py --strict`는 용어 참조 무결성(없는 레슨·없는 스텝·중복 용어)과
+"모든 스텝에 최소 한 개의 용어가 연결됐는지"까지 확인합니다.
+
 ## 공개 저장소 원칙
 
 이 저장소는 Public입니다. 레슨은 실무 경험을 옮겨 쓰되 **기업명·사내 제품/프로젝트명·내부 수치는 쓰지 않습니다.**
@@ -58,6 +71,7 @@ viewer/
   app.js                       스테이지 렌더링 · 패킷 애니메이션 · 메트릭 트윈 · 진행률
   styles.css                   다크/라이트 테마, 반응형
 data/
+  glossary.json                단계별 핵심 용어 사전 (term · shortDef · detail · lessons)
   catalog.json                 단원 → 레슨 목록 (뷰어가 읽는 유일한 인덱스)
   lessons/*.json               레슨 본문 (파일명 == 레슨 id)
 schema/lesson.schema.json      레슨 JSON 스키마 (JSON Schema 2020-12)
@@ -133,7 +147,7 @@ python3 scripts/validate.py data/lessons/outbox-distributed-lock.json
 
 검사하는 것: 필수 필드/타입, id와 파일명 일치, 노드·엣지 ID 중복, 엣지 양 끝과 패킷이 가리키는 엣지의 존재,
 스텝 번호 1..N 연속성, 상태 값(`idle`/`active`/`warn`/`error`/`ok`), 메트릭 정의와 값, 하이라이트/콜아웃 대상,
-스테이지 밖으로 나간 노드, 겹치는 노드, 그리고 "이전 스텝과 노드 상태가 완전히 같은" 스텝(1스텝 1변화 원칙 위반).
+스테이지 밖으로 나간 노드, 겹치는 노드, 그리고 "이전 스텝과 노드 상태가 완전히 같은" 스텝(1스텝 1변화 원칙 위반), 용어 사전의 레슨·스텝 참조와 스텝별 용어 누락까지 확인합니다.
 `pip install jsonschema`가 되어 있으면 `schema/lesson.schema.json` 검증까지 함께 수행합니다.
 
 ## 오프라인 단일 HTML
@@ -156,6 +170,7 @@ CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 �
 | `1`–`9` | 해당 스텝으로 이동 |
 | `R` | 처음으로 |
 | `T` | 다크 / 라이트 테마 |
+| `G` | 용어 사전 |
 
 진행률은 `localStorage`에 저장되어 레슨을 다시 열면 마지막 스텝과 완료 표시가 복원됩니다.
 
