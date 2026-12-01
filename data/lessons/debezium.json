@@ -1,0 +1,763 @@
+{
+  "id": "debezium",
+  "title": "Debezium",
+  "subtitle": "Snapshot · Binlog · CDC · 검색 인덱스",
+  "summary": "가상의 머그컵 상품을 예로 MySQL 초기 Snapshot과 변경 이벤트 스트리밍, 검색 인덱스 반영을 연결합니다. 그림에 나오는 숫자는 상품 1건을 추적하기 위한 가상 값입니다.",
+  "opening": {
+    "signal": "DB는 새 이름, 검색은 예전 이름",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "api",
+          "label": "상품 API",
+          "icon": "server",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "db",
+          "label": "상품 DB",
+          "icon": "database",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "index",
+          "label": "검색 인덱스",
+          "icon": "database",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "write",
+          "from": "api",
+          "to": "db",
+          "label": "상품명 변경 성공",
+          "kind": "sync"
+        },
+        {
+          "id": "sync",
+          "from": "api",
+          "to": "index",
+          "label": "색인 호출 실패",
+          "kind": "error",
+          "curve": {
+            "c1": [
+              230,
+              426
+            ],
+            "c2": [
+              660,
+              426
+            ]
+          }
+        }
+      ]
+    },
+    "scene": {
+      "title": "상품명이 검색에 안 바뀐다",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "상품 API가 이름을 ‘블루 머그’에서 ‘오션 머그’로 바꿨습니다. DB는 이미 커밋됐지만, 뒤이어 보낸 검색 갱신 요청이 실패합니다. 같은 상품이 상세 화면과 검색에서 다른 이름으로 보입니다.",
+      "keyIdea": "DB 저장과 검색 호출은 별개의 쓰기라서, 첫 저장이 성공해도 둘째 성공을 보장하지 않습니다.",
+      "nodes": {
+        "api": "warn",
+        "db": "ok",
+        "index": "error"
+      },
+      "edges": {
+        "write": "ok",
+        "sync": "error"
+      },
+      "packets": [
+        {
+          "edge": "write",
+          "label": "오션 머그",
+          "color": "ok",
+          "duration": 1080,
+          "count": 2
+        },
+        {
+          "edge": "sync",
+          "label": "갱신 실패",
+          "color": "error",
+          "duration": 2550,
+          "count": 2
+        }
+      ]
+    }
+  },
+  "level": "intermediate",
+  "minutes": 10,
+  "tags": [
+    "CDC",
+    "Debezium",
+    "MySQL",
+    "Kafka",
+    "검색 인덱스"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 600,
+    "nodes": [
+      {
+        "id": "api",
+        "label": "상품 API",
+        "icon": "server",
+        "x": 40,
+        "y": 390
+      },
+      {
+        "id": "db",
+        "label": "MySQL",
+        "icon": "database",
+        "x": 270,
+        "y": 100,
+        "sub": "상품 원본"
+      },
+      {
+        "id": "binlog",
+        "label": "MySQL Binlog",
+        "icon": "table",
+        "x": 270,
+        "y": 390,
+        "w": 185
+      },
+      {
+        "id": "cdc",
+        "label": "Debezium",
+        "icon": "chip",
+        "x": 505,
+        "y": 100
+      },
+      {
+        "id": "topic",
+        "label": "Kafka 토픽",
+        "icon": "queue",
+        "x": 738,
+        "y": 100,
+        "sub": "shop.catalog.products"
+      },
+      {
+        "id": "offset",
+        "label": "커넥터 위치",
+        "icon": "lock",
+        "x": 507,
+        "y": 390,
+        "w": 185
+      },
+      {
+        "id": "sink",
+        "label": "검색 반영기",
+        "icon": "server",
+        "x": 973,
+        "y": 100
+      },
+      {
+        "id": "index",
+        "label": "검색 인덱스",
+        "icon": "database",
+        "x": 1203,
+        "y": 100,
+        "sub": "검색용 데이터"
+      }
+    ],
+    "edges": [
+      {
+        "id": "write",
+        "from": "api",
+        "to": "db",
+        "label": "상품명 변경",
+        "kind": "sync"
+      },
+      {
+        "id": "record",
+        "from": "db",
+        "to": "binlog",
+        "label": "COMMIT 기록",
+        "kind": "data"
+      },
+      {
+        "id": "read-row",
+        "from": "db",
+        "to": "cdc",
+        "label": "기준 행",
+        "kind": "data"
+      },
+      {
+        "id": "read-log",
+        "from": "binlog",
+        "to": "cdc",
+        "label": "Binlog 읽기",
+        "kind": "data"
+      },
+      {
+        "id": "resume",
+        "from": "offset",
+        "to": "cdc",
+        "label": "저장한 위치",
+        "kind": "data"
+      },
+      {
+        "id": "push",
+        "from": "cdc",
+        "to": "topic",
+        "label": "변경 이벤트",
+        "kind": "async"
+      },
+      {
+        "id": "consume",
+        "from": "topic",
+        "to": "sink",
+        "label": "레코드 읽기",
+        "kind": "async"
+      },
+      {
+        "id": "apply",
+        "from": "sink",
+        "to": "index",
+        "label": "색인 작업",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "events",
+      "label": "토픽 레코드",
+      "unit": "건",
+      "max": 4,
+      "betterWhen": "higher",
+      "format": "int",
+      "hint": "이 예시 토픽에 추가된 레코드의 누적 수입니다. 중복도 포함합니다."
+    },
+    {
+      "id": "pending",
+      "label": "반영기 미처리 레코드",
+      "unit": "건",
+      "max": 3,
+      "betterWhen": "lower",
+      "format": "int",
+      "hint": "이 장면에서 반영기를 아직 통과하지 않은 예시 레코드 수입니다."
+    },
+    {
+      "id": "processing",
+      "label": "반영 중인 레코드",
+      "unit": "건",
+      "max": 2,
+      "betterWhen": "lower",
+      "format": "int",
+      "hint": "읽었지만 아직 색인 반영을 마치지 않은 예시 레코드 수입니다."
+    },
+    {
+      "id": "index-revision",
+      "label": "검색 문서 버전",
+      "unit": "",
+      "max": 2,
+      "betterWhen": "higher",
+      "format": "int",
+      "hint": "상품의 예시 업무 버전입니다. 1은 블루 머그, 2는 오션 머그입니다."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "기준점 잡기",
+      "title": "Snapshot과 Binlog 기준점을 맞춘다",
+      "subtitle": "일관된 초기 상태와 변경 로그를 잇는 준비",
+      "narrative": "기존 상품 행도 가져와야 하므로 커넥터는 초기 Snapshot을 준비합니다. MySQL의 일관된 조회 상태와 시작 Binlog 위치 P를 맞춰 잡습니다. P는 나중에 변경 로그로 넘어갈 기준입니다.",
+      "keyIdea": "기존 데이터를 읽는 기준과 이후 변경을 읽는 기준을 함께 잡아야 합니다.",
+      "learn": [
+        "초기 Snapshot과 Binlog 기준점이 필요한 이유를 설명한다."
+      ],
+      "nodes": {
+        "api": "idle",
+        "db": "ok",
+        "binlog": "warn",
+        "cdc": "active",
+        "topic": "idle",
+        "offset": "idle",
+        "sink": "idle",
+        "index": "idle"
+      },
+      "edges": {
+        "write": "idle",
+        "record": "idle",
+        "read-row": "idle",
+        "read-log": "active",
+        "resume": "idle",
+        "push": "idle",
+        "consume": "idle",
+        "apply": "idle"
+      },
+      "packets": [
+        {
+          "edge": "read-log",
+          "label": "기준점 P",
+          "color": "warn",
+          "duration": 1350,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 0,
+        "pending": 0,
+        "index-revision": 0,
+        "processing": 0
+      },
+      "callouts": [
+        {
+          "node": "binlog",
+          "text": "기준 위치 P",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "기존 행 적재",
+      "title": "스냅샷에서 기존 상품이 온다",
+      "subtitle": "READ 이벤트로 초기 목록 구성",
+      "narrative": "Debezium이 Snapshot에서 상품 1건을 읽어 READ 이벤트를 Kafka 토픽에 보냅니다. 이름은 기준 시점의 ‘블루 머그’입니다. 이 예시에서는 검색 반영기가 다음 장면 전에 초기 행을 반영합니다.",
+      "keyIdea": "Snapshot은 이미 존재하는 데이터를 초기화하고, 다음 단계의 스트리밍은 그 이후의 변경을 따라갑니다.",
+      "learn": [
+        "Snapshot의 READ 이벤트와 새 변경 이벤트를 구분한다."
+      ],
+      "nodes": {
+        "api": "idle",
+        "db": "active",
+        "binlog": "idle",
+        "cdc": "ok",
+        "topic": "active",
+        "offset": "idle",
+        "sink": "idle",
+        "index": "idle"
+      },
+      "edges": {
+        "write": "idle",
+        "record": "idle",
+        "read-row": "active",
+        "read-log": "idle",
+        "resume": "idle",
+        "push": "active",
+        "consume": "idle",
+        "apply": "idle"
+      },
+      "packets": [
+        {
+          "edge": "read-row",
+          "label": "블루 머그",
+          "color": "accent",
+          "duration": 1300,
+          "count": 1
+        },
+        {
+          "edge": "push",
+          "label": "READ v1",
+          "color": "ok",
+          "duration": 1300,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 1,
+        "pending": 1,
+        "index-revision": 0,
+        "processing": 0
+      },
+      "callouts": [
+        {
+          "node": "topic",
+          "text": "READ v1 · 기준 데이터",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "DB 커밋",
+      "title": "상품명 변경은 DB에서 한 번만 저장한다",
+      "subtitle": "COMMIT으로 변경 로그에 새 기록",
+      "narrative": "이제 상품 API는 검색 엔진에 별도 쓰기를 하지 않습니다. ‘오션 머그’가 DB에서 커밋되고, 변경이 Binlog에 기록됩니다. 검색 문서는 초기 적재 버전 1인 ‘블루 머그’ 상태입니다.",
+      "keyIdea": "CDC 경로에서는 DB가 원본이고, 검색 갱신은 그 뒤의 파생 작업입니다.",
+      "learn": [
+        "MySQL이 커밋한 상품 변경과 검색에 보이는 상품을 구분한다."
+      ],
+      "nodes": {
+        "api": "active",
+        "db": "ok",
+        "binlog": "active",
+        "cdc": "idle",
+        "topic": "idle",
+        "offset": "idle",
+        "sink": "idle",
+        "index": "idle"
+      },
+      "edges": {
+        "write": "active",
+        "record": "active",
+        "read-row": "idle",
+        "read-log": "idle",
+        "resume": "idle",
+        "push": "idle",
+        "consume": "idle",
+        "apply": "idle"
+      },
+      "packets": [
+        {
+          "edge": "write",
+          "label": "오션 머그 v2",
+          "color": "accent",
+          "duration": 1300,
+          "count": 1
+        },
+        {
+          "edge": "record",
+          "label": "UPDATE 커밋",
+          "color": "ok",
+          "duration": 1300,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 1,
+        "pending": 0,
+        "index-revision": 1,
+        "processing": 0
+      },
+      "callouts": [
+        {
+          "node": "binlog",
+          "text": "P 이후에 v2 기록",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "변경 스트리밍",
+      "title": "Binlog 변경이 Kafka 이벤트가 된다",
+      "subtitle": "Debezium은 색인에 직접 쓰지 않는다",
+      "narrative": "Snapshot을 마친 커넥터가 P부터 Binlog를 따라가다 커밋된 변경을 읽습니다. 예시 UPDATE 이벤트는 상품 키와 변경 전·후 값을 담아 토픽에 들어갑니다. Binlog 위치는 DB의 좌표, Kafka 오프셋은 각 토픽 파티션 안의 좌표입니다.",
+      "keyIdea": "커넥터가 DB 변경을 이벤트로 바꾸면, 소비자가 그 이벤트를 읽어 각자의 저장소를 갱신합니다.",
+      "learn": [
+        "MySQL Binlog 위치와 Kafka 토픽 파티션의 오프셋을 구분한다."
+      ],
+      "nodes": {
+        "api": "idle",
+        "db": "idle",
+        "binlog": "ok",
+        "cdc": "active",
+        "topic": "active",
+        "offset": "idle",
+        "sink": "idle",
+        "index": "idle"
+      },
+      "edges": {
+        "write": "idle",
+        "record": "idle",
+        "read-row": "idle",
+        "read-log": "active",
+        "resume": "idle",
+        "push": "active",
+        "consume": "idle",
+        "apply": "idle"
+      },
+      "packets": [
+        {
+          "edge": "read-log",
+          "label": "UPDATE v2",
+          "color": "accent",
+          "duration": 1300,
+          "count": 1
+        },
+        {
+          "edge": "push",
+          "label": "before → after",
+          "color": "ok",
+          "duration": 1300,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 2,
+        "pending": 1,
+        "index-revision": 1,
+        "processing": 0
+      },
+      "callouts": [
+        {
+          "node": "topic",
+          "text": "UPDATE v2 · 대기",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "반영 지연",
+      "title": "Kafka에 도착해도 검색은 바로 안 바뀐다",
+      "subtitle": "스트리밍과 검색 반영 사이의 대기",
+      "narrative": "반영기가 레코드를 읽었지만 처리 지연으로 검색 인덱스 갱신은 아직 끝나지 않았습니다. 그 사이 검색은 ‘블루 머그’를 보여줍니다. 이 간격은 비동기 반영 설계에서 정상적으로도 존재할 수 있으므로, DB 커밋부터 검색 노출까지 별도로 측정합니다.",
+      "keyIdea": "토픽에 게시했다는 사실은 검색에서도 읽을 수 있다는 뜻이 아닙니다.",
+      "learn": [
+        "커넥터 소스 지연, 소비자 랙, 검색 노출 지연을 별도로 본다."
+      ],
+      "nodes": {
+        "api": "idle",
+        "db": "idle",
+        "binlog": "idle",
+        "cdc": "idle",
+        "topic": "ok",
+        "offset": "idle",
+        "sink": "warn",
+        "index": "warn"
+      },
+      "edges": {
+        "write": "idle",
+        "record": "idle",
+        "read-row": "idle",
+        "read-log": "idle",
+        "resume": "idle",
+        "push": "idle",
+        "consume": "active",
+        "apply": "idle"
+      },
+      "packets": [
+        {
+          "edge": "consume",
+          "label": "UPDATE v2 · 처리 중",
+          "color": "warn",
+          "duration": 2050,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 2,
+        "pending": 1,
+        "index-revision": 1,
+        "processing": 1
+      },
+      "callouts": [
+        {
+          "node": "index",
+          "text": "아직 블루 머그 · v1",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "검색 문서 갱신",
+      "title": "검색 반영기가 상품 문서를 갱신한다",
+      "subtitle": "같은 상품 ID에 새 버전을 반영",
+      "narrative": "반영기가 이벤트의 after 값으로 상품 문서를 만들어 같은 ID에 upsert합니다. 쓰기 확인을 받은 뒤 소비 위치를 저장하고, 인덱스에서 새 문서를 조회할 수 있게 되면 ‘오션 머그’가 검색에 보입니다.",
+      "keyIdea": "문서 쓰기 성공과 검색 노출 사이에도 검색 엔진에 따라 추가 지연이 생길 수 있습니다.",
+      "learn": [
+        "검색 반영기, 문서 쓰기, 조회에 노출되는 시점을 구분한다."
+      ],
+      "nodes": {
+        "api": "idle",
+        "db": "idle",
+        "binlog": "idle",
+        "cdc": "idle",
+        "topic": "ok",
+        "offset": "idle",
+        "sink": "active",
+        "index": "ok"
+      },
+      "edges": {
+        "write": "idle",
+        "record": "idle",
+        "read-row": "idle",
+        "read-log": "idle",
+        "resume": "idle",
+        "push": "idle",
+        "consume": "active",
+        "apply": "active"
+      },
+      "packets": [
+        {
+          "edge": "consume",
+          "label": "UPDATE v2",
+          "color": "accent",
+          "duration": 1300,
+          "count": 1
+        },
+        {
+          "edge": "apply",
+          "label": "오션 머그 v2",
+          "color": "ok",
+          "duration": 1300,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 2,
+        "pending": 0,
+        "index-revision": 2,
+        "processing": 0
+      },
+      "callouts": [
+        {
+          "node": "index",
+          "text": "오션 머그 · v2",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 7,
+      "shortTitle": "재시작과 중복",
+      "title": "마지막 저장 위치부터 다시 읽는다",
+      "subtitle": "토픽 기록과 커넥터 위치 저장의 틈",
+      "narrative": "예시 커넥터가 UPDATE를 게시했지만 그 DB 위치를 저장하기 전에 비정상 종료됐습니다. 로그가 남아 있다면 마지막으로 저장했던 Binlog 위치에서 재개해 같은 변경을 다시 게시할 수 있습니다. Kafka에는 같은 변경을 담은 별도 레코드가 새 오프셋에 생깁니다. 재개에 필요한 로그가 이미 지워졌다면 정상 재개할 수 없어, 설정과 상황에 따라 Snapshot을 다시 준비해야 합니다.",
+      "keyIdea": "저장한 소스 위치부터 재개해도 중복 이벤트가 생길 수 있습니다.",
+      "learn": [
+        "커넥터 소스 위치와 반영기 소비 위치가 서로 다른 체크포인트임을 구분한다."
+      ],
+      "nodes": {
+        "api": "idle",
+        "db": "idle",
+        "binlog": "active",
+        "cdc": "warn",
+        "topic": "warn",
+        "offset": "active",
+        "sink": "idle",
+        "index": "idle"
+      },
+      "edges": {
+        "write": "idle",
+        "record": "idle",
+        "read-row": "idle",
+        "read-log": "active",
+        "resume": "active",
+        "push": "active",
+        "consume": "idle",
+        "apply": "idle"
+      },
+      "packets": [
+        {
+          "edge": "resume",
+          "label": "마지막 저장 위치",
+          "color": "accent",
+          "duration": 1300,
+          "count": 1
+        },
+        {
+          "edge": "read-log",
+          "label": "UPDATE 재읽기",
+          "color": "warn",
+          "duration": 1300,
+          "count": 1
+        },
+        {
+          "edge": "push",
+          "label": "같은 변경 · 새 레코드",
+          "color": "warn",
+          "duration": 1300,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 3,
+        "pending": 1,
+        "index-revision": 2,
+        "processing": 0
+      },
+      "callouts": [
+        {
+          "node": "offset",
+          "text": "Binlog 재개 위치",
+          "tone": "warn"
+        },
+        {
+          "node": "topic",
+          "text": "같은 변경이 또 도착",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 8,
+      "shortTitle": "중복 반영 방어",
+      "title": "같거나 오래된 버전이면 건너뛴다",
+      "subtitle": "조건부 upsert로 검색 상태 보호",
+      "narrative": "검색 반영기는 상품의 업무 버전을 확인합니다. 이미 문서가 v2라면 다시 도착한 v2를 건너뛰고, 뒤늦은 v1도 덮어쓰지 못하게 합니다. 새 버전만 원자적으로 반영하도록 구현하면 재처리해도 문서는 v2로 유지됩니다.",
+      "keyIdea": "Debezium이 검색 데이터의 멱등성을 대신 보장하지는 않습니다.",
+      "learn": [
+        "소비자에서 상품 ID와 업무 버전을 함께 사용해 중복·오래된 이벤트를 처리한다."
+      ],
+      "nodes": {
+        "api": "idle",
+        "db": "idle",
+        "binlog": "idle",
+        "cdc": "idle",
+        "topic": "ok",
+        "offset": "idle",
+        "sink": "ok",
+        "index": "ok"
+      },
+      "edges": {
+        "write": "idle",
+        "record": "idle",
+        "read-row": "idle",
+        "read-log": "idle",
+        "resume": "idle",
+        "push": "idle",
+        "consume": "active",
+        "apply": "active"
+      },
+      "packets": [
+        {
+          "edge": "consume",
+          "label": "중복 UPDATE v2",
+          "color": "warn",
+          "duration": 1300,
+          "count": 1
+        },
+        {
+          "edge": "apply",
+          "label": "v2 유지",
+          "color": "ok",
+          "duration": 1300,
+          "count": 1
+        }
+      ],
+      "metrics": {
+        "events": 3,
+        "pending": 0,
+        "index-revision": 2,
+        "processing": 0
+      },
+      "callouts": [
+        {
+          "node": "index",
+          "text": "v2 유지 · 추가 쓰기 없음",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    }
+  ],
+  "source": {
+    "title": "Debezium 공식 문서 · MySQL Connector",
+    "url": "https://debezium.io/documentation/reference/stable/connectors/mysql.html"
+  }
+}

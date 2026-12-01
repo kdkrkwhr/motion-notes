@@ -7,6 +7,10 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "database":{"accent":"#9cc8ff","shots":[["shopper api orders / sorter","찾는 건 주문 10건 · 후보 확인은 100,000건"],["planner root branch / leaf orders","Root → Branch → Leaf · 범위 시작점부터 읽기"],["api composite orders / result","고객 42의 최신 주문부터 읽고 10건에서 멈춰요"],["api reversed orders / result","날짜부터 읽으면 다른 고객 항목도 많이 지나쳐요"],["planner composite / orders result","대부분을 읽어야 한다면 순차 스캔이 더 나을 수 있어요"],["api planner / plan orders","일반 EXPLAIN은 예상 접근 방식과 비용을 보여줘요"],["api plan orders / result","같은 조건에서 실행계획과 실제 처리량을 함께 확인해요"]]},
+ "airflow":{"accent":"#81e1cf","shots":[["scheduler window / task","실행은 4/13, 처리할 주문의 날짜는 4/12"],["raw window task","자정 경계는 다음 날로 · 시작 포함, 종료 제외"],["scheduler task report","Retry는 실패한 태스크를 같은 구간에서 다시 수행"],["late raw / report","늦은 주문이 들어와도 이미 공개된 리포트는 그대로"],["scheduler window / raw task","영향받은 4/12 하루만 Backfill"],["raw task report","날짜 키 단위로 결과 940 → 1,000 교체"],["raw task report","같은 입력으로 다시 실행해도 1,000 유지"]]},
+ "elasticsearch":{"accent":"#cdb7ff","shots":[["writer db / viewer search","DB 저장 성공과 검색 색인 도착은 별개"],["writer buffer / viewer search lookup","Index ACK가 와도 Refresh 전 검색에는 아직 안 보여요"],["viewer search / buffer segments","Refresh 이후 새 문서가 검색에 보여요"],["viewer search / analyzer tokens","문장 그대로가 아니라 분석된 토큰으로 찾아요"],["tokens postings / search docs","무선과 마우스 목록의 교집합은 D1"],["viewer search / rank docs","문서가 후보에 포함되는 것과 먼저 나오는 것은 달라요"],["writer search / buffer segments","wait_for는 새 문서가 검색에 보일 때까지 응답을 기다려요"]]},
+ "debezium":{"accent":"#ffcf87","shots":[["db cdc binlog","Snapshot 기준과 Binlog 위치 P를 맞춰요"],["db cdc topic","Snapshot의 상품 v1을 READ 이벤트로 내보내요"],["api db binlog","DB는 v2로 커밋됐지만 검색에는 v1이 남아요"],["binlog cdc topic","Binlog UPDATE를 Debezium이 캡처해 Kafka로"],["topic sink index","토픽 도착은 검색 반영 완료가 아니에요"],["topic sink index","상품 ID 기준 upsert로 검색을 v2로 변경"],["binlog cdc topic / offset","저장한 소스 위치에서 재개하면 같은 변경이 다시 나갈 수 있어요"],["topic sink index","저장된 v2와 같거나 오래된 변경은 건너뛰어요"]]},
  "opentelemetry":{"accent":"#a6c3ff","shots":[["checkout monitor / shopper","p95가 높은 건 알지만, 느린 하위 호출은 보이지 않아요"],["shopper checkout / spans","주문 처리에 시작·종료 시간이 붙어요"],["checkout inventory / pay spans","결제 Span은 만들어져도 같은 Trace에 묶이지 않아요"],["checkout pay / inventory spans","같은 Trace ID로 재고와 결제의 부모 관계를 잇습니다"],["checkout pay inventory / collector backend","OTLP로 관측 데이터를 모아 저장·조회 백엔드로 전달"],["monitor backend / waterfall","병렬 호출 중 결제가 먼저 볼 구간 · 원인은 추가 조사"],["collector backend / waterfall","보관한 Trace는 볼 수 있지만 버린 Span은 되돌리지 못해요"]]},
  "cloudfront":{"accent":"#8fdfd0","shots":[["viewer edge origin","첫 요청이 원본까지 가서 해당 엣지의 캐시를 채워요"],["viewer edge","같은 키로 들어온 요청은 엣지 사본으로 응답해요"],["viewer edge / key origin","같은 이미지인데 키가 다르면 사본을 따로 가져와요"],["viewer edge key","응답이 바뀌지 않는 쿼리만 키에서 제외해요"],["viewer edge origin","원본은 변경 여부만 답하고 이미지 본문은 다시 보내지 않아요"],["deploy origin / viewer edge","바뀐 이미지에 새 URL을 주면 이전 사본과 함께 살 수 있어요"],["deploy edge origin / viewer","고정 URL을 무효화하면 다음 요청이 새 사본을 채워요"]]},
  "websocket":{"accent":"#dcc4ff","shots":[["alice gateway-a","HTTP/1.1에서 101 응답 뒤 양방향 연결이 열려요"],["alice gateway-a bob","새 요청을 보내지 않아도 상대 메시지가 와요"],["alice gateway-a / gateway-b bob","연결이 나뉘면 같은 서버의 세션만 찾아서는 전달이 안 돼요"],["alice gateway-a relay / other gateway-b bob","방 이벤트를 공유하되 각 서버는 방에 속한 세션에만 전송해요"],["alice gateway-a / gateway-b bob","살아 있는 세션과 응답이 끊긴 세션을 분리해요"],["alice gateway-a history / gateway-b bob","새 연결만으로 접속이 끊긴 동안의 메시지는 복구되지 않아요"],["history gateway-b bob","마지막으로 본 ID 뒤의 메시지만 다시 받아요"]]},
@@ -1007,6 +1011,11 @@ const ART = {
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
+ "database":{"shopper":"person","orders":"database","sorter":"ranking","planner":"worker","root":"links","branch":"balancer","leaf":"index","composite":"table","reversed":"table","plan":"checklist","result":"tray"},
+ "airflow":{"scheduler":"clock","window":"table","task":"worker","raw":"database","report":"monitor","late":"document"},
+ "elasticsearch":{"writer":"person","viewer":"person","db":"database","search":"search","lookup":"search","buffer":"tray","segments":"index","analyzer":"worker","tokens":"extract","postings":"table","docs":"fileShelf","rank":"ranking"},
+ "debezium":{"db":"database","binlog":"log","cdc":"collector","topic":"queue","sink":"worker","index":"index","offset":"tag"},
+
  "opentelemetry":{"shopper":"user","collector":"collector","backend":"log","monitor":"monitor","spans":"document","waterfall":"monitor"},
  "cloudfront":{"viewer":"user","other":"person","edge":"cache","key":"tag","origin":"server","deploy":"document"},
  "websocket":{"alice":"person","bob":"person","other":"person","relay":"broker","history":"log","gateway-a":"gateway","gateway-b":"gateway"},
@@ -1276,7 +1285,7 @@ const compactScenes=[
  {browser:[110,203],lb:[346,159],app:[318,343],cache:[133,492],db:[472,474]},
  {browser:[110,216],lb:[353,198],app:[361,365],cache:[164,478]}
 ];
-let projected={}, tween=null, edgesView=[], nodesView=[], sceneCompact=null, lessonId=null, custom=false, anchors=null, directed=false, shotWidth=0, shotHeight=0, atlasShot=false;
+let projected={}, tween=null, edgesView=[], nodesView=[], sceneCompact=null, lessonId=null, custom=false, anchors=null, directed=false, shotWidth=0, shotHeight=0, atlasShot=false, stageObstacles=[];
 function point(x,y,a=1,scale=1){return {x,y,a,scale}}
 function stateColor(s){return colors[s]||colors.idle}
 // opaque pill behind an edge label so dashes and packets never cut through the text
@@ -1301,8 +1310,45 @@ function atlasLabel(o, geo, boxes) {
  }
  return null;
 }
+// Keep the authored layout when it fits. If a label or illustration grows,
+// nudge only the actors whose measured SVG bounds need room.
+function boxAt(box,v,pad=0){
+ return {l:v.x+box.x*v.scale-pad,r:v.x+(box.x+box.width)*v.scale+pad,
+   t:v.y+box.y*v.scale-pad,b:v.y+(box.y+box.height)*v.scale+pad};
+}
+function hitBox(a,b){return a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b}
+function surroundingBoxes(){
+ const selectors=".atlas-heading,.iso-caption,.atlas-scorecard,.atlas-columns,.opening-title,.opening-signal-box,.opening-eyebrow";
+ return [...svg.querySelectorAll(selectors)].map(el=>{
+   const b=el.getBBox();
+   return {l:b.x-6,r:b.x+b.width+6,t:b.y-6,b:b.y+b.height+6};
+ }).filter(b=>b.r-b.l>12&&b.b-b.t>12);
+}
+function fitAtlasActors(to,from,moving){
+ const occupied=stageObstacles.slice(), wiggle=[0,22,-22,44,-44,66,-66,88,-88,114,-114,144,-144];
+ const actors=nodesView.filter(o=>o.box&&to[o.id].a>.25).sort((a,b)=>to[a.id].y-to[b.id].y);
+ for(const actor of actors){
+   const pose=to[actor.id], start=boxAt(actor.box,pose,3);
+   const clear=b=>b.l>=6&&b.r<=shotWidth-6&&b.t>=6&&b.b<=shotHeight-6&&!occupied.some(o=>hitBox(b,o));
+   if(clear(start)){occupied.push(start);continue;}
+   let best=null, cost=Infinity;
+   for(const factor of [1,.95,.90,.84]){
+     const scale=pose.scale*factor, scaleCost=(1-factor)*175;
+     for(const dx of wiggle)for(const dy of wiggle){
+       const penalty=Math.hypot(dx,dy)+scaleCost;
+       if(penalty>=cost)continue;
+       const v=point(pose.x+dx,pose.y+dy,pose.a,scale), b=boxAt(actor.box,v,3);
+       if(clear(b)){best={v,b};cost=penalty;}
+     }
+   }
+   if(best){
+     to[actor.id]=best.v;occupied.push(best.b);
+     if(!moving){from[actor.id]={...best.v};projected[actor.id]={...best.v};}
+   }else occupied.push(start);
+ }
+}
 function drawGeometry(){
- const byId=Object.create(null), labelBoxes=Object.create(null), obstacles=[];
+ const byId=Object.create(null), labelBoxes=Object.create(null), obstacles=stageObstacles.slice();
  for(const o of nodesView){
    const v=projected[o.id];
    o.group.setAttribute('transform','translate('+v.x+','+v.y+') scale('+v.scale+')');
@@ -1470,6 +1516,8 @@ function render(lesson, step, idx, playTransition, opening){
  out+=(theme?'':'<g id="packets"></g>')+labelOut;
  svg.innerHTML=out;
  nodesView=Array.from(svg.querySelectorAll('[data-node]'),group=>({id:group.dataset.node,group,box:theme?group.getBBox():null}));
+ stageObstacles=theme?surroundingBoxes():[];
+ if(theme)fitAtlasActors(to,from,moving);
  edgesView=Array.from(svg.querySelectorAll('[data-route]'),(group,i)=>{
    const e=lesson.stage.edges[i];
    const lab=svg.querySelector('[data-label="'+e.id.replace(/"/g,'')+'"]');

@@ -847,6 +847,14 @@
         {
           "lessonId": "amazon-sqs",
           "step": 7
+        },
+        {
+          "lessonId": "airflow",
+          "step": 7
+        },
+        {
+          "lessonId": "debezium",
+          "step": 8
         }
       ]
     },
@@ -1406,6 +1414,10 @@
         {
           "lessonId": "domain-hybrid-rag-mapping",
           "step": 2
+        },
+        {
+          "lessonId": "elasticsearch",
+          "step": 6
         }
       ]
     },
@@ -4038,6 +4050,322 @@
         {
           "lessonId": "amazon-sqs",
           "step": 8
+        }
+      ]
+    },
+    {
+      "term": "전체 스캔",
+      "aliases": [],
+      "shortDef": "필요한 행을 고르기 위해 테이블을 순서대로 검사합니다.",
+      "detail": "조회 범위가 넓을 때는 인덱스에서 테이블을 여러 번 찾아가는 것보다 유리할 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "database",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "B-tree",
+      "aliases": [],
+      "shortDef": "정렬된 키를 계층적으로 나눠 원하는 위치로 빠르게 이동합니다.",
+      "detail": "범위 조회는 시작 키를 찾고 리프에서 필요한 항목을 이어서 읽습니다.",
+      "lessons": [
+        {
+          "lessonId": "database",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "복합 인덱스",
+      "aliases": [],
+      "shortDef": "둘 이상의 열로 만든 인덱스입니다.",
+      "detail": "같은 선행 키 값 안에서 두 번째 키로 정렬되므로 필터와 정렬에 맞춰 순서를 고릅니다.",
+      "lessons": [
+        {
+          "lessonId": "database",
+          "step": 3
+        },
+        {
+          "lessonId": "database",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "선행 키",
+      "aliases": [],
+      "shortDef": "복합 인덱스에서 앞쪽에 있는 키입니다.",
+      "detail": "필요한 탐색 구간을 어디까지 좁힐지에 영향을 줍니다.",
+      "lessons": [
+        {
+          "lessonId": "database",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "선택도",
+      "aliases": [],
+      "shortDef": "조건에 해당하는 데이터가 얼마나 적은지 판단하는 단서입니다.",
+      "detail": "조건에 맞는 행이 많으면 플래너가 전체 스캔을 선택할 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "database",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "EXPLAIN",
+      "aliases": [],
+      "shortDef": "플래너가 선택한 쿼리 실행 계획을 보여 줍니다.",
+      "detail": "일반적인 예상 계획과 실제 실행형 분석을 구분하고, 엔진별 출력 차이를 확인합니다.",
+      "lessons": [
+        {
+          "lessonId": "database",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "EXPLAIN ANALYZE",
+      "aliases": [],
+      "shortDef": "쿼리를 실행해 어떤 경로로 얼마나 처리했는지 확인합니다.",
+      "detail": "실제 실행을 수반하므로 쓰기 문장이나 부하가 큰 운영 쿼리에 주의합니다.",
+      "lessons": [
+        {
+          "lessonId": "database",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Data Interval",
+      "aliases": [],
+      "shortDef": "한 DAG 실행이 담당하는 데이터의 시간 구간입니다.",
+      "detail": "실제로 실행한 시각과 다를 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "airflow",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "Event Time",
+      "aliases": [],
+      "shortDef": "데이터가 시스템에 도착한 때가 아니라 사건이 발생한 시각입니다.",
+      "detail": "일별 주문은 정해진 시간대의 시작 포함, 종료 제외 규칙으로 나눕니다.",
+      "lessons": [
+        {
+          "lessonId": "airflow",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "태스크 Retry",
+      "aliases": [],
+      "shortDef": "실패한 작업을 같은 DAG 실행 안에서 다시 시도합니다.",
+      "detail": "이미 성공한 과거 날짜를 새로 처리하는 Backfill과 구분합니다.",
+      "lessons": [
+        {
+          "lessonId": "airflow",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "지연 도착",
+      "aliases": [],
+      "shortDef": "집계를 끝낸 뒤 그 구간에 속하는 데이터가 들어옵니다.",
+      "detail": "수신 시각이 오늘이어도 발생 시각이 어제라면 어제 리포트에 반영합니다.",
+      "lessons": [
+        {
+          "lessonId": "airflow",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Backfill",
+      "aliases": [],
+      "shortDef": "이미 지난 구간의 작업을 지정해 다시 처리합니다.",
+      "detail": "영향받은 날짜를 고르고, 어떤 기존 실행을 재처리할지는 정책으로 정합니다.",
+      "lessons": [
+        {
+          "lessonId": "airflow",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "날짜별 원자적 교체",
+      "aliases": [],
+      "shortDef": "검증한 새 집계 결과를 날짜별로 한 번에 바꿉니다.",
+      "detail": "읽는 쪽에는 이전 값이나 새 값만 보여 주고 미완성 결과를 피합니다.",
+      "lessons": [
+        {
+          "lessonId": "airflow",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "검색용 투영",
+      "aliases": [],
+      "shortDef": "원본 데이터를 검색에 맞는 별도 형태로 저장합니다.",
+      "detail": "원본 DB 쓰기 성공과 검색 시스템 반영 성공은 서로 다릅니다.",
+      "lessons": [
+        {
+          "lessonId": "elasticsearch",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "Realtime GET",
+      "aliases": [],
+      "shortDef": "문서 ID로 Elasticsearch의 최신 버전 문서를 조회하는 방법입니다.",
+      "detail": "검색이 새 세그먼트를 볼 때까지 기다리는 동작과 다릅니다.",
+      "lessons": [
+        {
+          "lessonId": "elasticsearch",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Refresh",
+      "aliases": [],
+      "shortDef": "최근 색인 내용을 검색에 보이게 합니다.",
+      "detail": "디스크 동기화나 원본 DB와의 데이터 복사를 대신하지 않습니다.",
+      "lessons": [
+        {
+          "lessonId": "elasticsearch",
+          "step": 3
+        },
+        {
+          "lessonId": "elasticsearch",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Analyzer",
+      "aliases": [],
+      "shortDef": "입력 문장을 검색에 사용할 토큰으로 나눕니다.",
+      "detail": "색인과 검색에 적용할 언어별 분석 방법을 각각 확인합니다.",
+      "lessons": [
+        {
+          "lessonId": "elasticsearch",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Inverted Index",
+      "aliases": [],
+      "shortDef": "토큰마다 그 토큰을 가진 문서 목록을 저장합니다.",
+      "detail": "Postings를 교차하면 문서 전체를 훑지 않고 여러 조건의 후보를 구할 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "elasticsearch",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "refresh=wait_for",
+      "aliases": [],
+      "shortDef": "쓰기 응답을 해당 변경이 검색에 보일 때까지 기다리게 합니다.",
+      "detail": "매 쓰기마다 즉시 새 Refresh를 강제하는 설정과 구분합니다.",
+      "lessons": [
+        {
+          "lessonId": "elasticsearch",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Snapshot",
+      "aliases": [],
+      "shortDef": "변경을 계속 읽기 전에 이미 존재하는 데이터의 기준 상태를 읽습니다.",
+      "detail": "스냅샷과 소스 로그 기준점을 연결해 이후 변경을 이어서 읽습니다.",
+      "lessons": [
+        {
+          "lessonId": "debezium",
+          "step": 1
+        },
+        {
+          "lessonId": "debezium",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Binlog",
+      "aliases": [],
+      "shortDef": "MySQL의 데이터 변경을 기록하는 로그입니다.",
+      "detail": "Debezium이 이 로그를 읽으며 필요한 구간이 삭제되면 정상 재개에 영향을 받습니다.",
+      "lessons": [
+        {
+          "lessonId": "debezium",
+          "step": 3
+        },
+        {
+          "lessonId": "debezium",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "CDC",
+      "aliases": [],
+      "shortDef": "데이터베이스의 변경을 캡처해 다른 곳에 전달합니다.",
+      "detail": "이 레슨에선 커넥터가 이벤트를 만들고, 검색 반영기는 별도로 처리합니다.",
+      "lessons": [
+        {
+          "lessonId": "debezium",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "검색 반영 지연",
+      "aliases": [],
+      "shortDef": "원본 DB의 변경과 검색 결과 갱신 사이의 시간 차이입니다.",
+      "detail": "토픽 수신과 검색에서 관측되는 시점이 다를 수 있습니다.",
+      "lessons": [
+        {
+          "lessonId": "debezium",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Upsert",
+      "aliases": [],
+      "shortDef": "키가 없으면 만들고 있으면 갱신하는 쓰기 방식입니다.",
+      "detail": "상품 ID는 같은 문서를 찾고, 버전은 오래된 갱신을 피하게 합니다.",
+      "lessons": [
+        {
+          "lessonId": "debezium",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "커넥터 소스 위치",
+      "aliases": [],
+      "shortDef": "DB 로그의 어디까지 읽었는지 따로 저장합니다.",
+      "detail": "다시 시작할 때의 기준으로, Kafka 토픽의 소비 오프셋과 다릅니다.",
+      "lessons": [
+        {
+          "lessonId": "debezium",
+          "step": 7
         }
       ]
     }

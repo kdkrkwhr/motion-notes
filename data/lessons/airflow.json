@@ -1,0 +1,647 @@
+{
+  "id": "airflow",
+  "title": "Airflow",
+  "subtitle": "Data Interval · 늦게 온 이벤트 · Retry와 Backfill",
+  "summary": "집계가 끝난 뒤 도착한 주문은 어느 날짜에 넣을까요? 가상 일별 리포트에서 실행 시각과 데이터 구간을 분리하고, 필요한 날만 다시 계산해 중복 없이 교체합니다.",
+  "level": "intermediate",
+  "minutes": 11,
+  "tags": [
+    "Airflow",
+    "Data Interval",
+    "Event Time",
+    "Retry",
+    "Backfill",
+    "Idempotency"
+  ],
+  "source": {
+    "title": "Airflow 공식 문서 · Dag Run과 Data Interval",
+    "url": "https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html"
+  },
+  "opening": {
+    "signal": "어제 주문이 오늘 들어왔다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "late",
+          "label": "늦은 주문",
+          "sub": "발생 04/12 23:55",
+          "icon": "tray",
+          "x": 110,
+          "y": 230,
+          "w": 200,
+          "h": 100
+        },
+        {
+          "id": "report",
+          "label": "어제 리포트",
+          "sub": "04/13 00:05 발행",
+          "icon": "database",
+          "x": 618,
+          "y": 230,
+          "w": 200,
+          "h": 100
+        }
+      ],
+      "edges": [
+        {
+          "id": "miss",
+          "from": "late",
+          "to": "report",
+          "label": "04/13 00:20 도착",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "리포트 발행 뒤 주문 도착",
+      "subtitle": "발생한 날과 도착한 날은 다르다",
+      "narrative": "4월 12일 주문은 23:55에 발생했지만 4월 13일 00:20에 원본 저장소에 도착했습니다. 어제 리포트는 이미 00:05에 발행돼, 이 주문을 포함하지 않습니다. 모든 시간과 수치는 설명용 가상 예시입니다.",
+      "keyIdea": "배치가 언제 돌았는지와 데이터가 어느 날의 일인지 따로 판단해야 합니다.",
+      "nodes": {
+        "late": "active",
+        "report": "warn"
+      },
+      "edges": {
+        "miss": "warn"
+      },
+      "packets": [
+        {
+          "edge": "miss",
+          "label": "발행 뒤 도착",
+          "direction": "forward",
+          "color": "warn",
+          "count": 2,
+          "duration": 1940,
+          "stagger": 820
+        }
+      ]
+    }
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "scheduler",
+        "label": "스케줄러",
+        "sub": "Airflow",
+        "icon": "refresh",
+        "x": 75,
+        "y": 148
+      },
+      {
+        "id": "window",
+        "label": "하루 구간",
+        "sub": "KST · 04/12",
+        "icon": "table",
+        "x": 385,
+        "y": 148
+      },
+      {
+        "id": "task",
+        "label": "집계 태스크",
+        "sub": "구간 조회 · 집계",
+        "icon": "chip",
+        "x": 765,
+        "y": 315
+      },
+      {
+        "id": "late",
+        "label": "늦은 주문",
+        "sub": "발생 04/12 23:55",
+        "icon": "tray",
+        "x": 75,
+        "y": 500
+      },
+      {
+        "id": "raw",
+        "label": "원본 주문",
+        "sub": "Event Time · 도착 시간",
+        "icon": "database",
+        "x": 385,
+        "y": 500
+      },
+      {
+        "id": "report",
+        "label": "일별 리포트",
+        "sub": "날짜별 결과",
+        "icon": "database",
+        "x": 1125,
+        "y": 315
+      }
+    ],
+    "edges": [
+      {
+        "id": "schedule",
+        "from": "scheduler",
+        "to": "window",
+        "label": "대상 구간",
+        "kind": "sync"
+      },
+      {
+        "id": "run",
+        "from": "scheduler",
+        "to": "task",
+        "label": "실행 지시",
+        "kind": "sync"
+      },
+      {
+        "id": "bounds",
+        "from": "window",
+        "to": "task",
+        "label": "시작 ≤ 시각 < 끝",
+        "kind": "sync"
+      },
+      {
+        "id": "ingest",
+        "from": "late",
+        "to": "raw",
+        "label": "04/13 00:20 도착",
+        "kind": "data"
+      },
+      {
+        "id": "select",
+        "from": "raw",
+        "to": "task",
+        "label": "구간 입력",
+        "kind": "data"
+      },
+      {
+        "id": "publish",
+        "from": "task",
+        "to": "report",
+        "label": "날짜 키로 반영",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "selected",
+      "label": "이 태스크가 읽은 주문 · 예시",
+      "unit": "건",
+      "max": 1100,
+      "format": "int",
+      "betterWhen": "higher",
+      "hint": "이 장면의 집계 태스크가 대상으로 읽어 들인 주문 건수입니다."
+    },
+    {
+      "id": "reported",
+      "label": "리포트의 주문 · 예시",
+      "unit": "건",
+      "max": 1100,
+      "format": "int",
+      "betterWhen": "higher",
+      "hint": "소비자에게 발행된 4월 12일 리포트의 주문 건수입니다."
+    },
+    {
+      "id": "writes",
+      "label": "같은 결과 날짜 쓰기 시도 · 예시",
+      "unit": "회",
+      "max": 4,
+      "format": "int",
+      "betterWhen": "lower",
+      "hint": "4월 12일 결과 키로 쓰기를 시도한 횟수이며, 실패한 시도도 포함합니다."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "하루 구간",
+      "title": "4월 13일 실행이 4월 12일을 맡는다",
+      "subtitle": "Data Interval · 구간의 시작과 끝",
+      "narrative": "자정에서 자정까지 하루를 맡기는 Data Interval timetable을 이 예시에 명시적으로 설정했습니다. 스케줄러는 4월 12일 구간이 닫히면 실행을 잡습니다. 실제로 4월 13일 00:05에 시작해도 대상은 4월 12일 00:00부터 4월 13일 00:00 직전까지입니다.",
+      "keyIdea": "실행이 밀리거나 날짜가 바뀌어도 정해진 데이터 구간은 바뀌지 않습니다.",
+      "learn": [
+        "실제 실행 시각과 데이터 구간을 구분합니다."
+      ],
+      "nodes": {
+        "scheduler": "active",
+        "window": "ok",
+        "task": "warn",
+        "late": "idle",
+        "raw": "idle",
+        "report": "idle"
+      },
+      "edges": {
+        "schedule": "active",
+        "run": "idle",
+        "bounds": "active",
+        "ingest": "idle",
+        "select": "idle",
+        "publish": "idle"
+      },
+      "packets": [
+        {
+          "edge": "schedule",
+          "label": "04/12 구간",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 480
+        },
+        {
+          "edge": "bounds",
+          "label": "[04/12, 04/13)",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 480
+        }
+      ],
+      "metrics": {
+        "selected": 0,
+        "reported": 0,
+        "writes": 0
+      },
+      "callouts": [
+        {
+          "node": "window",
+          "text": "04/12 00:00 이상",
+          "tone": "accent"
+        },
+        {
+          "node": "task",
+          "text": "04/13 00:00 미만",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8250
+    },
+    {
+      "n": 2,
+      "shortTitle": "발생 시각으로 조회",
+      "title": "도착 시각이 아니라 발생 시각으로 고른다",
+      "subtitle": "Event Time · 끝은 포함하지 않기",
+      "narrative": "태스크는 데이터 구간의 시작 이상, 끝 미만인 Event Time만 읽습니다. 원본에서 지금 읽을 수 있는 4월 12일 주문은 940건입니다. 4월 13일 00:00 정각 주문은 다음 구간으로 넘어갑니다.",
+      "keyIdea": "Event Time과 겹치지 않는 반열림 구간을 사용하면 자정 경계 주문이 두 날에 중복되지 않습니다.",
+      "learn": [
+        "구간에 포함되는 자정 주문을 판단합니다."
+      ],
+      "nodes": {
+        "scheduler": "idle",
+        "window": "active",
+        "task": "active",
+        "late": "idle",
+        "raw": "active",
+        "report": "idle"
+      },
+      "edges": {
+        "schedule": "idle",
+        "run": "idle",
+        "bounds": "ok",
+        "ingest": "idle",
+        "select": "active",
+        "publish": "idle"
+      },
+      "packets": [
+        {
+          "edge": "bounds",
+          "label": "고정 구간",
+          "direction": "forward",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 480
+        },
+        {
+          "edge": "select",
+          "label": "4/12 주문 940건",
+          "direction": "forward",
+          "color": "accent",
+          "count": 3,
+          "duration": 1880,
+          "stagger": 580
+        }
+      ],
+      "metrics": {
+        "selected": 940,
+        "reported": 0,
+        "writes": 0
+      },
+      "callouts": [
+        {
+          "node": "raw",
+          "text": "빈틈 없는 날짜 경계",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8250
+    },
+    {
+      "n": 3,
+      "shortTitle": "동일 구간 Retry",
+      "title": "쓰기 장애 뒤 같은 태스크를 재시도한다",
+      "subtitle": "Retry · 날짜는 그대로",
+      "narrative": "리포트 저장 전에 일시 오류가 나 첫 쓰기는 발행되지 않았습니다. 같은 태스크 인스턴스가 재시도하고, 입력과 구간이 그대로인 이 예시에서는 940건을 정상 발행합니다. 실행 시간을 기준으로 다음 날을 읽으면 안 됩니다.",
+      "keyIdea": "Retry는 현재 실행 안에서 실패한 태스크의 같은 작업을 다시 시도합니다.",
+      "learn": [
+        "같은 구간을 재시도하는 이유를 설명합니다."
+      ],
+      "nodes": {
+        "scheduler": "ok",
+        "window": "idle",
+        "task": "active",
+        "late": "idle",
+        "raw": "idle",
+        "report": "ok"
+      },
+      "edges": {
+        "schedule": "idle",
+        "run": "active",
+        "bounds": "idle",
+        "ingest": "idle",
+        "select": "idle",
+        "publish": "ok"
+      },
+      "packets": [
+        {
+          "edge": "run",
+          "label": "같은 구간 재시도",
+          "direction": "forward",
+          "color": "warn",
+          "count": 2,
+          "duration": 1540,
+          "stagger": 650
+        },
+        {
+          "edge": "publish",
+          "label": "940건 발행",
+          "direction": "forward",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 480
+        }
+      ],
+      "metrics": {
+        "selected": 940,
+        "reported": 940,
+        "writes": 2
+      },
+      "callouts": [
+        {
+          "node": "task",
+          "text": "같은 4월 12일 재시도",
+          "tone": "warn"
+        },
+        {
+          "node": "report",
+          "text": "940건 공개",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8250
+    },
+    {
+      "n": 4,
+      "shortTitle": "늦은 주문 발견",
+      "title": "원본은 채워졌지만 리포트는 그대로다",
+      "subtitle": "Late Arrival · 성공한 실행은 그대로",
+      "narrative": "첫 리포트가 공개된 뒤 대표 장면의 주문을 포함해 뒤늦은 주문 60건이 원본에 추가됩니다. 발생일은 4월 12일이므로 4월 13일 주문에 더하면 안 됩니다. 성공한 실행은 새 데이터가 들어왔다고 저절로 다시 집계되지 않습니다.",
+      "keyIdea": "실행 성공은 배치가 끝났다는 뜻이지, 그 구간의 원본이 앞으로 바뀌지 않는다는 뜻은 아닙니다.",
+      "learn": [
+        "실행 성공과 데이터 완전성을 구분합니다."
+      ],
+      "nodes": {
+        "scheduler": "idle",
+        "window": "idle",
+        "task": "idle",
+        "late": "active",
+        "raw": "active",
+        "report": "warn"
+      },
+      "edges": {
+        "schedule": "idle",
+        "run": "idle",
+        "bounds": "idle",
+        "ingest": "warn",
+        "select": "idle",
+        "publish": "idle"
+      },
+      "packets": [
+        {
+          "edge": "ingest",
+          "label": "뒤늦은 60건",
+          "direction": "forward",
+          "color": "warn",
+          "count": 3,
+          "duration": 1970,
+          "stagger": 590
+        }
+      ],
+      "metrics": {
+        "selected": 0,
+        "reported": 940,
+        "writes": 2
+      },
+      "callouts": [
+        {
+          "node": "raw",
+          "text": "04/12 원본 1,000건",
+          "tone": "accent"
+        },
+        {
+          "node": "report",
+          "text": "04/12 리포트 940건",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8250
+    },
+    {
+      "n": 5,
+      "shortTitle": "필요한 날 Backfill",
+      "title": "4월 12일만 다시 처리 대상으로 잡는다",
+      "subtitle": "Backfill · 이미 성공한 날도 재처리 가능",
+      "narrative": "지연 도착을 감지한 뒤 운영자가 4월 12일 구간만 선택해 과거 실행을 다시 처리합니다. 이 예시는 이미 성공한 실행도 다시 처리할 수 있는 설정으로 진행합니다. 4월 13일 리포트를 덮지 않고 지정한 날만 대상으로 삼습니다.",
+      "keyIdea": "Backfill은 과거 구간을 지정해 돌리는 작업이고, 실패한 같은 태스크를 이어 돌리는 Retry와 다릅니다.",
+      "learn": [
+        "대상일만 지정하는 Backfill과 같은 태스크 Retry를 구분합니다."
+      ],
+      "nodes": {
+        "scheduler": "active",
+        "window": "active",
+        "task": "active",
+        "late": "idle",
+        "raw": "ok",
+        "report": "idle"
+      },
+      "edges": {
+        "schedule": "active",
+        "run": "idle",
+        "bounds": "active",
+        "ingest": "idle",
+        "select": "active",
+        "publish": "idle"
+      },
+      "packets": [
+        {
+          "edge": "schedule",
+          "label": "04/12만 선택",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 480
+        },
+        {
+          "edge": "bounds",
+          "label": "[04/12, 04/13)",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 480
+        },
+        {
+          "edge": "select",
+          "label": "04/12 주문 1,000건",
+          "direction": "forward",
+          "color": "accent",
+          "count": 3,
+          "duration": 1780,
+          "stagger": 540
+        }
+      ],
+      "metrics": {
+        "selected": 1000,
+        "reported": 940,
+        "writes": 2
+      },
+      "callouts": [
+        {
+          "node": "window",
+          "text": "04/12만 다시 계산",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8250
+    },
+    {
+      "n": 6,
+      "shortTitle": "날짜별 결과 교체",
+      "title": "940건에 더하지 말고 1,000건으로 바꾼다",
+      "subtitle": "검증 뒤 한 날짜만 원자적으로 교체",
+      "narrative": "태스크는 60건을 기존 합계에 더하는 대신, 최신 원본에서 4월 12일 전체 1,000건을 다시 계산합니다. 임시 결과를 검증한 뒤 4월 12일 결과만 한 번에 교체합니다. 쓰기가 완료되기 전에는 읽는 쪽이 미완성 결과 대신 직전 결과를 보게 합니다.",
+      "keyIdea": "기존 행에 다시 누적하지 말고, 날짜 키로 완성된 결과를 교체해야 중복과 반쪽 발행을 막을 수 있습니다.",
+      "learn": [
+        "날짜별 원자적 교체와 중복 누적을 구분합니다."
+      ],
+      "nodes": {
+        "scheduler": "idle",
+        "window": "idle",
+        "task": "ok",
+        "late": "idle",
+        "raw": "ok",
+        "report": "active"
+      },
+      "edges": {
+        "schedule": "idle",
+        "run": "idle",
+        "bounds": "idle",
+        "ingest": "idle",
+        "select": "ok",
+        "publish": "active"
+      },
+      "packets": [
+        {
+          "edge": "select",
+          "label": "완성된 원본 1,000건",
+          "direction": "forward",
+          "color": "ok",
+          "count": 2,
+          "duration": 1500,
+          "stagger": 480
+        },
+        {
+          "edge": "publish",
+          "label": "04/12 원자적 교체",
+          "direction": "forward",
+          "color": "ok",
+          "count": 2,
+          "duration": 1640,
+          "stagger": 520
+        }
+      ],
+      "metrics": {
+        "selected": 1000,
+        "reported": 1000,
+        "writes": 3
+      },
+      "callouts": [
+        {
+          "node": "report",
+          "text": "940 → 1,000 · 교체",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8250
+    },
+    {
+      "n": 7,
+      "shortTitle": "같은 입력 재검증",
+      "title": "한 번 더 실행해도 1,000건만 남는다",
+      "subtitle": "멱등성 · 같은 입력, 같은 결과",
+      "narrative": "검증용으로 같은 1,000건의 입력을 다시 읽어 동일한 날짜 키로 발행합니다. 쓰기 시도 횟수는 늘지만 수치는 여전히 1,000건입니다. 운영에서는 허용 지연을 정하고, 그 안에는 재집계하며 범위를 넘긴 지연 기록은 필요시 수동 검토합니다.",
+      "keyIdea": "같은 입력으로 같은 구간을 되풀이해도 결과가 중복되지 않아야 합니다. 새 지연 데이터가 들어오면 결과가 바뀔 수 있습니다.",
+      "learn": [
+        "쓰기 재시도 횟수와 실제 집계 건수를 구분합니다.",
+        "같은 입력에서의 멱등성과 신규 입력 반영을 구분합니다."
+      ],
+      "nodes": {
+        "scheduler": "idle",
+        "window": "idle",
+        "task": "active",
+        "late": "idle",
+        "raw": "active",
+        "report": "ok"
+      },
+      "edges": {
+        "schedule": "idle",
+        "run": "idle",
+        "bounds": "idle",
+        "ingest": "idle",
+        "select": "active",
+        "publish": "ok"
+      },
+      "packets": [
+        {
+          "edge": "select",
+          "label": "같은 입력 1,000건",
+          "direction": "forward",
+          "color": "accent",
+          "count": 2,
+          "duration": 1500,
+          "stagger": 480
+        },
+        {
+          "edge": "publish",
+          "label": "같은 날짜 키",
+          "direction": "forward",
+          "color": "ok",
+          "count": 2,
+          "duration": 1640,
+          "stagger": 540
+        }
+      ],
+      "metrics": {
+        "selected": 1000,
+        "reported": 1000,
+        "writes": 4
+      },
+      "callouts": [
+        {
+          "node": "report",
+          "text": "쓰기 재시도 후에도 1,000",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8250
+    }
+  ]
+}

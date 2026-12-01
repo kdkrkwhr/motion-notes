@@ -1,0 +1,974 @@
+{
+  "id": "database",
+  "title": "Database",
+  "subtitle": "B-tree · 복합 인덱스 · 실행 계획",
+  "summary": "최근 주문 10개를 찾기 위해 테이블을 훑는 가상 서비스를 예시로, B-tree와 복합 키가 후보 확인과 정렬을 어떻게 줄이는지 살핍니다. 스캔이 더 싼 경우와 실행 계획의 예상·실제 차이도 구분합니다. 값과 비교 결과는 모두 설명용 가상 예시입니다.",
+  "opening": {
+    "signal": "주문 10개에 테이블 전체를 읽어요",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "shopper",
+          "label": "고객",
+          "icon": "user",
+          "x": 53,
+          "y": 188,
+          "w": 185,
+          "h": 94
+        },
+        {
+          "id": "api",
+          "label": "주문 API",
+          "icon": "server",
+          "x": 332,
+          "y": 188,
+          "w": 185,
+          "h": 94
+        },
+        {
+          "id": "orders",
+          "label": "주문 테이블",
+          "icon": "database",
+          "x": 624,
+          "y": 188,
+          "w": 185,
+          "h": 94
+        }
+      ],
+      "edges": [
+        {
+          "id": "request",
+          "from": "shopper",
+          "to": "api",
+          "label": "최근 주문 10개",
+          "kind": "sync"
+        },
+        {
+          "id": "scan",
+          "from": "api",
+          "to": "orders",
+          "label": "전체 훑기",
+          "kind": "data"
+        }
+      ]
+    },
+    "scene": {
+      "title": "최근 주문 화면이 늦어요",
+      "subtitle": "인덱스 비용을 보기 전",
+      "narrative": "고객 42의 주문 10개만 보여주면 되는데, 데이터베이스가 주문 테이블 100,000행을 훑습니다. 같은 조회가 몰리면 적은 결과를 돌려주면서도 많은 행을 확인합니다. 이 레슨의 값은 가상의 데이터와 접근 경로를 비교하는 예시입니다.",
+      "keyIdea": "반환하는 행이 적다고 읽어야 하는 행도 적은 건 아닙니다.",
+      "nodes": {
+        "shopper": "active",
+        "api": "warn",
+        "orders": "warn"
+      },
+      "edges": {
+        "request": "active",
+        "scan": "warn"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 2,
+          "duration": 2000,
+          "color": "accent"
+        },
+        {
+          "edge": "scan",
+          "count": 5,
+          "duration": 3200,
+          "color": "warn",
+          "label": "100,000행 확인",
+          "direction": "reverse"
+        }
+      ]
+    }
+  },
+  "level": "intermediate",
+  "minutes": 10,
+  "tags": [
+    "Database",
+    "B-tree",
+    "인덱스",
+    "복합 인덱스",
+    "EXPLAIN"
+  ],
+  "source": {
+    "title": "PostgreSQL 공식 문서 · Using EXPLAIN",
+    "url": "https://www.postgresql.org/docs/current/using-explain.html"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "shopper",
+        "label": "고객",
+        "icon": "user",
+        "x": 80,
+        "y": 95,
+        "w": 185,
+        "h": 94,
+        "sub": "최근 주문 10개"
+      },
+      {
+        "id": "api",
+        "label": "주문 API",
+        "icon": "server",
+        "x": 350,
+        "y": 95,
+        "w": 185,
+        "h": 94,
+        "sub": "SELECT 요청"
+      },
+      {
+        "id": "orders",
+        "label": "주문 테이블",
+        "icon": "database",
+        "x": 1150,
+        "y": 260,
+        "w": 185,
+        "h": 94,
+        "sub": "100,000행 예시"
+      },
+      {
+        "id": "sorter",
+        "label": "정렬",
+        "icon": "table",
+        "x": 890,
+        "y": 455,
+        "w": 185,
+        "h": 94,
+        "sub": "created_at DESC"
+      },
+      {
+        "id": "planner",
+        "label": "플래너",
+        "icon": "chip",
+        "x": 335,
+        "y": 285,
+        "w": 185,
+        "h": 94,
+        "sub": "통계 · 비용 비교"
+      },
+      {
+        "id": "root",
+        "label": "루트",
+        "icon": "globe",
+        "x": 610,
+        "y": 285,
+        "w": 185,
+        "h": 94,
+        "sub": "비교로 가지 선택"
+      },
+      {
+        "id": "branch",
+        "label": "가지",
+        "icon": "queue",
+        "x": 890,
+        "y": 100,
+        "w": 185,
+        "h": 94,
+        "sub": "키 범위 좁히기"
+      },
+      {
+        "id": "leaf",
+        "label": "잎 페이지",
+        "icon": "table",
+        "x": 890,
+        "y": 280,
+        "w": 185,
+        "h": 94,
+        "sub": "고객 42 범위"
+      },
+      {
+        "id": "composite",
+        "label": "복합 인덱스",
+        "icon": "queue",
+        "x": 610,
+        "y": 95,
+        "w": 185,
+        "h": 94,
+        "sub": "고객 → 최신순"
+      },
+      {
+        "id": "reversed",
+        "label": "역순 키",
+        "icon": "table",
+        "x": 610,
+        "y": 455,
+        "w": 185,
+        "h": 94,
+        "sub": "최신순 → 고객"
+      },
+      {
+        "id": "plan",
+        "label": "실행 계획",
+        "icon": "tray",
+        "x": 335,
+        "y": 460,
+        "w": 185,
+        "h": 94,
+        "sub": "예상 경로와 행 수"
+      },
+      {
+        "id": "result",
+        "label": "조회 결과",
+        "icon": "table",
+        "x": 1150,
+        "y": 455,
+        "w": 185,
+        "h": 94,
+        "sub": "조건에 맞는 행"
+      }
+    ],
+    "edges": [
+      {
+        "id": "request",
+        "from": "shopper",
+        "to": "api",
+        "label": "최근 10개",
+        "kind": "sync"
+      },
+      {
+        "id": "scan",
+        "from": "api",
+        "to": "orders",
+        "label": "전체 스캔",
+        "kind": "data"
+      },
+      {
+        "id": "sort",
+        "from": "orders",
+        "to": "sorter",
+        "label": "일치 120행",
+        "kind": "data"
+      },
+      {
+        "id": "seek",
+        "from": "planner",
+        "to": "root",
+        "label": "고객 42 탐색",
+        "kind": "sync"
+      },
+      {
+        "id": "descend",
+        "from": "root",
+        "to": "branch",
+        "label": "키 범위 비교",
+        "kind": "data"
+      },
+      {
+        "id": "range",
+        "from": "branch",
+        "to": "leaf",
+        "label": "범위 시작점",
+        "kind": "data"
+      },
+      {
+        "id": "fetch",
+        "from": "leaf",
+        "to": "orders",
+        "label": "120개 후보",
+        "kind": "data"
+      },
+      {
+        "id": "composite-query",
+        "from": "api",
+        "to": "composite",
+        "label": "고객 42",
+        "kind": "data"
+      },
+      {
+        "id": "top",
+        "from": "composite",
+        "to": "orders",
+        "label": "상위 10개",
+        "kind": "data"
+      },
+      {
+        "id": "reversed-query",
+        "from": "api",
+        "to": "reversed",
+        "label": "최근부터 확인",
+        "kind": "data"
+      },
+      {
+        "id": "extra",
+        "from": "reversed",
+        "to": "orders",
+        "label": "후보 2,500개",
+        "kind": "data"
+      },
+      {
+        "id": "deliver",
+        "from": "orders",
+        "to": "result",
+        "label": "조건 일치 행",
+        "kind": "data"
+      },
+      {
+        "id": "compare",
+        "from": "planner",
+        "to": "composite",
+        "label": "인덱스 비용",
+        "kind": "data"
+      },
+      {
+        "id": "prefer-scan",
+        "from": "planner",
+        "to": "orders",
+        "label": "스캔 선택",
+        "kind": "data"
+      },
+      {
+        "id": "explain",
+        "from": "api",
+        "to": "planner",
+        "label": "EXPLAIN",
+        "kind": "data"
+      },
+      {
+        "id": "estimate",
+        "from": "planner",
+        "to": "plan",
+        "label": "예상 비용 · 행",
+        "kind": "data"
+      },
+      {
+        "id": "stats",
+        "from": "orders",
+        "to": "planner",
+        "label": "테이블 통계",
+        "kind": "data"
+      },
+      {
+        "id": "run",
+        "from": "api",
+        "to": "plan",
+        "label": "실행해서 비교",
+        "kind": "data"
+      },
+      {
+        "id": "actual",
+        "from": "orders",
+        "to": "plan",
+        "label": "실제 행 · 시간",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "inspection",
+      "label": "확인한 후보 · 예시",
+      "unit": "개",
+      "format": "int",
+      "max": 100000,
+      "betterWhen": "lower",
+      "hint": "테이블 행 또는 인덱스 항목 기준입니다. 단위가 다른 디스크 I/O 횟수를 뜻하지 않습니다."
+    },
+    {
+      "id": "sort-input",
+      "label": "별도 정렬 입력 · 예시",
+      "unit": "행",
+      "format": "int",
+      "max": 120,
+      "betterWhen": "lower",
+      "hint": "정렬 연산이 받아야 하는 입력 행 수입니다. 메모리에 동시에 두는 행 수와는 다릅니다."
+    },
+    {
+      "id": "returned",
+      "label": "반환 행 · 예시",
+      "unit": "행",
+      "format": "int",
+      "max": 70000,
+      "betterWhen": "higher",
+      "hint": "쿼리 결과의 크기일 뿐 좋고 나쁨을 뜻하지 않습니다. 계획만 보면 0행입니다."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "전체 스캔",
+      "title": "LIMIT 10인데 전체를 읽는다",
+      "subtitle": "반환 10행 ≠ 읽기 10행",
+      "narrative": "예시 쿼리는 WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 10입니다. 접근 경로를 도와줄 인덱스가 없어 100,000행을 훑고, 일치한 120행을 정렬 연산에 넘겨 최신 10행을 고릅니다. Top-N 정렬을 쓰더라도 이 경로에서는 후보를 끝까지 확인해야 합니다.",
+      "keyIdea": "LIMIT은 결과 개수를 제한할 뿐, 정렬할 후보의 읽기를 항상 줄이지는 않습니다.",
+      "learn": [
+        "반환 행과 확인한 후보 구분하기"
+      ],
+      "nodes": {
+        "shopper": "active",
+        "api": "active",
+        "orders": "warn",
+        "sorter": "warn",
+        "planner": "idle",
+        "root": "idle",
+        "branch": "idle",
+        "leaf": "idle",
+        "composite": "idle",
+        "reversed": "idle",
+        "plan": "idle",
+        "result": "idle"
+      },
+      "edges": {
+        "request": "active",
+        "scan": "warn",
+        "sort": "warn",
+        "seek": "idle",
+        "descend": "idle",
+        "range": "idle",
+        "fetch": "idle",
+        "composite-query": "idle",
+        "top": "idle",
+        "reversed-query": "idle",
+        "extra": "idle",
+        "deliver": "idle",
+        "compare": "idle",
+        "prefer-scan": "idle",
+        "explain": "idle",
+        "estimate": "idle",
+        "stats": "idle",
+        "run": "idle",
+        "actual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "scan",
+          "count": 5,
+          "duration": 2700,
+          "color": "warn",
+          "direction": "reverse"
+        },
+        {
+          "edge": "sort",
+          "count": 3,
+          "duration": 1450,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "inspection": 100000,
+        "sort-input": 120,
+        "returned": 10
+      },
+      "highlights": [
+        "orders",
+        "sorter"
+      ],
+      "callouts": [
+        {
+          "node": "orders",
+          "text": "전체 100,000행 확인",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "shortTitle": "B-tree 탐색",
+      "title": "고객 키가 있는 잎 페이지로 내려간다",
+      "subtitle": "정렬된 키에서 범위 시작 찾기",
+      "narrative": "customer_id 단일 B-tree 인덱스는 루트에서 키 범위를 따라 내려가 고객 42가 시작하는 잎 페이지를 찾습니다. 이 가상 경로는 고객 42의 후보 120개를 찾지만, 인덱스가 주문 시각 순서를 보장하지 않아 120개가 여전히 정렬 연산으로 들어갑니다.",
+      "keyIdea": "B-tree는 후보 범위를 좁히지만, 쿼리가 요청한 순서까지 맞는지는 다른 문제입니다.",
+      "learn": [
+        "루트에서 잎의 범위 시작점까지 경로 확인하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "api": "idle",
+        "orders": "ok",
+        "sorter": "idle",
+        "planner": "active",
+        "root": "active",
+        "branch": "active",
+        "leaf": "ok",
+        "composite": "idle",
+        "reversed": "idle",
+        "plan": "idle",
+        "result": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "scan": "idle",
+        "sort": "idle",
+        "seek": "active",
+        "descend": "active",
+        "range": "active",
+        "fetch": "ok",
+        "composite-query": "idle",
+        "top": "idle",
+        "reversed-query": "idle",
+        "extra": "idle",
+        "deliver": "idle",
+        "compare": "idle",
+        "prefer-scan": "idle",
+        "explain": "idle",
+        "estimate": "idle",
+        "stats": "idle",
+        "run": "idle",
+        "actual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "seek",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "descend",
+          "count": 1,
+          "duration": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "range",
+          "count": 1,
+          "duration": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "fetch",
+          "count": 2,
+          "duration": 1600,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "inspection": 120,
+        "sort-input": 120,
+        "returned": 10
+      },
+      "highlights": [
+        "leaf"
+      ],
+      "callouts": [
+        {
+          "node": "leaf",
+          "text": "고객 42의 120개부터 읽기",
+          "tone": "ok"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "shortTitle": "복합 인덱스",
+      "title": "고객과 시간 순서를 함께 맞춘다",
+      "subtitle": "고객 42의 최신 주문부터",
+      "narrative": "예시 복합 인덱스는 (customer_id, created_at)입니다. 첫 키로 고객 42 블록을 좁힌 뒤, DB가 그 블록을 주문 시각 내림차순으로 읽을 수 있는 경로를 택하면 별도 정렬 없이 10행에서 멈춥니다. 이 비교는 가상의 주문과 인덱스에서 불필요한 추가 필터를 두지 않은 예입니다.",
+      "keyIdea": "같은 고객의 최신 주문을 자주 읽는다면, 동등 조건과 정렬 순서를 함께 맞춘 인덱스를 검토합니다.",
+      "learn": [
+        "복합 인덱스에서 첫 키와 다음 키가 하는 일 구분하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "api": "active",
+        "orders": "ok",
+        "sorter": "idle",
+        "planner": "idle",
+        "root": "idle",
+        "branch": "idle",
+        "leaf": "idle",
+        "composite": "ok",
+        "reversed": "idle",
+        "plan": "idle",
+        "result": "ok"
+      },
+      "edges": {
+        "request": "idle",
+        "scan": "idle",
+        "sort": "idle",
+        "seek": "idle",
+        "descend": "idle",
+        "range": "idle",
+        "fetch": "idle",
+        "composite-query": "active",
+        "top": "ok",
+        "reversed-query": "idle",
+        "extra": "idle",
+        "deliver": "ok",
+        "compare": "idle",
+        "prefer-scan": "idle",
+        "explain": "idle",
+        "estimate": "idle",
+        "stats": "idle",
+        "run": "idle",
+        "actual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "composite-query",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "top",
+          "count": 2,
+          "duration": 1300,
+          "color": "ok"
+        },
+        {
+          "edge": "deliver",
+          "count": 2,
+          "duration": 1400,
+          "color": "ok",
+          "label": "최근 10개"
+        }
+      ],
+      "metrics": {
+        "inspection": 10,
+        "sort-input": 0,
+        "returned": 10
+      },
+      "highlights": [
+        "composite"
+      ],
+      "callouts": [
+        {
+          "node": "composite",
+          "text": "고객 42 안에서 최신순",
+          "tone": "ok"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "shortTitle": "키 순서 반전",
+      "title": "같은 두 열인데 읽는 범위가 커진다",
+      "subtitle": "(created_at, customer_id) 비교",
+      "narrative": "키 순서를 바꿔 created_at을 먼저 두면 전체 최신순을 활용할 수는 있어도 고객 42의 주문이 한 구간에 모이지 않습니다. 이 가상의 날짜 분포에서는 전체 최신순 인덱스 항목 2,500개를 확인하고 나서야 고객 42의 10번째 주문에 닿습니다. 테이블에서 2,500행을 모두 다시 읽었다는 뜻은 아닙니다.",
+      "keyIdea": "인덱스가 정렬을 없애더라도 필요한 행을 빨리 만난다는 보장은 없습니다.",
+      "learn": [
+        "선행 키가 인덱스 범위와 방문 항목을 바꾸는 이유 설명하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "api": "active",
+        "orders": "ok",
+        "sorter": "idle",
+        "planner": "idle",
+        "root": "idle",
+        "branch": "idle",
+        "leaf": "idle",
+        "composite": "idle",
+        "reversed": "warn",
+        "plan": "idle",
+        "result": "ok"
+      },
+      "edges": {
+        "request": "idle",
+        "scan": "idle",
+        "sort": "idle",
+        "seek": "idle",
+        "descend": "idle",
+        "range": "idle",
+        "fetch": "idle",
+        "composite-query": "idle",
+        "top": "idle",
+        "reversed-query": "active",
+        "extra": "warn",
+        "deliver": "ok",
+        "compare": "idle",
+        "prefer-scan": "idle",
+        "explain": "idle",
+        "estimate": "idle",
+        "stats": "idle",
+        "run": "idle",
+        "actual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "reversed-query",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "extra",
+          "count": 5,
+          "duration": 2100,
+          "color": "warn"
+        },
+        {
+          "edge": "deliver",
+          "count": 2,
+          "duration": 1400,
+          "color": "ok",
+          "label": "최근 10개"
+        }
+      ],
+      "metrics": {
+        "inspection": 2500,
+        "sort-input": 0,
+        "returned": 10
+      },
+      "highlights": [
+        "reversed"
+      ],
+      "callouts": [
+        {
+          "node": "reversed",
+          "text": "여러 고객이 최근순으로 섞임",
+          "tone": "warn"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "shortTitle": "비용과 선택도",
+      "title": "더 많이 읽을 땐 스캔이 나을 수 있다",
+      "subtitle": "별도 쿼리 · LIMIT 없이 넓은 범위",
+      "narrative": "다른 쿼리가 정렬 없이 고객 번호의 넓은 범위에서 70,000행을 가져간다고 가정합니다. 많은 행의 테이블 값을 찾아야 한다면 인덱스를 따라갔다 다시 테이블을 방문하는 것보다 테이블을 순서대로 훑는 편이 싸다고 플래너가 판단할 수 있습니다. 70%는 이 예시의 분포이지 모든 DB의 전환 기준이 아닙니다.",
+      "keyIdea": "인덱스가 있다는 사실보다 예상 반환 비율, 테이블 페이지 방문을 포함한 총비용이 중요합니다.",
+      "learn": [
+        "많은 행을 읽는 쿼리에 전체 스캔이 합리적일 수 있는 이유 설명하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "api": "idle",
+        "orders": "ok",
+        "sorter": "idle",
+        "planner": "active",
+        "root": "idle",
+        "branch": "idle",
+        "leaf": "idle",
+        "composite": "warn",
+        "reversed": "idle",
+        "plan": "idle",
+        "result": "active"
+      },
+      "edges": {
+        "request": "idle",
+        "scan": "idle",
+        "sort": "idle",
+        "seek": "idle",
+        "descend": "idle",
+        "range": "idle",
+        "fetch": "idle",
+        "composite-query": "idle",
+        "top": "idle",
+        "reversed-query": "idle",
+        "extra": "idle",
+        "deliver": "ok",
+        "compare": "warn",
+        "prefer-scan": "ok",
+        "explain": "idle",
+        "estimate": "idle",
+        "stats": "idle",
+        "run": "idle",
+        "actual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "compare",
+          "count": 1,
+          "duration": 1750,
+          "color": "warn"
+        },
+        {
+          "edge": "prefer-scan",
+          "count": 4,
+          "duration": 2100,
+          "color": "ok"
+        },
+        {
+          "edge": "deliver",
+          "count": 5,
+          "duration": 1430,
+          "color": "ok",
+          "label": "70,000행 반환"
+        }
+      ],
+      "metrics": {
+        "inspection": 100000,
+        "sort-input": 0,
+        "returned": 70000
+      },
+      "highlights": [
+        "planner"
+      ],
+      "callouts": [
+        {
+          "node": "planner",
+          "text": "통계와 예상 비용으로 비교",
+          "tone": "accent"
+        }
+      ]
+    },
+    {
+      "n": 6,
+      "shortTitle": "예상 실행 계획",
+      "title": "EXPLAIN으로 계획부터 확인한다",
+      "subtitle": "최근 주문 10개 쿼리로 복귀",
+      "narrative": "처음의 최근 주문 10개 쿼리로 돌아와 EXPLAIN에서 인덱스 사용 여부, 별도 정렬 연산, 예상 행 수를 확인합니다. PostgreSQL의 비용 숫자는 ms가 아니며 MySQL과 PostgreSQL의 계획 출력 필드도 다릅니다. 이 장면에서는 일반 EXPLAIN으로 계획만 읽어 실제 후보 확인이나 결과 반환은 0입니다.",
+      "keyIdea": "실행 계획은 쿼리의 예상 경로이며, 예상 비용과 실제 응답 시간은 구분합니다.",
+      "learn": [
+        "EXPLAIN에서 스캔, 정렬, 예상 행 확인하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "api": "ok",
+        "orders": "ok",
+        "sorter": "idle",
+        "planner": "active",
+        "root": "idle",
+        "branch": "idle",
+        "leaf": "idle",
+        "composite": "idle",
+        "reversed": "idle",
+        "plan": "active",
+        "result": "idle"
+      },
+      "edges": {
+        "request": "idle",
+        "scan": "idle",
+        "sort": "idle",
+        "seek": "idle",
+        "descend": "idle",
+        "range": "idle",
+        "fetch": "idle",
+        "composite-query": "idle",
+        "top": "idle",
+        "reversed-query": "idle",
+        "extra": "idle",
+        "deliver": "idle",
+        "compare": "idle",
+        "prefer-scan": "idle",
+        "explain": "active",
+        "estimate": "ok",
+        "stats": "ok",
+        "run": "idle",
+        "actual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "explain",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "stats",
+          "count": 1,
+          "duration": 1800,
+          "color": "ok"
+        },
+        {
+          "edge": "estimate",
+          "count": 2,
+          "duration": 1400,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "inspection": 0,
+        "sort-input": 0,
+        "returned": 0
+      },
+      "highlights": [
+        "plan"
+      ],
+      "callouts": [
+        {
+          "node": "plan",
+          "text": "예상 계획 · 실제 쿼리 미실행",
+          "tone": "accent"
+        }
+      ]
+    },
+    {
+      "n": 7,
+      "shortTitle": "실제 실행 확인",
+      "title": "계획을 같은 데이터로 실행해 검증한다",
+      "subtitle": "실행 결과 · 추정치의 차이 확인",
+      "narrative": "검증 환경에서 같은 쿼리와 데이터로 실행 전후를 비교합니다. 예시 경로가 복합 인덱스를 타면 후보 확인 100,000개에서 10개, 별도 정렬 입력 120행에서 0행으로 바뀝니다. EXPLAIN ANALYZE 계열은 실제로 실행하므로 운영에서는 특히 주의하고, 읽기뿐 아니라 인덱스의 쓰기·저장 비용도 함께 측정합니다. 그림의 값은 벤치마크 결과가 아닙니다.",
+      "keyIdea": "채택 기준은 같은 조건에서 확인한 접근 경로와 실제 실행 결과, 그리고 쓰기·저장 비용입니다.",
+      "learn": [
+        "예상과 실제를 비교해 인덱스 도입 판단하기"
+      ],
+      "nodes": {
+        "shopper": "idle",
+        "api": "active",
+        "orders": "ok",
+        "sorter": "idle",
+        "planner": "idle",
+        "root": "idle",
+        "branch": "idle",
+        "leaf": "idle",
+        "composite": "idle",
+        "reversed": "idle",
+        "plan": "ok",
+        "result": "ok"
+      },
+      "edges": {
+        "request": "idle",
+        "scan": "idle",
+        "sort": "idle",
+        "seek": "idle",
+        "descend": "idle",
+        "range": "idle",
+        "fetch": "idle",
+        "composite-query": "idle",
+        "top": "idle",
+        "reversed-query": "idle",
+        "extra": "idle",
+        "deliver": "ok",
+        "compare": "idle",
+        "prefer-scan": "idle",
+        "explain": "idle",
+        "estimate": "idle",
+        "stats": "idle",
+        "run": "active",
+        "actual": "ok"
+      },
+      "packets": [
+        {
+          "edge": "run",
+          "count": 1,
+          "duration": 1380,
+          "color": "accent"
+        },
+        {
+          "edge": "deliver",
+          "count": 2,
+          "duration": 1440,
+          "color": "ok",
+          "label": "최근 10행"
+        },
+        {
+          "edge": "actual",
+          "count": 2,
+          "duration": 1640,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "inspection": 10,
+        "sort-input": 0,
+        "returned": 10
+      },
+      "highlights": [
+        "plan",
+        "result"
+      ],
+      "callouts": [
+        {
+          "node": "plan",
+          "text": "같은 조건에서 전후 비교",
+          "tone": "ok"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# 기술 도감: 데이터 레슨 참고 자료
+
+레슨의 주문량·읽기 수·이벤트 수는 가상 예시입니다. 운영 시스템의 측정값이나 제품 간 성능 비교가 아닙니다.
+
+- **Database:** [PostgreSQL 인덱스 유형](https://www.postgresql.org/docs/current/indexes-types.html), [복합 인덱스](https://www.postgresql.org/docs/current/indexes-multicolumn.html), [인덱스와 정렬](https://www.postgresql.org/docs/current/indexes-ordering.html), [실행 계획](https://www.postgresql.org/docs/current/using-explain.html), [MySQL EXPLAIN](https://dev.mysql.com/doc/refman/8.4/en/explain.html). 관계형 DB의 공통 원리를 다루며 계획의 명칭 및 출력 수치는 엔진마다 다릅니다. 실행형 분석은 실제로 쿼리를 실행하므로 쓰기 문장과 운영 부하를 확인합니다.
+- **Airflow:** [DAG Runs와 Data Interval](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html), [Backfill](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/backfill.html), [Best Practices](https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html). 집계 구간 기준은 이벤트 발생 시각이며, 닫힌 일별 구간의 늦은 입력을 다시 처리하는 정책은 별도로 정합니다.
+- **Elasticsearch:** [Near real-time search](https://www.elastic.co/docs/manage-data/data-store/near-real-time-search), [Refresh 파라미터](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/refresh-parameter), [Analyzer](https://www.elastic.co/docs/manage-data/data-store/text-analysis), [BM25](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/similarity). 원본 DB에 저장된 상태, Elasticsearch에 도착한 상태, 검색에 보이는 상태는 구분합니다.
+- **Debezium:** [MySQL Connector](https://debezium.io/documentation/reference/stable/connectors/mysql.html). 예시는 MySQL Binlog를 사용합니다. 커넥터가 저장한 소스 로그 위치와 소비자가 읽은 Kafka 오프셋은 각각 다른 경계에서 사용합니다. 검색 업데이트, 중복 방지와 버전 판정은 후단의 책임입니다.

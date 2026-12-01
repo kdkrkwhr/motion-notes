@@ -187,7 +187,7 @@
     {
       "id": "atlas-data",
       "title": "데이터 · 검색",
-      "description": "분석 쿼리, 암호문 계산, 캐싱, 검색 근거를 살펴봅니다.",
+      "description": "관계형 데이터, 배치 파이프라인, 캐싱, 검색과 변경 데이터 캡처를 살펴봅니다.",
       "track": "technology",
       "lessons": [
         {
@@ -221,6 +221,38 @@
           "level": "beginner",
           "minutes": 8,
           "path": "data/lessons/rag-foundations.json"
+        },
+        {
+          "id": "database",
+          "title": "Database",
+          "subtitle": "B-tree · 복합 인덱스 · 실행 계획",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/database.json"
+        },
+        {
+          "id": "airflow",
+          "title": "Airflow",
+          "subtitle": "Data Interval · 늦게 온 이벤트 · Retry와 Backfill",
+          "level": "intermediate",
+          "minutes": 11,
+          "path": "data/lessons/airflow.json"
+        },
+        {
+          "id": "elasticsearch",
+          "title": "Elasticsearch",
+          "subtitle": "역색인 · BM25 · Refresh",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/elasticsearch.json"
+        },
+        {
+          "id": "debezium",
+          "title": "Debezium",
+          "subtitle": "Snapshot · Binlog · CDC · 검색 인덱스",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/debezium.json"
         }
       ]
     },

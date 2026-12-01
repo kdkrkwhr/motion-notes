@@ -4,6 +4,10 @@
 "use strict";
 
 const sets = {
+  "database": ["Database","INDEX · QUERY PLAN","#17263c","#9cc8ff","#77dfbf","#ffcf94","column","DULRSFD",["root","branch","composite","plan"]],
+  "airflow": ["Airflow","SCHEDULE · DATA INTERVAL","#172c2c","#81e1cf","#aac4ff","#ffd283","sheet","DRSLUFR",["scheduler","window","report","late"]],
+  "elasticsearch": ["Elasticsearch","SEARCH · REFRESH","#242039","#cdb7ff","#8ce0c5","#ffcf82","choice","DFRSULD",["analyzer","postings","rank","segments"]],
+  "debezium": ["Debezium","CHANGE DATA CAPTURE","#2c2419","#ffcf87","#a1e1c0","#a7c7ff","event","DUSFRLDU",["binlog","cdc","topic","offset"]],
   "opentelemetry": ["OpenTelemetry","DISTRIBUTED TRACING","#172337","#a6c3ff","#6ce0ba","#ffc987","signal","DFULRSD",["checkout","collector","waterfall"]],
   "cloudfront": ["CloudFront","EDGE CACHE","#122c33","#8fdfd0","#9cc9ff","#ffbf88","crate","DULSFRL",["edge","key","origin"]],
   "websocket": ["WebSocket","PERSISTENT CONNECTION","#261d35","#dcc4ff","#83e1bd","#ffb5a0","http","ULRDFSU",["alice","bob","relay","history"]],
@@ -71,6 +75,10 @@ function theme(id) {
 }
 
 const technicalStories = {
+  database: new Set([2, 6]),
+  airflow: new Set([3, 4, 6]),
+  elasticsearch: new Set([1, 4, 6]),
+  debezium: new Set([0, 3, 6, 7]),
   opentelemetry: new Set([5]),
   cloudfront: new Set([0, 1, 4]),
   websocket: new Set([0, 4]),
@@ -184,13 +192,59 @@ function payload(t,c) {
   if(t.payload==="column"||t.payload==="score"||t.payload==="snapshot")return '<path d="M0 -9 10 0 0 9 -10 0Z" fill="'+c+'"'+outlined+'/><path d="M-4 0H4M0 -4V4" stroke="#1e334c" stroke-width="1.4"/>';
   return '<path d="M-12 0h5l4 -7 5 14 4 -7h6" fill="none" stroke="'+c+'" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
 }
+const dataStoryTitles = {
+  database: ["키 순서와 읽는 범위", "같은 조회 비교 · 가상 예시"],
+  airflow: ["지연 도착 · KST", "Backfill 범위 · KST", "같은 입력을 다시 처리"],
+  elasticsearch: ["색인 응답과 검색은 별개", "토큰별 Postings와 교집합", "검색 가능해질 때까지 대기"],
+  debezium: ["Snapshot 기준점", "변경 로그에서 이벤트로", "재시작과 재전송", "이미 반영된 버전 처리"]
+};
+
+function dataStory(t,i,width,esc) {
+  const [main,good,warn]=t.colors;
+  const ids=[...technicalStories[t.id]];
+  const title=dataStoryTitles[t.id][ids.indexOf(i)];
+  const lab=(x,y,text,fill,size=14)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+fill+'" font-size="'+size+'" font-weight="650">'+esc(text)+'</text>';
+  const arrow=(x,y)=>'<path d="M'+x+' '+y+' h20 m-5 -5 5 5-5 5" fill="none" stroke="'+main+'" stroke-width="1.8" stroke-linejoin="round"/>';
+  const tile=(x,y,w,label,tone)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="25" rx="5" fill="'+tone+'" fill-opacity=".19" stroke="'+tone+'" stroke-opacity=".75"/>'+lab(x+w/2,y+17,label,tone);
+  const slots=(labels,tones)=>{const gap=26,w=(width-28-gap*(labels.length-1))/labels.length;
+    return labels.map((label,k)=>{const x=14+k*(w+gap);return tile(x,32,w,label,tones[k]||main)+(k<labels.length-1?arrow(x+w+3,44):'');}).join("");};
+  let art="";
+  if(t.id==="database"&&i===2){
+    const w=(width-62)/5;
+    art=["고객 17","42 · 최신","42 · …","42 · 10번째","고객 87"].map((label,k)=>tile(15+k*(w+8),30,w,label,k>0&&k<4?good:main)).join("")+
+      lab(width/2,70,"같은 고객 구간 안에서 최신순으로 읽고 LIMIT 10", "#c3d7ec",12);
+  }else if(t.id==="database"){
+    art=slots(["후보 100,000 → 10","정렬 입력 120 → 0"],[main,good])+lab(width/2,70,"동일 주문 조회 · 처리 시간 벤치마크 아님","#c3d7ec",12);
+  }else if(t.id==="airflow"&&i===3){
+    const l=31,r=width-31,p=width*.68;
+    art='<path d="M'+l+' 43 H'+p+'" stroke="'+main+'" stroke-width="6" stroke-linecap="round"/>'+
+      '<path d="M'+p+' 43 H'+r+'" stroke="'+warn+'" stroke-width="2" stroke-dasharray="5 5"/>'+
+      '<circle cx="'+(p-36)+'" cy="43" r="5" fill="'+good+'"/><circle cx="'+(r-10)+'" cy="43" r="5" fill="'+warn+'"/>'+
+      lab(p-49,68,"발생 4/12 23:55",good,11)+lab(r-40,68,"도착 4/13 00:20",warn,11)+lab(l+70,36,"4/12 00:00부터",main,11)+lab(p,36,"4/13 00:00",main,11);
+  }else if(t.id==="airflow"){
+    art=i===4?slots(["4/11 유지","4/12만 재처리","4/13 유지"],[main,good,main]):slots(["4/12 결과 1,000","같은 입력 재실행","결과 1,000 유지"],[main,main,good]);
+  }else if(t.id==="elasticsearch"){
+    art=i===4?slots(["무선: D1 · D2","마우스: D1 · D3","AND → D1"],[main,main,good]):
+      i===1?slots(["색인 ACK","문서 ID GET 가능","검색에는 아직 안 보임"],[good,good,warn]):
+      slots(["쓰기 요청","Refresh 대기","응답 · 검색 가능"],[main,warn,good]);
+  }else if(t.id==="debezium"){
+    art=i===0?slots(["이미 있는 상품","일관된 Snapshot","Binlog 위치 P"],[main,good,main]):
+      i===3?slots(["Binlog UPDATE","Debezium","Kafka · v2"],[warn,main,good]):
+      i===6?slots(["소스 위치 재개","같은 v2 다시 송신","Kafka 위치는 새 값"],[main,warn,good]):
+      slots(["수신 v2","색인에 이미 v2","중복 변경 건너뜀"],[main,warn,good]);
+  }
+  return {title,art};
+}
+
 function technicalDetail(t,i,w,h,mobile,step,esc) {
   if (!technicalStories[t.id]?.has(i)) return "";
   const panelW=mobile?450:490,x=(w-panelW)/2,y=h-119;
   const [accent,good,warn]=t.colors;
   const tx=(text,l,top,sz=14,fill="#edf4ff")=>'<text x="'+l+'" y="'+top+'" fill="'+fill+'" font-size="'+sz+'" font-weight="660">'+esc(text)+'</text>';
   let art="", title="";
-  if(t.id==="opentelemetry"){
+  if(Object.hasOwn(dataStoryTitles,t.id)){
+    ({title,art}=dataStory(t,i,panelW,esc));
+  }else if(t.id==="opentelemetry"){
     title="요청 하나의 Trace · 예시";
     // The lesson's illustrated trace spans are distinct from its p95 population metric.
     const bars=[["주문",0,900,accent],["결제",50,780,warn],["재고",60,55,good]];

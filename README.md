@@ -64,6 +64,10 @@ python3 -m http.server 8080
 | 데이터 · 검색 | [동형암호](data/lessons/homomorphic-encryption.json) | 7 |
 | 데이터 · 검색 | [Redis](data/lessons/redis-deep-dive.json) | 7 |
 | 데이터 · 검색 | [RAG](data/lessons/rag-foundations.json) | 6 |
+| 데이터 · 검색 | [Database](data/lessons/database.json) | 7 |
+| 데이터 · 검색 | [Airflow](data/lessons/airflow.json) | 7 |
+| 데이터 · 검색 | [Elasticsearch](data/lessons/elasticsearch.json) | 7 |
+| 데이터 · 검색 | [Debezium](data/lessons/debezium.json) | 8 |
 | AI · 모델 | [LLM 모델](data/lessons/llm-models.json) | 8 |
 | AI · 모델 | [Local LLM](data/lessons/local-agent-serving.json) | 7 |
 | AI · 모델 | [SFT/DPO](data/lessons/sft-dpo-learning.json) | 7 |
@@ -228,4 +232,4 @@ MIT — [LICENSE](LICENSE)
 
 > 다크 테마 화면: [docs/preview-dark.png](docs/preview-dark.png)
 
-[기술 도감 브랜드 출처](docs/brand-assets.md) · [관측·전송 레슨 참고 자료](docs/observability-delivery-lessons.md)
+[기술 도감 브랜드 출처](docs/brand-assets.md) · [관측·전송 레슨 참고 자료](docs/observability-delivery-lessons.md) · [데이터 레슨 참고 자료](docs/data-lessons.md)

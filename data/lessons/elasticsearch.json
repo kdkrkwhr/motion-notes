@@ -1,0 +1,976 @@
+{
+  "id": "elasticsearch",
+  "title": "Elasticsearch",
+  "subtitle": "역색인 · BM25 · Refresh",
+  "summary": "가상 상품 카탈로그에서 DB 저장과 검색 노출 사이를 따라가요. 실시간 GET과 Refresh를 구분한 뒤 토큰별 문서 목록과 BM25를 확인해요. 수치는 이 그림의 예시이며 제품 성능 측정값이 아닙니다.",
+  "opening": {
+    "signal": "DB 저장 성공 · 검색 결과에는 없음",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "writer",
+          "label": "상품 등록",
+          "icon": "user",
+          "x": 92,
+          "y": 153,
+          "w": 170,
+          "h": 92,
+          "sub": "신상품 D1"
+        },
+        {
+          "id": "db",
+          "label": "상품 DB",
+          "icon": "database",
+          "x": 645,
+          "y": 153,
+          "w": 170,
+          "h": 92,
+          "sub": "저장 완료"
+        },
+        {
+          "id": "viewer",
+          "label": "검색 사용자",
+          "icon": "user",
+          "x": 92,
+          "y": 321,
+          "w": 170,
+          "h": 92,
+          "sub": "무선 마우스"
+        },
+        {
+          "id": "search",
+          "label": "Elasticsearch",
+          "icon": "server",
+          "x": 645,
+          "y": 321,
+          "w": 190,
+          "h": 102,
+          "sub": "새 문서 없음"
+        }
+      ],
+      "edges": [
+        {
+          "id": "save",
+          "from": "writer",
+          "to": "db",
+          "label": "신상품 저장",
+          "kind": "data"
+        },
+        {
+          "id": "query",
+          "from": "viewer",
+          "to": "search",
+          "label": "무선 마우스",
+          "kind": "sync"
+        }
+      ]
+    },
+    "scene": {
+      "title": "저장한 상품이 검색에 없다",
+      "subtitle": "등록 화면은 성공, 검색은 0건",
+      "narrative": "운영자가 상품 DB에 새 상품 D1을 저장합니다. 검색은 Elasticsearch를 읽는데 D1이 아직 이쪽에 넘어오지 않아, 검색 사용자에게는 아무것도 보이지 않아요.",
+      "keyIdea": "DB 저장과 Elasticsearch 검색 노출은 같은 일이 아니에요. 색인 성공과 Refresh까지 따로 확인합니다.",
+      "nodes": {
+        "writer": "active",
+        "db": "ok",
+        "viewer": "active",
+        "search": "error"
+      },
+      "edges": {
+        "save": "ok",
+        "query": "warn"
+      },
+      "packets": [
+        {
+          "edge": "save",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "ok"
+        },
+        {
+          "edge": "query",
+          "count": 3,
+          "duration": 1800,
+          "stagger": 600,
+          "color": "accent"
+        },
+        {
+          "edge": "query",
+          "count": 2,
+          "duration": 1800,
+          "stagger": 900,
+          "color": "warn",
+          "direction": "reverse"
+        }
+      ]
+    }
+  },
+  "level": "intermediate",
+  "minutes": 10,
+  "tags": [
+    "elasticsearch",
+    "search",
+    "lucene",
+    "refresh",
+    "bm25",
+    "inverted-index"
+  ],
+  "stage": {
+    "width": 1240,
+    "height": 730,
+    "nodes": [
+      {
+        "id": "writer",
+        "label": "등록 서비스",
+        "icon": "server",
+        "x": 60,
+        "y": 113,
+        "w": 170,
+        "h": 92,
+        "sub": "상품 저장·색인"
+      },
+      {
+        "id": "db",
+        "label": "상품 DB",
+        "icon": "database",
+        "x": 381,
+        "y": 113,
+        "w": 170,
+        "h": 92,
+        "sub": "원본 데이터"
+      },
+      {
+        "id": "viewer",
+        "label": "검색 사용자",
+        "icon": "user",
+        "x": 60,
+        "y": 368,
+        "w": 170,
+        "h": 92,
+        "sub": "상품을 찾는 고객"
+      },
+      {
+        "id": "search",
+        "label": "Elasticsearch",
+        "icon": "server",
+        "x": 377,
+        "y": 365,
+        "w": 200,
+        "h": 92,
+        "sub": "Index · GET · Search"
+      },
+      {
+        "id": "lookup",
+        "label": "문서 조회",
+        "icon": "table",
+        "x": 60,
+        "y": 588,
+        "w": 170,
+        "h": 92,
+        "sub": "GET /_doc/D1"
+      },
+      {
+        "id": "buffer",
+        "label": "색인 버퍼",
+        "icon": "tray",
+        "x": 706,
+        "y": 113,
+        "w": 170,
+        "h": 92,
+        "sub": "아직 검색에 안 보임"
+      },
+      {
+        "id": "segments",
+        "label": "검색 세그먼트",
+        "icon": "table",
+        "x": 1025,
+        "y": 112,
+        "w": 170,
+        "h": 92,
+        "sub": "Lucene 검색 뷰"
+      },
+      {
+        "id": "analyzer",
+        "label": "Analyzer",
+        "icon": "chip",
+        "x": 704,
+        "y": 360,
+        "w": 170,
+        "h": 92,
+        "sub": "텍스트 → 토큰"
+      },
+      {
+        "id": "tokens",
+        "label": "검색어 토큰",
+        "icon": "tray",
+        "x": 1025,
+        "y": 360,
+        "w": 170,
+        "h": 92,
+        "sub": "무선 · 마우스"
+      },
+      {
+        "id": "postings",
+        "label": "Postings",
+        "icon": "table",
+        "x": 696,
+        "y": 585,
+        "w": 225,
+        "h": 92,
+        "sub": "무선: D1,D2 / 마우스: D1,D3"
+      },
+      {
+        "id": "docs",
+        "label": "검색 결과",
+        "icon": "tray",
+        "x": 1025,
+        "y": 585,
+        "w": 170,
+        "h": 92,
+        "sub": "D1 · D2 · D3"
+      },
+      {
+        "id": "rank",
+        "label": "BM25 점수",
+        "icon": "chip",
+        "x": 377,
+        "y": 587,
+        "w": 170,
+        "h": 92,
+        "sub": "예시 순위: D1 먼저"
+      }
+    ],
+    "edges": [
+      {
+        "id": "save",
+        "from": "writer",
+        "to": "db",
+        "label": "원본 커밋",
+        "kind": "data"
+      },
+      {
+        "id": "index",
+        "from": "writer",
+        "to": "search",
+        "label": "색인 API",
+        "kind": "sync"
+      },
+      {
+        "id": "q",
+        "from": "viewer",
+        "to": "search",
+        "label": "Search 요청",
+        "kind": "sync"
+      },
+      {
+        "id": "get",
+        "from": "lookup",
+        "to": "search",
+        "label": "GET D1",
+        "kind": "sync"
+      },
+      {
+        "id": "index-buffer",
+        "from": "search",
+        "to": "buffer",
+        "label": "문서 기록",
+        "kind": "data"
+      },
+      {
+        "id": "refresh",
+        "from": "buffer",
+        "to": "segments",
+        "label": "Refresh",
+        "kind": "data"
+      },
+      {
+        "id": "read-segments",
+        "from": "search",
+        "to": "segments",
+        "label": "검색 뷰 읽기",
+        "kind": "data"
+      },
+      {
+        "id": "analyze",
+        "from": "search",
+        "to": "analyzer",
+        "label": "질의 분석",
+        "kind": "data"
+      },
+      {
+        "id": "tokenize",
+        "from": "analyzer",
+        "to": "tokens",
+        "label": "무선 · 마우스",
+        "kind": "data"
+      },
+      {
+        "id": "terms",
+        "from": "tokens",
+        "to": "postings",
+        "label": "term 조회",
+        "kind": "data"
+      },
+      {
+        "id": "candidate",
+        "from": "postings",
+        "to": "search",
+        "label": "후보 문서 ID",
+        "kind": "data"
+      },
+      {
+        "id": "result",
+        "from": "search",
+        "to": "docs",
+        "label": "결과 반환",
+        "kind": "data"
+      },
+      {
+        "id": "score",
+        "from": "search",
+        "to": "rank",
+        "label": "관련도 계산",
+        "kind": "data"
+      },
+      {
+        "id": "rank-docs",
+        "from": "rank",
+        "to": "docs",
+        "label": "점수순 정렬",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "visible",
+      "label": "보이는 신상품 · 예시",
+      "unit": "개",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "higher",
+      "hint": "그림에서 새로 넣은 D1·D4 중 검색에 노출된 개수입니다."
+    },
+    {
+      "id": "pending",
+      "label": "Refresh 대기 · 예시",
+      "unit": "개",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower",
+      "hint": "색인 성공 후 아직 검색에 보이지 않는 새 문서입니다."
+    },
+    {
+      "id": "hits",
+      "label": "실행한 질의의 결과 · 예시",
+      "unit": "개",
+      "format": "int",
+      "max": 3,
+      "betterWhen": "higher",
+      "hint": "그림의 질의에서 반환한 문서 개수입니다. 검색을 실행하지 않은 장면은 0입니다."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "DB에만 저장",
+      "title": "검색에 문서가 안 넘어왔다",
+      "subtitle": "원본 저장과 검색 색인은 별개",
+      "narrative": "등록 서비스가 상품 D1을 DB에 저장했지만 아직 Elasticsearch에는 쓰지 않았어요. 검색은 D1을 모르는 상태이므로 이때 Refresh를 해도 D1이 나타나지 않아요.",
+      "keyIdea": "원본 DB에만 있는 데이터는 Refresh만 해서는 Elasticsearch에 생기지 않아요.",
+      "learn": [
+        "검색엔진에 문서가 도착했는지 먼저 확인하기"
+      ],
+      "nodes": {
+        "writer": "active",
+        "db": "ok",
+        "viewer": "active",
+        "search": "error",
+        "lookup": "idle",
+        "buffer": "idle",
+        "segments": "idle",
+        "analyzer": "idle",
+        "tokens": "idle",
+        "postings": "idle",
+        "docs": "idle",
+        "rank": "idle"
+      },
+      "edges": {
+        "save": "ok",
+        "index": "idle",
+        "q": "warn",
+        "get": "idle",
+        "index-buffer": "idle",
+        "refresh": "idle",
+        "read-segments": "idle",
+        "analyze": "idle",
+        "tokenize": "idle",
+        "terms": "idle",
+        "candidate": "idle",
+        "result": "idle",
+        "score": "idle",
+        "rank-docs": "idle"
+      },
+      "packets": [
+        {
+          "edge": "save",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "ok"
+        },
+        {
+          "edge": "q",
+          "count": 2,
+          "duration": 1300,
+          "stagger": 650,
+          "color": "accent"
+        },
+        {
+          "edge": "q",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "warn",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "visible": 0,
+        "pending": 0,
+        "hits": 0
+      },
+      "highlights": [
+        "search"
+      ],
+      "callouts": [
+        {
+          "node": "search",
+          "text": "색인 요청 전",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 2,
+      "shortTitle": "색인 성공",
+      "title": "색인에 성공했는데 검색은 아직이다",
+      "subtitle": "Realtime GET ≠ Search",
+      "narrative": "이번에는 색인 API가 D1 기록을 성공으로 응답했어요. 문서 ID로 보내는 기본 실시간 GET은 방금 쓴 D1을 읽을 수 있지만, 일반 검색은 Refresh 전에는 D1이 보이지 않을 수 있어요. 기본 request 내구성 설정에서는 성공 응답 전에 translog를 디스크에 동기화하지만, 그 동작이 검색을 여는 Refresh는 아니에요.",
+      "keyIdea": "색인 응답 성공은 곧바로 검색 결과에 나타난다는 뜻이 아니에요.",
+      "learn": [
+        "실시간 GET과 검색 가시성의 차이 구분하기"
+      ],
+      "nodes": {
+        "writer": "ok",
+        "db": "idle",
+        "viewer": "active",
+        "search": "warn",
+        "lookup": "active",
+        "buffer": "active",
+        "segments": "idle",
+        "analyzer": "idle",
+        "tokens": "idle",
+        "postings": "idle",
+        "docs": "idle",
+        "rank": "idle"
+      },
+      "edges": {
+        "save": "idle",
+        "index": "ok",
+        "q": "warn",
+        "get": "ok",
+        "index-buffer": "active",
+        "refresh": "idle",
+        "read-segments": "idle",
+        "analyze": "idle",
+        "tokenize": "idle",
+        "terms": "idle",
+        "candidate": "idle",
+        "result": "idle",
+        "score": "idle",
+        "rank-docs": "idle"
+      },
+      "packets": [
+        {
+          "edge": "index",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "ok"
+        },
+        {
+          "edge": "index-buffer",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "get",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "get",
+          "count": 1,
+          "duration": 1120,
+          "stagger": 1120,
+          "color": "ok",
+          "direction": "reverse"
+        },
+        {
+          "edge": "q",
+          "count": 1,
+          "duration": 1220,
+          "stagger": 1220,
+          "color": "warn",
+          "direction": "reverse"
+        },
+        {
+          "edge": "q",
+          "count": 1,
+          "duration": 1300,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "visible": 0,
+        "pending": 1,
+        "hits": 0
+      },
+      "highlights": [
+        "buffer"
+      ],
+      "callouts": [
+        {
+          "node": "buffer",
+          "text": "GET 가능 · 검색 대기",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "shortTitle": "Refresh",
+      "title": "새 세그먼트가 검색에 열린다",
+      "subtitle": "Near real-time",
+      "narrative": "Refresh로 Lucene의 새 세그먼트를 검색할 수 있게 열어요. 같은 검색을 다시 하면 이제 D1이 보입니다. Refresh는 검색에 보이게 하는 단계이지 Lucene 커밋이나 장애 복구 보장을 확인하는 단계가 아니에요.",
+      "keyIdea": "Refresh는 검색 가시성을 바꿔요. 데이터 내구성은 별개로 확인해야 해요.",
+      "learn": [
+        "Refresh와 디스크 커밋의 역할 구분하기"
+      ],
+      "nodes": {
+        "writer": "idle",
+        "db": "idle",
+        "viewer": "active",
+        "search": "ok",
+        "lookup": "idle",
+        "buffer": "ok",
+        "segments": "active",
+        "analyzer": "idle",
+        "tokens": "idle",
+        "postings": "idle",
+        "docs": "idle",
+        "rank": "idle"
+      },
+      "edges": {
+        "save": "idle",
+        "index": "idle",
+        "q": "ok",
+        "get": "idle",
+        "index-buffer": "idle",
+        "refresh": "active",
+        "read-segments": "ok",
+        "analyze": "idle",
+        "tokenize": "idle",
+        "terms": "idle",
+        "candidate": "idle",
+        "result": "idle",
+        "score": "idle",
+        "rank-docs": "idle"
+      },
+      "packets": [
+        {
+          "edge": "refresh",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "read-segments",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "ok"
+        },
+        {
+          "edge": "q",
+          "count": 1,
+          "duration": 1200,
+          "stagger": 1200,
+          "color": "ok",
+          "direction": "reverse"
+        },
+        {
+          "edge": "q",
+          "count": 1,
+          "duration": 1300,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "visible": 1,
+        "pending": 0,
+        "hits": 1
+      },
+      "highlights": [
+        "segments"
+      ],
+      "callouts": [
+        {
+          "node": "segments",
+          "text": "검색 가능",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "shortTitle": "텍스트 분석",
+      "title": "무선 마우스를 두 검색어로 나눈다",
+      "subtitle": "Analyzer",
+      "narrative": "예시 분석기는 상품명과 질의의 “무선 마우스”를 “무선”, “마우스” 두 토큰으로 나눠요. 이 장면은 분석 결과를 미리 보여주며 아직 이 두 토큰으로 검색은 실행하지 않았어요.",
+      "keyIdea": "Analyzer는 원문을 색인하고 질의할 수 있는 토큰으로 바꿔요.",
+      "learn": [
+        "색인할 때와 질의할 때 어떤 토큰이 나오는지 확인하기"
+      ],
+      "nodes": {
+        "writer": "idle",
+        "db": "idle",
+        "viewer": "active",
+        "search": "active",
+        "lookup": "idle",
+        "buffer": "idle",
+        "segments": "idle",
+        "analyzer": "active",
+        "tokens": "ok",
+        "postings": "idle",
+        "docs": "idle",
+        "rank": "idle"
+      },
+      "edges": {
+        "save": "idle",
+        "index": "idle",
+        "q": "active",
+        "get": "idle",
+        "index-buffer": "idle",
+        "refresh": "idle",
+        "read-segments": "idle",
+        "analyze": "active",
+        "tokenize": "ok",
+        "terms": "idle",
+        "candidate": "idle",
+        "result": "idle",
+        "score": "idle",
+        "rank-docs": "idle"
+      },
+      "packets": [
+        {
+          "edge": "q",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "analyze",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "tokenize",
+          "count": 2,
+          "duration": 1300,
+          "stagger": 650,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "visible": 1,
+        "pending": 0,
+        "hits": 0
+      },
+      "highlights": [
+        "tokens"
+      ],
+      "callouts": [
+        {
+          "node": "tokens",
+          "text": "무선 · 마우스",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 5,
+      "shortTitle": "역색인",
+      "title": "단어마다 문서 번호를 찾아 교집합을 구한다",
+      "subtitle": "Inverted Index · Postings",
+      "narrative": "예시 문서는 D1=무선 마우스, D2=무선 키보드, D3=유선 마우스예요. “무선”에서 D1·D2, “마우스”에서 D1·D3을 찾아요. 두 단어를 모두 요구하는 AND 질의라면 교집합 D1만 결과에 남습니다.",
+      "keyIdea": "역색인은 검색어에서 문서 ID 목록으로 바로 가는 구조예요.",
+      "learn": [
+        "토큰별 문서 목록의 교집합을 눈으로 확인하기"
+      ],
+      "nodes": {
+        "writer": "idle",
+        "db": "idle",
+        "viewer": "idle",
+        "search": "ok",
+        "lookup": "idle",
+        "buffer": "idle",
+        "segments": "idle",
+        "analyzer": "idle",
+        "tokens": "active",
+        "postings": "active",
+        "docs": "ok",
+        "rank": "idle"
+      },
+      "edges": {
+        "save": "idle",
+        "index": "idle",
+        "q": "idle",
+        "get": "idle",
+        "index-buffer": "idle",
+        "refresh": "idle",
+        "read-segments": "idle",
+        "analyze": "idle",
+        "tokenize": "idle",
+        "terms": "ok",
+        "candidate": "active",
+        "result": "ok",
+        "score": "idle",
+        "rank-docs": "idle"
+      },
+      "packets": [
+        {
+          "edge": "terms",
+          "count": 2,
+          "duration": 1300,
+          "stagger": 650,
+          "color": "accent"
+        },
+        {
+          "edge": "candidate",
+          "count": 2,
+          "duration": 1300,
+          "stagger": 650,
+          "color": "accent"
+        },
+        {
+          "edge": "result",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "visible": 1,
+        "pending": 0,
+        "hits": 1
+      },
+      "highlights": [
+        "postings"
+      ],
+      "callouts": [
+        {
+          "node": "postings",
+          "text": "AND → D1",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "shortTitle": "관련도 순위",
+      "title": "후보를 찾은 뒤 점수로 정렬한다",
+      "subtitle": "BM25",
+      "narrative": "이번에는 하나의 검색어만 포함해도 되는 OR 질의라 후보가 D1·D2·D3 세 개로 늘어요. 이 예시에서는 두 검색어가 함께 있는 D1이 먼저 오지만, 실제 BM25는 용어 빈도와 희소성, 필드 길이 등도 고려하므로 항상 같은 순위는 아니에요.",
+      "keyIdea": "Postings는 후보를 찾고, BM25는 후보의 관련도 점수를 계산해요.",
+      "learn": [
+        "검색 후보와 관련도 점수의 역할을 나누기"
+      ],
+      "nodes": {
+        "writer": "idle",
+        "db": "idle",
+        "viewer": "active",
+        "search": "active",
+        "lookup": "idle",
+        "buffer": "idle",
+        "segments": "idle",
+        "analyzer": "idle",
+        "tokens": "idle",
+        "postings": "idle",
+        "docs": "ok",
+        "rank": "active"
+      },
+      "edges": {
+        "save": "idle",
+        "index": "idle",
+        "q": "active",
+        "get": "idle",
+        "index-buffer": "idle",
+        "refresh": "idle",
+        "read-segments": "idle",
+        "analyze": "idle",
+        "tokenize": "idle",
+        "terms": "idle",
+        "candidate": "idle",
+        "result": "idle",
+        "score": "active",
+        "rank-docs": "ok"
+      },
+      "packets": [
+        {
+          "edge": "q",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "score",
+          "count": 3,
+          "duration": 1300,
+          "stagger": 433,
+          "color": "accent"
+        },
+        {
+          "edge": "rank-docs",
+          "count": 3,
+          "duration": 1300,
+          "stagger": 433,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "visible": 1,
+        "pending": 0,
+        "hits": 3
+      },
+      "highlights": [
+        "rank"
+      ],
+      "callouts": [
+        {
+          "node": "rank",
+          "text": "예시: D1이 1위",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "shortTitle": "노출까지 기다림",
+      "title": "저장 직후 꼭 보여야 하는 요청만 기다린다",
+      "subtitle": "refresh=wait_for",
+      "narrative": "상품 D4는 등록 직후 사용자가 검색 화면으로 돌아오는 흐름이에요. 이 색인 요청에 refresh=wait_for를 붙여 변경분이 Refresh로 보일 때 응답해요. 응답은 더 늦어질 수 있으므로 이 보장이 필요한 요청에만 써요.",
+      "keyIdea": "refresh=wait_for는 보통 직접 Refresh를 강제하지 않고 다음 Refresh를 기다려요.",
+      "learn": [
+        "왜 매 쓰기마다 즉시 Refresh를 강제하지 않는지 설명하기"
+      ],
+      "nodes": {
+        "writer": "active",
+        "db": "idle",
+        "viewer": "idle",
+        "search": "warn",
+        "lookup": "idle",
+        "buffer": "active",
+        "segments": "ok",
+        "analyzer": "idle",
+        "tokens": "idle",
+        "postings": "idle",
+        "docs": "idle",
+        "rank": "idle"
+      },
+      "edges": {
+        "save": "idle",
+        "index": "active",
+        "q": "idle",
+        "get": "idle",
+        "index-buffer": "active",
+        "refresh": "ok",
+        "read-segments": "idle",
+        "analyze": "idle",
+        "tokenize": "idle",
+        "terms": "idle",
+        "candidate": "idle",
+        "result": "idle",
+        "score": "idle",
+        "rank-docs": "idle"
+      },
+      "packets": [
+        {
+          "edge": "index",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "index-buffer",
+          "count": 1,
+          "duration": 1300,
+          "stagger": 1300,
+          "color": "accent"
+        },
+        {
+          "edge": "refresh",
+          "count": 1,
+          "duration": 1650,
+          "stagger": 1650,
+          "color": "ok"
+        },
+        {
+          "edge": "index",
+          "count": 1,
+          "duration": 1900,
+          "stagger": 1900,
+          "color": "ok",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "visible": 2,
+        "pending": 0,
+        "hits": 0
+      },
+      "highlights": [
+        "search"
+      ],
+      "callouts": [
+        {
+          "node": "search",
+          "text": "응답은 Refresh 뒤",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    }
+  ]
+}
