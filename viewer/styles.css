@@ -413,9 +413,11 @@ kbd {
   pointer-events: none;
   transition: fill .35s;
 }
-.e-active .edge-label, .e-ok .edge-label { fill: var(--text-soft); }
-.e-warn .edge-label { fill: var(--warn); }
-.e-error .edge-label { fill: var(--error); }
+.e-active .edge-label, .e-ok .edge-label,
+.edge-label.e-active, .edge-label.e-ok { fill: var(--text-soft); }
+.e-warn .edge-label, .edge-label.e-warn { fill: var(--warn); }
+.e-error .edge-label, .edge-label.e-error { fill: var(--error); }
+.edge-label.e-idle { fill: var(--muted); opacity: .55; }
 
 /* --- nodes --- */
 
