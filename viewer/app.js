@@ -1034,7 +1034,7 @@
       brand: $("#brand")
     };
 
-    if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc);
+    if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc, {icons: ICONS, nodeCenter: nodeCenter, edgeGeometry: edgeGeometry, bezierPoint: bezierPoint, placeEdgeLabel: placeEdgeLabel, labelLines: labelLines});
     try { if (localStorage.getItem(VIEW_KEY) === "2d") viewMode = "2d"; } catch (_) {}
     var savedTheme = null;
     try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
