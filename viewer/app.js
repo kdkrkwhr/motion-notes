@@ -13,7 +13,7 @@
   var VIEW_KEY = "ils.view.v1";
   var iso = null, isoOn = false, viewMode = "3d", activeChapter = null;
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "5"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "6"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -817,11 +817,11 @@
     var total = state.lesson.steps.length;
     var html = "";
     var focused = els.dots.contains(document.activeElement);
-    var short = ["DNS 조회", "TLS 연결", "요청 전달", "캐시 조회", "DB 조회", "캐시 적중"];
     for (var i = 0; i < total; i++) {
       var cls = "dot" + (i === state.step ? " active" : i < state.step ? " done" : "");
-      var title = state.lesson.steps[i].title;
-      var label = state.lesson.id === "http-request-journey" ? short[i] || title : title;
+      var step = state.lesson.steps[i];
+      var title = step.title;
+      var label = step.shortTitle || title;
       html += '<button type="button" class="' + cls + '" data-step="' + i + '"' +
         (i === state.step ? ' aria-current="step"' : '') + ' title="' + esc(title) + '">' +
         '<span class="step-index">' + (i + 1) + '</span><span class="step-label">' + esc(label) + '</span></button>';

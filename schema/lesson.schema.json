@@ -201,6 +201,7 @@
       "properties": {
         "n": { "type": "integer", "minimum": 1, "maximum": 16 },
         "title": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "shortTitle": { "type": "string", "minLength": 2, "maxLength": 16, "description": "단계 이동 버튼의 짧은 제목. 생략 시 title을 표시한다." },
         "subtitle": { "type": "string", "minLength": 2, "maxLength": 120 },
         "narrative": { "type": "string", "minLength": 20, "maxLength": 1200 },
         "keyIdea": { "type": "string", "minLength": 8, "maxLength": 300 },

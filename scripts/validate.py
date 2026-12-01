@@ -338,6 +338,10 @@ def check_lesson(path: pathlib.Path, where: str, report: Report) -> None:
         for key in ("title", "narrative", "keyIdea"):
             if not str(step[key]).strip():
                 report.err(sw, f"'{key}'가 비어 있습니다")
+        if "shortTitle" in step:
+            short_title = step["shortTitle"]
+            if not isinstance(short_title, str) or not 2 <= len(short_title.strip()) <= 16 or short_title.strip() != short_title or len(short_title.splitlines()) != 1:
+                report.err(sw, "shortTitle은 앞뒤 공백이나 줄바꿈 없이 2~16자여야 합니다")
         if len(step["narrative"]) < 20:
             report.err(sw, "narrative가 너무 짧습니다 (20자 이상)")
 
