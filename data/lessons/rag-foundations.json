@@ -1,6 +1,6 @@
 {
   "id": "rag-foundations",
-  "title": "RAG의 기본 흐름",
+  "title": "RAG",
   "subtitle": "문서를 먼저 찾아 근거로 답하고, 없으면 보류한다",
   "summary": "가상의 반품 안내에 질의합니다. 문서를 넣는 작업과 질문에 답하는 작업을 나누고, 검색 결과와 실제 근거를 구분합니다.",
   "level": "beginner",

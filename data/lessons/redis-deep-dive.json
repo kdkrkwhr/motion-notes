@@ -1,6 +1,6 @@
 {
   "id": "redis-deep-dive",
-  "title": "Redis 캐시: 5ms의 응답과 오래된 데이터 사이",
+  "title": "Redis",
   "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
   "summary": "캐시를 붙이면 조회는 빨라지지만, 그 순간부터 '언제 낡는가'를 관리해야 합니다. 캐시 미스 경로와 만료 폭주, 재계산 잠금, 쓰기 순서, LRU eviction까지 일곱 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
   "level": "intermediate",

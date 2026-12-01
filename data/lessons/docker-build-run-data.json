@@ -1,6 +1,6 @@
 {
   "id": "docker-build-run-data",
-  "title": "Docker: 이미지를 다시 배포하면 뭐가 남을까?",
+  "title": "Docker",
   "subtitle": "Dockerfile · 이미지 · 컨테이너 · 볼륨",
   "summary": "이미지를 만들고 컨테이너를 띄운 뒤 재생성 시 데이터가 사라지는 이유를 살펴봅니다. 숫자는 한 컨테이너 실습의 가상 예시입니다.",
   "level": "intermediate",

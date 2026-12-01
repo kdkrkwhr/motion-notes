@@ -1,6 +1,6 @@
 {
   "id": "homomorphic-encryption",
-  "title": "데이터 암호화와 동형암호",
+  "title": "동형암호",
   "subtitle": "평문을 열지 않고 합계를 계산할 수 있을까?",
   "summary": "두 입력의 가상 합계 7+5를 따라갑니다. 보호하는 구간, 정수 연산과 근사 연산, 그리고 합계 공개가 남기는 위험을 구분합니다.",
   "level": "intermediate",

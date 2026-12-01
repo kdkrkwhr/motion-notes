@@ -1,6 +1,6 @@
 {
   "id": "rest-api-design-levels",
-  "title": "REST API 설계 원칙과 레벨",
+  "title": "REST API",
   "subtitle": "행동 호출에서 리소스·HTTP 의미·행동 링크까지",
   "summary": "가상 예약 API를 예로 성숙도 모델 0~3단계를 따라갑니다. REST의 아키텍처 제약과는 별개이며, 카운터는 장면의 가상 예시입니다.",
   "level": "intermediate",

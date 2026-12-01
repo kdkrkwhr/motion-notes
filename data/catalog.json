@@ -112,7 +112,7 @@
       "lessons": [
         {
           "id": "docker-build-run-data",
-          "title": "Docker: 이미지를 다시 배포하면 뭐가 남을까?",
+          "title": "Docker",
           "subtitle": "Dockerfile · 이미지 · 컨테이너 · 볼륨",
           "level": "intermediate",
           "minutes": 9,
@@ -120,7 +120,7 @@
         },
         {
           "id": "ghcr-image-registry",
-          "title": "GHCR: 같은 이름인데 이미지가 왜 달라질까?",
+          "title": "GHCR",
           "subtitle": "이미지 저장소 · 권한 · 태그 · Digest",
           "level": "intermediate",
           "minutes": 9,
@@ -128,7 +128,7 @@
         },
         {
           "id": "terraform-iac-state",
-          "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
+          "title": "Terraform",
           "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
           "level": "advanced",
           "minutes": 15,
@@ -136,7 +136,7 @@
         },
         {
           "id": "eks-pod-rollout",
-          "title": "EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?",
+          "title": "EKS",
           "subtitle": "관리형 Control Plane · 스케줄링 · Readiness · 롤아웃",
           "level": "intermediate",
           "minutes": 9,
@@ -144,11 +144,19 @@
         },
         {
           "id": "cicd-docker-eks-elb",
-          "title": "코드 푸시에서 트래픽 전환까지",
+          "title": "CI/CD",
           "subtitle": "Docker · GHCR · EKS 롤링 배포 · ALB 헬스체크",
           "level": "intermediate",
           "minutes": 14,
           "path": "data/lessons/cicd-docker-eks-elb.json"
+        },
+        {
+          "id": "prometheus-grafana",
+          "title": "Prometheus & Grafana",
+          "subtitle": "지표 수집 · 시계열 · 대시보드 · 알림",
+          "level": "beginner",
+          "minutes": 9,
+          "path": "data/lessons/prometheus-grafana.json"
         }
       ]
     },
@@ -160,7 +168,7 @@
       "lessons": [
         {
           "id": "olap-duckdb",
-          "title": "OLAP와 DuckDB",
+          "title": "DuckDB",
           "subtitle": "한 건의 주문과 한 달의 매출은 읽는 방식이 다르다",
           "level": "beginner",
           "minutes": 8,
@@ -168,7 +176,7 @@
         },
         {
           "id": "homomorphic-encryption",
-          "title": "데이터 암호화와 동형암호",
+          "title": "동형암호",
           "subtitle": "평문을 열지 않고 합계를 계산할 수 있을까?",
           "level": "intermediate",
           "minutes": 8,
@@ -176,7 +184,7 @@
         },
         {
           "id": "rag-foundations",
-          "title": "RAG의 기본 흐름",
+          "title": "RAG",
           "subtitle": "문서를 먼저 찾아 근거로 답하고, 없으면 보류한다",
           "level": "beginner",
           "minutes": 8,
@@ -192,7 +200,7 @@
       "lessons": [
         {
           "id": "local-agent-serving",
-          "title": "로컬 LLM에서 에이전트까지",
+          "title": "Local LLM",
           "subtitle": "Loopback · 스트리밍 · 요청 제한 · 도구 권한",
           "level": "intermediate",
           "minutes": 8,
@@ -200,7 +208,7 @@
         },
         {
           "id": "sft-dpo-learning",
-          "title": "SFT와 DPO는 무엇을 다르게 배우나",
+          "title": "SFT/DPO",
           "subtitle": "정답 예시 · 선호 쌍 · 품질 회귀",
           "level": "intermediate",
           "minutes": 8,
@@ -208,7 +216,7 @@
         },
         {
           "id": "llm-lora-vllm-gpu-serving",
-          "title": "도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙",
+          "title": "LoRA 학습·서빙",
           "subtitle": "프롬프트의 한계에서 vLLM 연속 배칭 · 동적 어댑터까지 8장면",
           "level": "advanced",
           "minutes": 15,
@@ -216,7 +224,7 @@
         },
         {
           "id": "model-evaluation-f1",
-          "title": "F1은 오탐과 누락을 어떻게 볼까",
+          "title": "F1 검사",
           "subtitle": "고정 Holdout · Precision · Recall · 임곗값",
           "level": "intermediate",
           "minutes": 8,
@@ -232,7 +240,7 @@
       "lessons": [
         {
           "id": "rest-api-design-levels",
-          "title": "REST API 설계 원칙과 레벨",
+          "title": "REST API",
           "subtitle": "행동 호출에서 리소스·HTTP 의미·행동 링크까지",
           "level": "intermediate",
           "minutes": 10,
@@ -240,7 +248,7 @@
         },
         {
           "id": "transaction-isolation-levels",
-          "title": "트랜잭션 격리 수준",
+          "title": "트랜잭션",
           "subtitle": "PostgreSQL에서 스냅샷·갱신·직렬화 실패 비교",
           "level": "intermediate",
           "minutes": 10,
@@ -248,7 +256,7 @@
         },
         {
           "id": "msa-communication-patterns",
-          "title": "MSA 통신: 타임아웃이 전파되는 순간",
+          "title": "MSA",
           "subtitle": "동기 호출 체인 · 연쇄 실패 · 서킷브레이커 · 비동기 이벤트",
           "level": "advanced",
           "minutes": 15,
@@ -256,7 +264,7 @@
         },
         {
           "id": "async-event-architecture",
-          "title": "비동기와 이벤트 기반 아키텍처",
+          "title": "EDA (Event Driven Architecture)",
           "subtitle": "작업 큐에서 시작해 구독별 완료까지 추적한다",
           "level": "intermediate",
           "minutes": 10,
@@ -264,7 +272,7 @@
         },
         {
           "id": "kafka-deep-dive",
-          "title": "Kafka: 주문 이벤트가 밀리지 않게",
+          "title": "Kafka",
           "subtitle": "토픽 · 파티션 · 키 해싱 · 리밸런싱 · 오프셋 · 랙",
           "level": "intermediate",
           "minutes": 14,
@@ -272,7 +280,7 @@
         },
         {
           "id": "redis-deep-dive",
-          "title": "Redis 캐시: 5ms의 응답과 오래된 데이터 사이",
+          "title": "Redis",
           "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
           "level": "intermediate",
           "minutes": 13,

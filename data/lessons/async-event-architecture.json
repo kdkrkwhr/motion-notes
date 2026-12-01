@@ -1,6 +1,6 @@
 {
   "id": "async-event-architecture",
-  "title": "비동기와 이벤트 기반 아키텍처",
+  "title": "EDA (Event Driven Architecture)",
   "subtitle": "작업 큐에서 시작해 구독별 완료까지 추적한다",
   "summary": "주문 시 알림을 보내는 가상 시스템입니다. 비동기 실행, 작업 큐, 도메인 이벤트가 각각 해결하는 문제를 구분합니다. 수치는 장면별 가상 관측값입니다.",
   "level": "intermediate",

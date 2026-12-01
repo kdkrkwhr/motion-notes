@@ -49,24 +49,25 @@ python3 -m http.server 8080
 
 | 단원 | 레슨 | 스텝 |
 | --- | --- | --- |
-| 인프라 · 배포 | [Docker: 이미지를 다시 배포하면 뭐가 남을까?](data/lessons/docker-build-run-data.json) | 6 |
-| 인프라 · 배포 | [GHCR: 같은 이름인데 이미지가 왜 달라질까?](data/lessons/ghcr-image-registry.json) | 6 |
-| 인프라 · 배포 | [Terraform: plan이 말해 주는 인프라의 진짜 상태](data/lessons/terraform-iac-state.json) | 8 |
-| 인프라 · 배포 | [EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?](data/lessons/eks-pod-rollout.json) | 6 |
-| 인프라 · 배포 | [코드 푸시에서 트래픽 전환까지](data/lessons/cicd-docker-eks-elb.json) | 7 |
-| 데이터 · 검색 | [OLAP와 DuckDB](data/lessons/olap-duckdb.json) | 6 |
-| 데이터 · 검색 | [데이터 암호화와 동형암호](data/lessons/homomorphic-encryption.json) | 7 |
-| 데이터 · 검색 | [RAG의 기본 흐름](data/lessons/rag-foundations.json) | 6 |
-| AI · 모델 | [로컬 LLM에서 에이전트까지](data/lessons/local-agent-serving.json) | 7 |
-| AI · 모델 | [SFT와 DPO는 무엇을 다르게 배우나](data/lessons/sft-dpo-learning.json) | 7 |
-| AI · 모델 | [도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙](data/lessons/llm-lora-vllm-gpu-serving.json) | 8 |
-| AI · 모델 | [F1은 오탐과 누락을 어떻게 볼까](data/lessons/model-evaluation-f1.json) | 7 |
-| 백엔드 · 분산 처리 | [REST API 설계 원칙과 레벨](data/lessons/rest-api-design-levels.json) | 7 |
-| 백엔드 · 분산 처리 | [트랜잭션 격리 수준](data/lessons/transaction-isolation-levels.json) | 7 |
-| 백엔드 · 분산 처리 | [MSA 통신: 타임아웃이 전파되는 순간](data/lessons/msa-communication-patterns.json) | 8 |
-| 백엔드 · 분산 처리 | [비동기와 이벤트 기반 아키텍처](data/lessons/async-event-architecture.json) | 7 |
-| 백엔드 · 분산 처리 | [Kafka: 주문 이벤트가 밀리지 않게](data/lessons/kafka-deep-dive.json) | 7 |
-| 백엔드 · 분산 처리 | [Redis 캐시: 5ms의 응답과 오래된 데이터 사이](data/lessons/redis-deep-dive.json) | 7 |
+| 인프라 · 배포 | [Docker](data/lessons/docker-build-run-data.json) | 6 |
+| 인프라 · 배포 | [GHCR](data/lessons/ghcr-image-registry.json) | 6 |
+| 인프라 · 배포 | [Terraform](data/lessons/terraform-iac-state.json) | 8 |
+| 인프라 · 배포 | [EKS](data/lessons/eks-pod-rollout.json) | 6 |
+| 인프라 · 배포 | [CI/CD](data/lessons/cicd-docker-eks-elb.json) | 7 |
+| 인프라 · 배포 | [Prometheus & Grafana](data/lessons/prometheus-grafana.json) | 7 |
+| 데이터 · 검색 | [DuckDB](data/lessons/olap-duckdb.json) | 6 |
+| 데이터 · 검색 | [동형암호](data/lessons/homomorphic-encryption.json) | 7 |
+| 데이터 · 검색 | [RAG](data/lessons/rag-foundations.json) | 6 |
+| AI · 모델 | [Local LLM](data/lessons/local-agent-serving.json) | 7 |
+| AI · 모델 | [SFT/DPO](data/lessons/sft-dpo-learning.json) | 7 |
+| AI · 모델 | [LoRA 학습·서빙](data/lessons/llm-lora-vllm-gpu-serving.json) | 8 |
+| AI · 모델 | [F1 검사](data/lessons/model-evaluation-f1.json) | 7 |
+| 백엔드 · 분산 처리 | [REST API](data/lessons/rest-api-design-levels.json) | 7 |
+| 백엔드 · 분산 처리 | [트랜잭션](data/lessons/transaction-isolation-levels.json) | 7 |
+| 백엔드 · 분산 처리 | [MSA](data/lessons/msa-communication-patterns.json) | 8 |
+| 백엔드 · 분산 처리 | [EDA (Event Driven Architecture)](data/lessons/async-event-architecture.json) | 7 |
+| 백엔드 · 분산 처리 | [Kafka](data/lessons/kafka-deep-dive.json) | 7 |
+| 백엔드 · 분산 처리 | [Redis](data/lessons/redis-deep-dive.json) | 7 |
 
 ## 용어 사전
 

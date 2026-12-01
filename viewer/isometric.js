@@ -7,6 +7,7 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "prometheus-grafana":{"accent":"#ffaf6f","shots":[["user a","요청 → 앱 · /metrics로 누적 수 노출"],["prom a / b","Prometheus가 두 타깃에 /metrics 요청"],["a b / prom series","API A · API B의 샘플은 라벨별로 저장"],["series query","누적 카운터 → 평균 100 req/s"],["prom dash / operator","전체 100 req/s 중 5xx 5 req/s → 5%"],["prom rule / alerts operator","2% 초과가 5분 지속 → Firing → 담당 채널"],["a prom / b dash","B: up=0 · 트래픽이 0이라는 뜻은 아님"]]},
  "ghcr-image-registry":{"accent":"#79c8ef","shots":[["build registry","빌드 작업 → GHCR: 이미지 A 게시",{"registry":1.12}],["registry tag / a","첫 Pull: 서버 A는 이미지 A",{"a":1.12}],["build tag b / a","같은 이름, A와 B 두 버전",{"b":1.12}],["identity b registry","비공개 Pull에는 실행 쪽 인증 필요",{"identity":1.12}],["registry digest / a b","같은 Digest로 검증한 B 배포",{"b":1.12}],["registry digest / b a","직전 Digest A로 순차 교체 중",{"b":1.12}]]},
  "docker-build-run-data":{"accent":"#7fbdff","shots":[["recipe build","Dockerfile은 실행 프로세스가 아니라 레시피",{"build":1.12}],["build image / recipe","이미지가 준비돼도 앱은 아직 실행 전",{"image":1.12}],["image app client","이미지 실행과 호스트 포트 연결은 다른 설정",{"client":1.12}],["app layer / image","컨테이너를 지우면 이 파일도 함께 사라짐",{"layer":1.12}],["app volume / layer","같은 경로처럼 보여도 저장 위치는 볼륨",{"volume":1.12}],["volume newapp image / client","재생성 뒤 파일과 사용자 응답을 모두 확인",{"client":1.12}]]},
  "eks-pod-rollout":{"accent":"#84cdbf","shots":[["client plane","원하는 상태만 등록된 시점",{"plane":1.12}],["plane node / two","조건에 맞는 노드를 골라 Pod 배치",{"node":1.12}],["registry node one","이미지를 받은 뒤 프로세스가 시작됨",{"one":1.12}],["svc one / probe","Ready가 된 A부터 사용자 요청 수신",{"svc":1.12}],["svc one two / probe","준비된 A와 B 모두 트래픽 후보",{"one":1.12}],["svc one / probe two","신규 B는 제외, 준비된 기존 A가 응답",{"one":1.12}]]},
@@ -584,6 +585,24 @@ function artTransaction(c) {
     '<rect x="0" y="-22" width="29" height="16" rx="5" fill="#245665" stroke="#c9edef" stroke-width="1.3"/>'+
     '<path d="M6 -14h16m-4 -4 4 4 -4 4" fill="none" stroke="#b1eedc" stroke-width="2" stroke-linecap="round"/>';
 }
+/* A collector is a sampler; the dashboard is visibly a display. */
+function artCollector(c) {
+  return ground(c,29,10)+bxg(26,13,6,BASE)+
+    '<rect x="-27" y="-51" width="53" height="44" rx="6" fill="url(#isoGlassDark)" stroke="#dae8f7" stroke-width="1.5"/>'+
+    '<path d="M-18 -31a15 15 0 0 1 30 0" fill="none" stroke="#ffd486" stroke-width="3"/>'+
+    '<path d="M-3 -31l9 -12" stroke="#f4feff" stroke-width="2.5" stroke-linecap="round"/>'+
+    '<circle cx="-3" cy="-31" r="3.4" fill="#eef8ff"/>'+
+    '<path d="M-17 -18h14m7 0h10" stroke="'+c+'" stroke-width="3" stroke-linecap="round"/>';
+}
+function artMonitor(c) {
+  return ground(c,29,10)+bxg(23,11,5,BASE)+
+    '<path d="M-5 -25v20h10v-20" fill="url(#isoMetal)" stroke="#b9d0ed" stroke-width="1.2"/>'+
+    '<path d="M-29 -49l53 -11 7 6v32l-60 12Z" fill="url(#isoLeft)" stroke="#d8e8fa" stroke-width="1.4"/>'+
+    '<path d="M-25 -46l51 -10v31l-51 10Z" fill="#17263d" stroke="#a7b9d3" stroke-width="1.3"/>'+
+    '<path d="M-20 -34l10 -1 7 -8 8 3 14 -9" fill="none" stroke="#7cdebb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'+
+    '<path d="M-16 -24v-5m5 4v-7m6 6v-4m6 3v-8" stroke="#f4b674" stroke-width="2"/>';
+}
+
 function artTag(c) {
   return ground(c,27,8)+
     '<path d="M-18 -53H5l21 20L6 -13l-24 -24Z" fill="url(#isoGlassDark)" stroke="#d3e3f6" stroke-width="1.6"/>'+
@@ -939,11 +958,12 @@ const ART = {
   snapshot: artSnapshot, event: artEventFork, console: artAgentConsole,
   people: artPeople, custodian: artCustodian, bot: artBot, search: artSearch, document: artDocument,
   index: artIndex, checklist: artChecklist, slider: artSlider, worker: artWorker,
-  transaction: artTransaction, tag: artTag
+  transaction: artTransaction, tag: artTag, collector: artCollector, monitor: artMonitor
 };
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
+ "prometheus-grafana":{"prom":"collector","series":"log","query":"slider","dash":"monitor","rule":"checklist","alerts":"bell"},
  "ghcr-image-registry":{"registry":"registry","build":"worker","digest":"sealed","tag":"tag"},
  "docker-build-run-data":{"image":"registry","app":"container","newapp":"container","recipe":"document","client":"user"},
  "eks-pod-rollout":{"plane":"cluster","one":"container","two":"container","svc":"balancer","registry":"registry","probe":"checklist"},

@@ -1,6 +1,6 @@
 {
   "id": "model-evaluation-f1",
-  "title": "F1은 오탐과 누락을 어떻게 볼까",
+  "title": "F1 검사",
   "subtitle": "고정 Holdout · Precision · Recall · 임곗값",
   "summary": "가상 문서의 정답 조건 10개와 오답 후보 10개를 그대로 두고 임곗값만 바꾼다. 카드와 본문에 나오는 숫자는 이 예제에서 계산한 값이며 운영 성능은 아니다.",
   "level": "intermediate",

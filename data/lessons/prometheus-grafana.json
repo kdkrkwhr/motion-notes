@@ -1,0 +1,645 @@
+{
+  "id": "prometheus-grafana",
+  "title": "Prometheus & Grafana",
+  "subtitle": "지표 수집 · 시계열 · 대시보드 · 알림",
+  "summary": "Prometheus가 앱의 지표를 수집하고 Grafana가 그래프로 보여주는 과정을 일곱 장면으로 본다. Alertmanager의 역할과 수집 실패로 생긴 데이터 공백을 구분한다. 수치는 모두 가상 예시다.",
+  "level": "beginner",
+  "minutes": 9,
+  "tags": [
+    "Prometheus",
+    "Grafana",
+    "PromQL",
+    "Alertmanager"
+  ],
+  "source": {
+    "title": "AWS 인프라 · 관측",
+    "url": "https://kdkrkwhr.github.io/technology/2026/12/01/aws-spring-boot-infrastructure.html#s5"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "user",
+        "label": "사용자",
+        "icon": "user",
+        "sub": "서비스 요청",
+        "x": 90,
+        "y": 180,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "a",
+        "label": "API A",
+        "icon": "server",
+        "sub": "/metrics",
+        "x": 315,
+        "y": 90,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "b",
+        "label": "API B",
+        "icon": "server",
+        "sub": "/metrics",
+        "x": 315,
+        "y": 275,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "prom",
+        "label": "Prometheus",
+        "icon": "database",
+        "sub": "수집 · 저장 · 질의",
+        "x": 600,
+        "y": 180,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "series",
+        "label": "시계열",
+        "icon": "table",
+        "sub": "instance · code",
+        "x": 875,
+        "y": 60,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "query",
+        "label": "PromQL",
+        "icon": "chip",
+        "sub": "집계 · rate()",
+        "x": 875,
+        "y": 380,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "dash",
+        "label": "Grafana",
+        "icon": "table",
+        "sub": "대시보드",
+        "x": 1110,
+        "y": 160,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "rule",
+        "label": "알림 규칙",
+        "icon": "table",
+        "sub": "Prometheus에서 평가",
+        "x": 600,
+        "y": 430,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "alerts",
+        "label": "Alertmanager",
+        "icon": "bell",
+        "sub": "중복 제거 · 라우팅",
+        "x": 875,
+        "y": 570,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "operator",
+        "label": "운영자",
+        "icon": "user",
+        "sub": "그래프 · 알림 확인",
+        "x": 1110,
+        "y": 490,
+        "w": 184,
+        "h": 94
+      }
+    ],
+    "edges": [
+      {
+        "id": "traffic",
+        "from": "user",
+        "to": "a",
+        "label": "HTTP 요청",
+        "kind": "data"
+      },
+      {
+        "id": "scrapea",
+        "from": "prom",
+        "to": "a",
+        "label": "/metrics",
+        "kind": "data"
+      },
+      {
+        "id": "scrapeb",
+        "from": "prom",
+        "to": "b",
+        "label": "/metrics",
+        "kind": "data"
+      },
+      {
+        "id": "append",
+        "from": "prom",
+        "to": "series",
+        "label": "타임스탬프 + 라벨",
+        "kind": "data"
+      },
+      {
+        "id": "sample",
+        "from": "series",
+        "to": "query",
+        "label": "최근 5분 샘플",
+        "kind": "data"
+      },
+      {
+        "id": "request",
+        "from": "dash",
+        "to": "prom",
+        "label": "PromQL / 결과",
+        "kind": "data"
+      },
+      {
+        "id": "screen",
+        "from": "dash",
+        "to": "operator",
+        "label": "오류율 그래프",
+        "kind": "data"
+      },
+      {
+        "id": "check",
+        "from": "prom",
+        "to": "rule",
+        "label": "오류율 5%",
+        "kind": "data"
+      },
+      {
+        "id": "notify",
+        "from": "rule",
+        "to": "alerts",
+        "label": "Firing",
+        "kind": "async"
+      },
+      {
+        "id": "deliver",
+        "from": "alerts",
+        "to": "operator",
+        "label": "담당 채널",
+        "kind": "async"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "up",
+      "label": "수집 성공 타깃",
+      "unit": "개",
+      "max": 2,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "samples",
+      "label": "그림에 쌓인 앱 샘플",
+      "unit": "개",
+      "max": 12,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "firing",
+      "label": "발화한 알림 누계",
+      "unit": "개",
+      "max": 2,
+      "format": "int",
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "지표 노출",
+      "title": "앱이 지표를 노출한다",
+      "subtitle": "요청 → 앱 · /metrics로 누적 수 노출",
+      "narrative": "요청을 받는 API가 /metrics에서 누적 요청 수를 내놓습니다. Prometheus가 아직 읽지 않았으므로 노출과 저장은 별개입니다. 이 레슨의 값은 모두 가상 예시입니다.",
+      "keyIdea": "Prometheus는 지표를 수집·조회하고, Grafana는 조회 결과를 화면으로 보여준다.",
+      "learn": [
+        "Prometheus는 지표를 수집·조회하고, Grafana는 조회 결과를 화면으로 보여준다."
+      ],
+      "nodes": {
+        "user": "ok",
+        "a": "active",
+        "b": "idle",
+        "prom": "idle",
+        "series": "idle",
+        "query": "idle",
+        "dash": "idle",
+        "rule": "idle",
+        "alerts": "idle",
+        "operator": "idle"
+      },
+      "edges": {
+        "traffic": "active",
+        "scrapea": "idle",
+        "scrapeb": "idle",
+        "append": "idle",
+        "sample": "idle",
+        "request": "idle",
+        "screen": "idle",
+        "check": "idle",
+        "notify": "idle",
+        "deliver": "idle"
+      },
+      "packets": [
+        {
+          "edge": "traffic",
+          "direction": "forward",
+          "color": "accent",
+          "count": 2,
+          "duration": 1600,
+          "stagger": 600
+        }
+      ],
+      "metrics": {
+        "up": 0,
+        "samples": 0,
+        "firing": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "shortTitle": "주기적 수집",
+      "title": "Prometheus가 주기적으로 읽는다",
+      "subtitle": "Prometheus가 두 타깃에 /metrics 요청",
+      "narrative": "Prometheus가 예시 타깃 A와 B의 /metrics를 15초마다 읽습니다. 앱이 Push하는 구조가 아니고, 수집 주기와 Grafana 화면 갱신 주기는 별개입니다.",
+      "keyIdea": "일반적인 Scrape 방식에서는 수집기가 타깃에 요청한다.",
+      "learn": [
+        "일반적인 Scrape 방식에서는 수집기가 타깃에 요청한다."
+      ],
+      "nodes": {
+        "user": "idle",
+        "a": "ok",
+        "b": "ok",
+        "prom": "active",
+        "series": "idle",
+        "query": "idle",
+        "dash": "idle",
+        "rule": "idle",
+        "alerts": "idle",
+        "operator": "idle"
+      },
+      "edges": {
+        "traffic": "idle",
+        "scrapea": "active",
+        "scrapeb": "active",
+        "append": "idle",
+        "sample": "idle",
+        "request": "idle",
+        "screen": "idle",
+        "check": "idle",
+        "notify": "idle",
+        "deliver": "idle"
+      },
+      "packets": [
+        {
+          "edge": "scrapea",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "scrapeb",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        }
+      ],
+      "metrics": {
+        "up": 2,
+        "samples": 2,
+        "firing": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 3,
+      "shortTitle": "라벨과 저장",
+      "title": "지표 이름이 같아도 라벨로 나눈다",
+      "subtitle": "API A · API B의 샘플은 라벨별로 저장",
+      "narrative": "같은 http_requests_total도 instance와 code 라벨 조합이 다르면 별도 시계열입니다. Prometheus는 수집 시각과 값을 저장합니다. 사용자 ID처럼 값의 종류가 끝없이 늘어나는 정보는 지표 라벨로 넣지 않습니다.",
+      "keyIdea": "시계열은 지표 이름과 라벨 집합으로 구분된다.",
+      "learn": [
+        "시계열은 지표 이름과 라벨 집합으로 구분된다."
+      ],
+      "nodes": {
+        "user": "idle",
+        "a": "ok",
+        "b": "ok",
+        "prom": "ok",
+        "series": "active",
+        "query": "idle",
+        "dash": "idle",
+        "rule": "idle",
+        "alerts": "idle",
+        "operator": "idle"
+      },
+      "edges": {
+        "traffic": "idle",
+        "scrapea": "active",
+        "scrapeb": "active",
+        "append": "active",
+        "sample": "idle",
+        "request": "idle",
+        "screen": "idle",
+        "check": "idle",
+        "notify": "idle",
+        "deliver": "idle"
+      },
+      "packets": [
+        {
+          "edge": "scrapea",
+          "direction": "reverse",
+          "color": "accent",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "scrapeb",
+          "direction": "reverse",
+          "color": "accent",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "append",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        }
+      ],
+      "metrics": {
+        "up": 2,
+        "samples": 4,
+        "firing": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 4,
+      "shortTitle": "초당 요청",
+      "title": "누적 카운터를 초당 요청으로 바꾼다",
+      "subtitle": "누적 카운터 → 평균 100 req/s",
+      "narrative": "누적값만 보면 트래픽이 줄었는지 알기 어렵습니다. PromQL은 각 시계열에 rate(http_requests_total[5m])를 적용한 뒤 더합니다. 이 예시의 평균은 A 40, B 60으로 합계 100req/s입니다. rate()는 재시작으로 내려간 카운터도 보정합니다.",
+      "keyIdea": "카운터는 시계열별로 rate()를 적용한 뒤 집계한다.",
+      "learn": [
+        "카운터는 시계열별로 rate()를 적용한 뒤 집계한다."
+      ],
+      "nodes": {
+        "user": "idle",
+        "a": "idle",
+        "b": "idle",
+        "prom": "idle",
+        "series": "ok",
+        "query": "active",
+        "dash": "idle",
+        "rule": "idle",
+        "alerts": "idle",
+        "operator": "idle"
+      },
+      "edges": {
+        "traffic": "idle",
+        "scrapea": "idle",
+        "scrapeb": "idle",
+        "append": "idle",
+        "sample": "active",
+        "request": "idle",
+        "screen": "idle",
+        "check": "idle",
+        "notify": "idle",
+        "deliver": "idle"
+      },
+      "packets": [
+        {
+          "edge": "sample",
+          "direction": "forward",
+          "color": "accent",
+          "count": 2,
+          "duration": 1600,
+          "stagger": 600
+        }
+      ],
+      "metrics": {
+        "up": 2,
+        "samples": 6,
+        "firing": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 5,
+      "shortTitle": "대시보드",
+      "title": "Grafana에 오류율을 그린다",
+      "subtitle": "전체 100 req/s 중 5xx 5 req/s → 5%",
+      "narrative": "Grafana가 Prometheus 데이터 소스에 시간 범위가 있는 질의를 보내고 결과를 그래프로 그립니다. 예시에서 전체가 100req/s, 5xx가 5req/s이면 오류율은 5%입니다. 이는 기록된 요청에 대한 비율이지 사용자 체감 장애의 전부가 아닙니다.",
+      "keyIdea": "Grafana는 이 구성에서 앱을 직접 수집하지 않고 Prometheus를 조회한다.",
+      "learn": [
+        "Grafana는 이 구성에서 앱을 직접 수집하지 않고 Prometheus를 조회한다."
+      ],
+      "nodes": {
+        "user": "idle",
+        "a": "idle",
+        "b": "idle",
+        "prom": "ok",
+        "series": "idle",
+        "query": "idle",
+        "dash": "active",
+        "rule": "idle",
+        "alerts": "idle",
+        "operator": "ok"
+      },
+      "edges": {
+        "traffic": "idle",
+        "scrapea": "idle",
+        "scrapeb": "idle",
+        "append": "idle",
+        "sample": "idle",
+        "request": "active",
+        "screen": "active",
+        "check": "idle",
+        "notify": "idle",
+        "deliver": "idle"
+      },
+      "packets": [
+        {
+          "edge": "request",
+          "direction": "reverse",
+          "color": "accent",
+          "count": 2,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "screen",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        }
+      ],
+      "metrics": {
+        "up": 2,
+        "samples": 8,
+        "firing": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 6,
+      "shortTitle": "알림 발송",
+      "title": "조건이 유지되면 알림이 전달된다",
+      "subtitle": "2% 초과가 5분 지속 → Firing → 담당 채널",
+      "narrative": "이 예시에서는 Prometheus가 오류율 2% 초과를 평가합니다. for: 5m 동안 조건이 유지되면 Pending에서 Firing으로 바뀝니다. Alertmanager는 발화한 알림을 묶고 알맞은 수신처로 보냅니다. 대시보드를 닫아도 이 경로는 동작합니다.",
+      "keyIdea": "알림 조건을 평가하는 곳과 전달을 관리하는 곳은 다르다.",
+      "learn": [
+        "알림 조건을 평가하는 곳과 전달을 관리하는 곳은 다르다."
+      ],
+      "nodes": {
+        "user": "idle",
+        "a": "idle",
+        "b": "idle",
+        "prom": "ok",
+        "series": "idle",
+        "query": "idle",
+        "dash": "idle",
+        "rule": "warn",
+        "alerts": "active",
+        "operator": "ok"
+      },
+      "edges": {
+        "traffic": "idle",
+        "scrapea": "idle",
+        "scrapeb": "idle",
+        "append": "idle",
+        "sample": "idle",
+        "request": "idle",
+        "screen": "idle",
+        "check": "warn",
+        "notify": "warn",
+        "deliver": "warn"
+      },
+      "packets": [
+        {
+          "edge": "check",
+          "direction": "forward",
+          "color": "warn",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "notify",
+          "direction": "forward",
+          "color": "warn",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "deliver",
+          "direction": "forward",
+          "color": "warn",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        }
+      ],
+      "metrics": {
+        "up": 2,
+        "samples": 10,
+        "firing": 1
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 7,
+      "shortTitle": "수집 실패",
+      "title": "측정되지 않은 값은 0이 아니다",
+      "subtitle": "B: up=0 · 트래픽이 0이라는 뜻은 아님",
+      "narrative": "예시에서 A는 계속 수집되지만 B는 Scrape에 실패해 up{instance=\"B\"}가 0입니다. B의 요청 수가 0이라는 뜻은 아닙니다. 기존 샘플은 조회 범위와 쿼리에 따라 보일 수 있으니 Targets에서 실패 원인을 확인합니다. 카드의 알림 수는 직전 장면까지 발화한 가상 누계입니다.",
+      "keyIdea": "타깃 수집 실패, 시계열 누락, 실제 요청 0을 서로 구분한다.",
+      "learn": [
+        "타깃 수집 실패, 시계열 누락, 실제 요청 0을 서로 구분한다."
+      ],
+      "nodes": {
+        "user": "idle",
+        "a": "ok",
+        "b": "error",
+        "prom": "active",
+        "series": "idle",
+        "query": "idle",
+        "dash": "warn",
+        "rule": "idle",
+        "alerts": "idle",
+        "operator": "idle"
+      },
+      "edges": {
+        "traffic": "idle",
+        "scrapea": "ok",
+        "scrapeb": "error",
+        "append": "idle",
+        "sample": "idle",
+        "request": "active",
+        "screen": "idle",
+        "check": "idle",
+        "notify": "idle",
+        "deliver": "idle"
+      },
+      "packets": [
+        {
+          "edge": "scrapea",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "scrapeb",
+          "direction": "forward",
+          "color": "error",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        },
+        {
+          "edge": "request",
+          "direction": "reverse",
+          "color": "muted",
+          "count": 1,
+          "duration": 1600,
+          "stagger": 600
+        }
+      ],
+      "metrics": {
+        "up": 1,
+        "samples": 11,
+        "firing": 1
+      },
+      "dwell": 7500
+    }
+  ]
+}

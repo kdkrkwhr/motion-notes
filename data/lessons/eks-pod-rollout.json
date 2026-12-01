@@ -1,6 +1,6 @@
 {
   "id": "eks-pod-rollout",
-  "title": "EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?",
+  "title": "EKS",
   "subtitle": "관리형 Control Plane · 스케줄링 · Readiness · 롤아웃",
   "summary": "EKS에서 선언이 실제 서비스 트래픽이 되기까지 따라갑니다. 수치는 2개 복제본을 배포하는 가상 예시입니다.",
   "level": "intermediate",

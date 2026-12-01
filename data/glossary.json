@@ -2509,6 +2509,120 @@
       ]
     },
     {
+      "term": "Prometheus",
+      "aliases": [],
+      "shortDef": "지표를 주기적으로 수집해 시계열로 저장하고 질의하는 도구.",
+      "detail": "HTTP 엔드포인트에서 스크레이프하는 방식이 대표적이다. 여기서는 Prometheus 자체가 알림 조건도 평가한다.",
+      "lessons": [
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 1
+        },
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Scrape",
+      "aliases": [
+        "스크레이프",
+        "수집"
+      ],
+      "shortDef": "수집기가 타깃의 지표 엔드포인트를 주기적으로 읽는 동작.",
+      "detail": "스크레이프가 성공하면 해당 타깃의 up은 1, 실패하면 0이다.",
+      "lessons": [
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 2
+        },
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "시계열 라벨",
+      "aliases": [
+        "label",
+        "cardinality"
+      ],
+      "shortDef": "같은 지표의 서로 다른 소스나 분류를 나누는 이름-값 쌍.",
+      "detail": "지표 이름과 라벨 조합마다 별도 시계열이다. 값의 종류가 많은 라벨은 시계열을 빠르게 늘린다.",
+      "lessons": [
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "PromQL rate()",
+      "aliases": [
+        "PromQL",
+        "Counter"
+      ],
+      "shortDef": "최근 구간의 Counter가 초당 얼마나 늘었는지 계산한다.",
+      "detail": "Counter reset을 보정하고 초당 평균 증가율을 낸다. 여러 인스턴스를 합칠 때는 보정할 수 있도록 rate를 먼저 적용한다.",
+      "lessons": [
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Grafana",
+      "aliases": [
+        "대시보드"
+      ],
+      "shortDef": "데이터 소스에 질의해 결과를 그래프로 보여주는 도구.",
+      "detail": "이 구성에서 Grafana의 Prometheus 데이터 소스가 질의 결과를 가져온다. 화면 갱신과 Scrape는 다른 동작이다.",
+      "lessons": [
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 1
+        },
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Alertmanager",
+      "aliases": [
+        "알림",
+        "Firing",
+        "Pending"
+      ],
+      "shortDef": "Prometheus에서 넘어온 알림을 묶고 수신처로 전달한다.",
+      "detail": "알림의 조건은 Prometheus 규칙에서 평가한다. Alertmanager는 그룹화, 중복 제거, 라우팅을 맡는다.",
+      "lessons": [
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "up",
+      "aliases": [
+        "타깃 상태",
+        "No data"
+      ],
+      "shortDef": "등록된 타깃을 최근 스크레이프하는 데 성공했는지 나타낸다.",
+      "detail": "실패한 스크레이프는 0이다. 타깃이 사라져 시계열이 아예 없을 수 있으며, 어느 쪽도 요청이 없었다는 뜻은 아니다.",
+      "lessons": [
+        {
+          "lessonId": "prometheus-grafana",
+          "step": 7
+        }
+      ]
+    },
+    {
       "term": "태그 재지정",
       "aliases": [],
       "shortDef": "기존 이미지 이름을 새 이미지로 옮기는 작업입니다.",

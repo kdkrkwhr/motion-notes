@@ -4,22 +4,23 @@
 "use strict";
 
 const sets = {
+  "prometheus-grafana": ["Prometheus & Grafana","SCRAPE · QUERY · ALERT","#2b211e","#ffc285","#8bdeda","#a7b6ef","sheet","DRFLUSR",["prom","dash","rule","alerts"]],
   "ghcr-image-registry": ["GHCR","IMAGE REGISTRY","#101328","#b99cff","#48ddbc","#f4bf73","crate","DRULFS",["registry","digest","identity"]],
   "docker-build-run-data": ["Docker","CONTAINER LIFECYCLE","#0a203c","#4bacfc","#54e4dd","#f5bc78","crate","ULDRSF",["app","image","newapp"]],
-  "eks-pod-rollout": ["Amazon EKS","KUBERNETES ROLLOUT","#26182a","#ff9b53","#83b0ff","#6fe7b9","pod","RSDUFL",["plane","one","two","svc"]],
+  "eks-pod-rollout": ["EKS","KUBERNETES ROLLOUT","#26182a","#ff9b53","#83b0ff","#6fe7b9","pod","RSDUFL",["plane","one","two","svc"]],
   "terraform-iac-state": ["Terraform","DESIRED STATE","#1c1534","#c1a2ff","#6edcc9","#ffc278","sheet","UDSRLFUR",["hcl","tf","state","lock"]],
   "msa-communication-patterns": ["MSA","SERVICE BOUNDARIES","#112a33","#6edac8","#83aaff","#ffb7a1","signal","DRULFSRU",["gw","order","breaker","broker"]],
   "olap-duckdb": ["DuckDB","COLUMNAR ANALYTICS","#282318","#ffdd63","#fba381","#a2dbc1","column","DULFRS",["file","prune","batch","result"]],
   "homomorphic-encryption": ["동형암호","ENCRYPTED COMPUTE","#1c1738","#d797ff","#81cbff","#7be2b3","cipher","FDULSRD",["host","key","gate"]],
   "rag-foundations": ["RAG","RETRIEVAL + GENERATION","#102a2d","#62debb","#a6cbff","#ffcc85","sheet","URDFLS",["doc","chunk","idx","guard"]],
-  "local-agent-serving": ["로컬 에이전트","MODEL + RUNTIME","#0c2637","#63ddd9","#91a7ff","#ffb981","signal","ULFDRSU",["agent","model","queue","policy"]],
-  "sft-dpo-learning": ["SFT / DPO","TRAINING OBJECTIVES","#2c1838","#f0a2ec","#91bcff","#fcd27f","choice","URDLSFR",["sft","dpo","prefs","test"]],
-  "model-evaluation-f1": ["모델 평가 F1","CLASSIFICATION SCORECARD","#142733","#77e4a7","#6dcaff","#ffae97","score","DLFRUSL",["counts","precision","recall","f1"]],
+  "local-agent-serving": ["Local LLM","MODEL + RUNTIME","#0c2637","#63ddd9","#91a7ff","#ffb981","signal","ULFDRSU",["agent","model","queue","policy"]],
+  "sft-dpo-learning": ["SFT/DPO","TRAINING OBJECTIVES","#2c1838","#f0a2ec","#91bcff","#fcd27f","choice","URDLSFR",["sft","dpo","prefs","test"]],
+  "model-evaluation-f1": ["F1 검사","CLASSIFICATION SCORECARD","#142733","#77e4a7","#6dcaff","#ffae97","score","DLFRUSL",["counts","precision","recall","f1"]],
   "redis-deep-dive": ["Redis","CACHE PATH","#2d161f","#ff777f","#f3be72","#73d9cc","column","UDSFRLU",["redis","db"]],
-  "kafka-deep-dive": ["Apache Kafka","PARTITIONED LOG","#272039","#f0e9fb","#b9a4ff","#ffc17c","event","LRUFDSL",["topic","producer","broker"]],
-  "async-event-architecture": ["이벤트 기반","ASYNCHRONOUS DELIVERY","#2b2317","#ffbe64","#7ce3bc","#a7b9ff","event","USDLFRU",["queue","topic","worker","dead"]],
+  "kafka-deep-dive": ["Kafka","PARTITIONED LOG","#272039","#f0e9fb","#b9a4ff","#ffc17c","event","LRUFDSL",["topic","producer","broker"]],
+  "async-event-architecture": ["EDA","ASYNCHRONOUS DELIVERY","#2b2317","#ffbe64","#7ce3bc","#a7b9ff","event","USDLFRU",["queue","topic","worker","dead"]],
   "rest-api-design-levels": ["REST API","RESOURCE CONTRACT","#10263b","#72c5ff","#a8e6a3","#f5acdf","http","DUFLSDR",["booking","actions","status","store"]],
-  "transaction-isolation-levels": ["트랜잭션 격리","CONCURRENT SNAPSHOTS","#261e36","#c9acff","#f7bd76","#83e1bf","snapshot","LSUDRFL",["row","view","duty","ssi"]]
+  "transaction-isolation-levels": ["트랜잭션","CONCURRENT SNAPSHOTS","#261e36","#c9acff","#f7bd76","#83e1bf","snapshot","LSUDRFL",["row","view","duty","ssi"]]
 };
 const marks = {
   "eks-pod-rollout": {
@@ -75,7 +76,7 @@ function layout(shot, mobile, t, i) {
   const byId=Object.create(null);
   actors.forEach((id,n)=>{
     const [x,y]=pattern[n];
-    const room=t.payload==="score"||t.id==="olap-duckdb";
+    const room=t.payload==="score"||t.id==="olap-duckdb"||(t.id==="prometheus-grafana" && (i===3 || i===4));
     const xx=mobile?x:.5+(x-.5)*1.21;
     const yy=room?.27+(y-.27)*.78:y;
     byId[id]=[Math.round(width*xx),Math.round(height*yy)];
@@ -100,6 +101,8 @@ function defs(t) {
     grad("atlasFloor",mix(t.bg,t.colors[0],.15),t.bg);
 }
 function colorIndex(t,id,icon) {
+  if(t.id==="prometheus-grafana"&&id==="alerts")return 2;
+
   if(t.id==="eks-pod-rollout"&&id==="two")return 2;
   if(t.id==="ghcr-image-registry"&&/^[ab]$/.test(id))return id==="a"?1:2;
   if(t.focus.includes(id)) {
@@ -126,7 +129,7 @@ function heading(t,i,mobile,esc){
     '<rect x="22" y="19" rx="8" width="64" height="47" fill="'+brand.bg+'"/>'+
     '<image class="atlas-brand" href="'+brand.data+'" x="27" y="24" width="54" height="37" preserveAspectRatio="xMidYMid meet"/></a>';
   return out+'<text x="'+start+'" y="35" fill="'+t.colors[0]+'" font-size="'+(mobile?13:11)+'" font-weight="700" letter-spacing="1.6">'+esc(t.eyebrow)+'</text>'+
-    '<text x="'+start+'" y="62" fill="#f2f7ff" font-size="'+(mobile?26:24)+'" font-weight="790">'+esc(t.name)+'</text>'+
+    '<text x="'+start+'" y="62" fill="#f2f7ff" font-size="'+(t.id==="prometheus-grafana"?(mobile?22:23):(mobile?26:24))+'" font-weight="790">'+esc(t.name)+'</text>'+
     '<text x="28" y="87" fill="#b8cce2" font-size="'+(mobile?12:10)+'" letter-spacing="2">SCENE '+String(i+1).padStart(2,"0")+'</text></g>';
 }
 function payload(t,c) {
@@ -140,6 +143,18 @@ function payload(t,c) {
 }
 function details(t,i,w,h,mobile) {
   const y=h-(mobile?115:101);
+  if(t.id==="prometheus-grafana"&&(i===3||i===4)){
+    const x=w/2, width=mobile?428:452, y0=h-132, g=i===4;
+    const ink=g?t.colors[0]:t.colors[1], l=-width/2;
+    const line=g?"M0 32 L47 30 91 18 141 21 185 8":"M0 33 L46 28 87 18 129 14 185 3";
+    return '<g class="atlas-scorecard"><g transform="translate('+x+','+y0+')">'+
+      '<rect x="'+l+'" y="0" width="'+width+'" height="92" rx="12" fill="#181d2a" stroke="'+ink+'" stroke-opacity=".58"/>'+
+      '<g transform="translate('+(l+20)+',35)"><path d="M0 0V40H185 M0 17H185 M0 32H185" stroke="#526176" stroke-width="1" fill="none"/>'+
+      '<path d="'+line+'" stroke="'+ink+'" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>'+
+      '<text x="'+(l+20)+'" y="25" fill="#e1eafa" font-size="16">'+(g?"5xx 오류율":"누적 요청 수")+' · 예시</text>'+
+      '<text x="'+(width/2-18)+'" y="55" text-anchor="end" fill="'+ink+'" font-size="26" font-weight="760">'+(g?"5%":"100 req/s")+'</text>'+
+      '<text x="'+(width/2-18)+'" y="75" text-anchor="end" fill="#c9d2e1" font-size="13">'+(g?"5 / 100 요청/s":"A 40 + B 60")+'</text></g></g>';
+  }
   if(t.payload==="score"&&i>=1&&i<=4){
     const values=i===4?[8,3,2,7]:[6,1,4,9];
     const hues=["#79e2a8","#ff9c91","#f6c77d","#8bcdee"];

@@ -1,6 +1,6 @@
 {
   "id": "ghcr-image-registry",
-  "title": "GHCR: 같은 이름인데 이미지가 왜 달라질까?",
+  "title": "GHCR",
   "subtitle": "이미지 저장소 · 권한 · 태그 · Digest",
   "summary": "GHCR에 이미지를 올린 뒤 태그가 바뀔 때 두 서버가 다른 버전을 받는 상황을 따라갑니다. 숫자는 가상 예시의 이미지 수입니다.",
   "level": "intermediate",

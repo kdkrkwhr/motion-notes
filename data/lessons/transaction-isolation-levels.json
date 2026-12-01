@@ -1,6 +1,6 @@
 {
   "id": "transaction-isolation-levels",
-  "title": "트랜잭션 격리 수준",
+  "title": "트랜잭션",
   "subtitle": "PostgreSQL에서 스냅샷·갱신·직렬화 실패 비교",
   "summary": "가상 좌석과 당직표를 예로 SQL 표준의 허용 범위와 PostgreSQL 구현을 구분합니다. 수치는 재현 시나리오의 예시이며 벤치마크가 아닙니다.",
   "level": "intermediate",

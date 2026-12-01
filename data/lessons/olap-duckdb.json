@@ -1,6 +1,6 @@
 {
   "id": "olap-duckdb",
-  "title": "OLAP와 DuckDB",
+  "title": "DuckDB",
   "subtitle": "한 건의 주문과 한 달의 매출은 읽는 방식이 다르다",
   "summary": "가상의 주문 테이블을 하나씩 바꿔 읽습니다. 칼럼 선택, 행 그룹 건너뛰기, 묶음 연산이 각기 다른 일을 줄이는 과정을 살펴봅니다.",
   "level": "beginner",

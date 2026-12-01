@@ -1,6 +1,6 @@
 {
   "id": "terraform-iac-state",
-  "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
+  "title": "Terraform",
   "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
   "summary": "인프라를 코드로 옮기면 '지금 실제가 어떤 상태인지'를 읽는 일이 남습니다. state와 잠금, plan의 차이, apply 순서, 콘솔에서 생기는 드리프트와 복구까지 여덟 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
   "level": "advanced",

@@ -1,6 +1,6 @@
 {
   "id": "llm-lora-vllm-gpu-serving",
-  "title": "도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙",
+  "title": "LoRA 학습·서빙",
   "subtitle": "프롬프트의 한계에서 vLLM 연속 배칭 · 동적 어댑터까지 8장면",
   "summary": "프롬프트만으로 도메인 형식을 지키려던 시도가 어디서 무너지는지, LoRA 학습이 무엇을 바꾸는지, vLLM이 처리량을 어떻게 끌어올리는지 따라간다. VRAM 사이징, 어댑터 키 검증, Thinking 토큰 분리, 독립 평가까지 한 줄씩 붙여 간다.",
   "level": "advanced",
