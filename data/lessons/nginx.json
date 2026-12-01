@@ -1,0 +1,630 @@
+{
+  "id": "nginx",
+  "title": "Nginx",
+  "subtitle": "정적 파일 · 리버스 프록시 · 요청 분산 · TLS",
+  "summary": "Nginx가 같은 입구에서 정적 파일과 API를 어떻게 구분하는지 살펴보고, 여러 백엔드 분산과 TLS 종료, 502와 504의 차이를 가상의 요청으로 비교합니다.",
+  "level": "beginner",
+  "minutes": 9,
+  "tags": [
+    "Nginx",
+    "Reverse Proxy",
+    "TLS",
+    "Upstream"
+  ],
+  "source": {
+    "title": "AWS 인프라 · 애플리케이션 경로",
+    "url": "https://kdkrkwhr.github.io/technology/2026/12/01/aws-spring-boot-infrastructure.html#s3"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "browser",
+        "label": "브라우저",
+        "sub": "서비스 사용자",
+        "icon": "phone",
+        "x": 90,
+        "y": 272,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "gateway",
+        "label": "Nginx",
+        "sub": "요청 진입점 · 경로 분기",
+        "icon": "server",
+        "x": 361,
+        "y": 272,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "files",
+        "label": "정적 파일",
+        "sub": "이미지 · CSS · JavaScript",
+        "icon": "table",
+        "x": 645,
+        "y": 78,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "a",
+        "label": "백엔드 A",
+        "sub": "애플리케이션 서버",
+        "icon": "server",
+        "x": 935,
+        "y": 195,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "b",
+        "label": "백엔드 B",
+        "sub": "애플리케이션 복제본",
+        "icon": "server",
+        "x": 935,
+        "y": 421,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "cert",
+        "label": "TLS 인증서",
+        "sub": "HTTPS 연결",
+        "icon": "shield",
+        "x": 360,
+        "y": 78,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "logs",
+        "label": "오류 로그",
+        "sub": "error_log",
+        "icon": "table",
+        "x": 649,
+        "y": 520,
+        "w": 184,
+        "h": 94
+      },
+      {
+        "id": "clock",
+        "label": "타임아웃",
+        "sub": "예시 · 2초",
+        "icon": "bell",
+        "x": 1204,
+        "y": 351,
+        "w": 184,
+        "h": 94
+      }
+    ],
+    "edges": [
+      {
+        "id": "http",
+        "from": "browser",
+        "to": "gateway",
+        "label": "HTTP 요청 / 응답",
+        "kind": "sync"
+      },
+      {
+        "id": "static",
+        "from": "gateway",
+        "to": "files",
+        "label": "파일 경로",
+        "kind": "data"
+      },
+      {
+        "id": "proxya",
+        "from": "gateway",
+        "to": "a",
+        "label": "Upstream A",
+        "kind": "sync"
+      },
+      {
+        "id": "proxyb",
+        "from": "gateway",
+        "to": "b",
+        "label": "Upstream B",
+        "kind": "sync"
+      },
+      {
+        "id": "https",
+        "from": "browser",
+        "to": "gateway",
+        "label": "HTTPS",
+        "kind": "sync"
+      },
+      {
+        "id": "tls",
+        "from": "gateway",
+        "to": "cert",
+        "label": "인증서 사용",
+        "kind": "data"
+      },
+      {
+        "id": "record",
+        "from": "gateway",
+        "to": "logs",
+        "label": "오류 기록",
+        "kind": "data"
+      },
+      {
+        "id": "wait",
+        "from": "a",
+        "to": "clock",
+        "label": "응답 대기",
+        "kind": "async"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "local",
+      "label": "직접 응답 · 예시",
+      "unit": "건",
+      "max": 2,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "proxied",
+      "label": "전달 시도 · 예시",
+      "unit": "건",
+      "max": 2,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "ok",
+      "label": "성공 응답 · 예시",
+      "unit": "건",
+      "max": 2,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "wait",
+      "label": "Upstream 대기 · 예시",
+      "unit": "s",
+      "max": 2,
+      "format": "float1",
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "요청 진입",
+      "title": "Nginx가 요청을 먼저 받는다",
+      "subtitle": "웹 서버 · 리버스 프록시",
+      "narrative": "Nginx는 브라우저 연결을 받아 정적 파일을 직접 보내거나, 애플리케이션에 요청을 전달합니다. 브라우저에 보이는 주소가 백엔드의 실제 주소일 필요는 없습니다. 아래 요청 수와 시간은 가상 예시입니다.",
+      "keyIdea": "한 진입점에서도 직접 응답과 백엔드 전달은 다른 경로다.",
+      "learn": [
+        "한 진입점에서도 직접 응답과 백엔드 전달은 다른 경로다."
+      ],
+      "nodes": {
+        "browser": "ok",
+        "gateway": "active",
+        "files": "idle",
+        "a": "idle",
+        "b": "idle",
+        "cert": "idle",
+        "logs": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "http": "active",
+        "static": "idle",
+        "proxya": "idle",
+        "proxyb": "idle",
+        "https": "idle",
+        "tls": "idle",
+        "record": "idle",
+        "wait": "idle"
+      },
+      "packets": [
+        {
+          "edge": "http",
+          "direction": "forward",
+          "color": "accent",
+          "count": 2,
+          "duration": 1500,
+          "stagger": 500
+        }
+      ],
+      "metrics": {
+        "local": 0,
+        "proxied": 0,
+        "ok": 0,
+        "wait": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "shortTitle": "정적 파일",
+      "title": "이미지는 로컬에서 응답한다",
+      "subtitle": "/assets/logo.svg",
+      "narrative": "예시의 /assets/ 경로는 정적 파일을 제공하도록 설정했습니다. Nginx가 디스크에서 이미지 파일을 읽어 브라우저로 돌려주며, 이 경로는 백엔드를 호출하지 않습니다. 정적 파일 제공 자체가 프록시 캐시를 켠다는 뜻은 아닙니다.",
+      "keyIdea": "파일을 직접 보내면 이 요청에 앱 서버가 필요하지 않다.",
+      "learn": [
+        "파일을 직접 보내면 이 요청에 앱 서버가 필요하지 않다."
+      ],
+      "nodes": {
+        "browser": "ok",
+        "gateway": "ok",
+        "files": "active",
+        "a": "idle",
+        "b": "idle",
+        "cert": "idle",
+        "logs": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "http": "ok",
+        "static": "ok",
+        "proxya": "idle",
+        "proxyb": "idle",
+        "https": "idle",
+        "tls": "idle",
+        "record": "idle",
+        "wait": "idle"
+      },
+      "packets": [
+        {
+          "edge": "static",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "http",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        }
+      ],
+      "metrics": {
+        "local": 1,
+        "proxied": 0,
+        "ok": 1,
+        "wait": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 3,
+      "shortTitle": "리버스 프록시",
+      "title": "API 요청은 앱 서버에 넘긴다",
+      "subtitle": "/api/orders",
+      "narrative": "/api/ 경로에는 proxy_pass가 설정되어 있습니다. 예시는 proxy_pass에 별도 URI를 붙이지 않아 /api/orders가 그대로 백엔드에 전달되는 경우입니다. 주문 응답은 Nginx를 거쳐 브라우저에 돌아옵니다.",
+      "keyIdea": "Nginx는 API 로직을 대신 실행하지 않는다.",
+      "learn": [
+        "Nginx는 API 로직을 대신 실행하지 않는다."
+      ],
+      "nodes": {
+        "browser": "ok",
+        "gateway": "active",
+        "files": "idle",
+        "a": "ok",
+        "b": "idle",
+        "cert": "idle",
+        "logs": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "http": "active",
+        "static": "idle",
+        "proxya": "active",
+        "proxyb": "idle",
+        "https": "idle",
+        "tls": "idle",
+        "record": "idle",
+        "wait": "idle"
+      },
+      "packets": [
+        {
+          "edge": "http",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "proxya",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "proxya",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "http",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        }
+      ],
+      "metrics": {
+        "local": 0,
+        "proxied": 1,
+        "ok": 1,
+        "wait": 0.1
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 4,
+      "shortTitle": "요청 분산",
+      "title": "같은 API를 두 백엔드로 나눈다",
+      "subtitle": "Upstream · Round Robin",
+      "narrative": "백엔드 A와 B를 하나의 upstream 그룹에 둡니다. 다른 방식이나 가중치를 지정하지 않은 이 예시에서는 두 요청을 하나씩 나눕니다. 분산은 사용자 세션의 공유나 정확히 같은 부하까지 보장하지 않습니다.",
+      "keyIdea": "Upstream은 뒷단 서버 목록이고, 분산 규칙은 그중 어디로 보낼지 정한다.",
+      "learn": [
+        "Upstream은 뒷단 서버 목록이고, 분산 규칙은 그중 어디로 보낼지 정한다."
+      ],
+      "nodes": {
+        "browser": "ok",
+        "gateway": "ok",
+        "files": "idle",
+        "a": "active",
+        "b": "active",
+        "cert": "idle",
+        "logs": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "http": "active",
+        "static": "idle",
+        "proxya": "active",
+        "proxyb": "ok",
+        "https": "idle",
+        "tls": "idle",
+        "record": "idle",
+        "wait": "idle"
+      },
+      "packets": [
+        {
+          "edge": "http",
+          "direction": "forward",
+          "color": "accent",
+          "count": 2,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "proxya",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "proxyb",
+          "direction": "forward",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        }
+      ],
+      "metrics": {
+        "local": 0,
+        "proxied": 2,
+        "ok": 2,
+        "wait": 0.2
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 5,
+      "shortTitle": "HTTPS",
+      "title": "브라우저 TLS 연결을 Nginx에서 끝낸다",
+      "subtitle": "TLS 종료 · 연결 두 개",
+      "narrative": "브라우저는 Nginx가 제시한 인증서를 확인하고 HTTPS 연결을 맺습니다. Nginx가 뒷단으로 여는 연결은 별개입니다. 그림은 격리된 예시 네트워크의 HTTP를 보여주며, 뒷단에도 필요하면 HTTPS를 설정합니다.",
+      "keyIdea": "브라우저에서 Nginx까지의 암호화가 뒤쪽 연결로 자동 확장되지는 않는다.",
+      "learn": [
+        "브라우저에서 Nginx까지의 암호화가 뒤쪽 연결로 자동 확장되지는 않는다."
+      ],
+      "nodes": {
+        "browser": "active",
+        "gateway": "ok",
+        "files": "idle",
+        "a": "ok",
+        "b": "idle",
+        "cert": "ok",
+        "logs": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "http": "idle",
+        "static": "idle",
+        "proxya": "active",
+        "proxyb": "idle",
+        "https": "ok",
+        "tls": "ok",
+        "record": "idle",
+        "wait": "idle"
+      },
+      "packets": [
+        {
+          "edge": "https",
+          "direction": "forward",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "tls",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "proxya",
+          "direction": "forward",
+          "color": "accent",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        }
+      ],
+      "metrics": {
+        "local": 0,
+        "proxied": 1,
+        "ok": 1,
+        "wait": 0.1
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 6,
+      "shortTitle": "502 연결 거절",
+      "title": "Upstream이 연결을 거절한다",
+      "subtitle": "502 Bad Gateway",
+      "narrative": "마지막 두 장면은 원인을 구분하려고 백엔드 A 한 대만 연결한 별도 예시입니다. A가 해당 포트에서 듣지 않아 연결이 즉시 거절되면, 대체 대상이 없는 Nginx는 502를 반환할 수 있습니다. 오류 로그에서 connect() failed와 대상 주소를 확인합니다.",
+      "keyIdea": "이 예시의 502는 연결을 못 열었다는 단서다.",
+      "learn": [
+        "이 예시의 502는 연결을 못 열었다는 단서다."
+      ],
+      "nodes": {
+        "browser": "warn",
+        "gateway": "active",
+        "files": "idle",
+        "a": "error",
+        "b": "idle",
+        "cert": "idle",
+        "logs": "warn",
+        "clock": "idle"
+      },
+      "edges": {
+        "http": "error",
+        "static": "idle",
+        "proxya": "error",
+        "proxyb": "idle",
+        "https": "idle",
+        "tls": "idle",
+        "record": "warn",
+        "wait": "idle"
+      },
+      "packets": [
+        {
+          "edge": "proxya",
+          "direction": "forward",
+          "color": "error",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "http",
+          "direction": "reverse",
+          "color": "error",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "record",
+          "direction": "forward",
+          "color": "warn",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        }
+      ],
+      "metrics": {
+        "local": 0,
+        "proxied": 1,
+        "ok": 0,
+        "wait": 0
+      },
+      "dwell": 7500
+    },
+    {
+      "n": 7,
+      "shortTitle": "504 응답 지연",
+      "title": "연결은 됐지만 응답이 오지 않는다",
+      "subtitle": "504 Gateway Timeout",
+      "narrative": "이번엔 A가 연결을 받았지만 첫 응답 헤더를 내놓지 않습니다. 예시의 proxy_read_timeout 2초가 지나고 다른 대상으로 재시도할 수 없으면 504를 반환합니다. 이 설정은 전체 요청 시간이 아니라 연속 읽기 사이의 대기 제한이라는 점을 구분합니다.",
+      "keyIdea": "502와 504는 코드만 보지 말고 연결 단계인지 응답 대기 단계인지 확인한다.",
+      "learn": [
+        "502와 504는 코드만 보지 말고 연결 단계인지 응답 대기 단계인지 확인한다."
+      ],
+      "nodes": {
+        "browser": "warn",
+        "gateway": "warn",
+        "files": "idle",
+        "a": "warn",
+        "b": "idle",
+        "cert": "idle",
+        "logs": "idle",
+        "clock": "error"
+      },
+      "edges": {
+        "http": "error",
+        "static": "idle",
+        "proxya": "ok",
+        "proxyb": "idle",
+        "https": "idle",
+        "tls": "idle",
+        "record": "idle",
+        "wait": "warn"
+      },
+      "packets": [
+        {
+          "edge": "proxya",
+          "direction": "forward",
+          "color": "ok",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "wait",
+          "direction": "forward",
+          "color": "warn",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        },
+        {
+          "edge": "http",
+          "direction": "reverse",
+          "color": "error",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 500
+        }
+      ],
+      "metrics": {
+        "local": 0,
+        "proxied": 1,
+        "ok": 0,
+        "wait": 2
+      },
+      "dwell": 7500
+    }
+  ]
+}

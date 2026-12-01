@@ -1,0 +1,795 @@
+{
+  "id": "llm-models",
+  "title": "LLM 모델",
+  "subtitle": "생성 · 임베딩 · 리랭킹 · 분류 · 개체 추출",
+  "summary": "출장비 영수증 제출 기한을 묻는 가상 도우미를 따라간다. 언어 모델의 다섯 역할을 입출력으로 나누고, 검색 후보가 비거나 근거에 어긋나는 답이 나올 때 무엇부터 비교할지 판단한다. 단계 카드의 숫자는 레슨 진행 및 소개한 역할 수다.",
+  "level": "beginner",
+  "minutes": 8,
+  "tags": [
+    "llm",
+    "embedding",
+    "reranker",
+    "classification",
+    "extraction"
+  ],
+  "source": {
+    "title": "LLM만으로 충분할까? 실무에서 쓰는 언어 모델 5가지와 선택 기준",
+    "url": "https://kdkrkwhr.github.io/ai/2026/11/16/practical-language-model-selection.html"
+  },
+  "stage": {
+    "width": 1320,
+    "height": 650,
+    "nodes": [
+      {
+        "id": "task",
+        "label": "업무 요구",
+        "sub": "무엇을 내보낼까?",
+        "icon": "user",
+        "x": 40,
+        "y": 95
+      },
+      {
+        "id": "format",
+        "label": "출력 계약",
+        "sub": "답변 · 라벨 · 구간 · 점수 · 벡터",
+        "icon": "table",
+        "x": 300,
+        "y": 95
+      },
+      {
+        "id": "classify",
+        "label": "분류",
+        "sub": "요청 → 라벨",
+        "icon": "chip",
+        "x": 560,
+        "y": 95
+      },
+      {
+        "id": "route",
+        "label": "검색 범위",
+        "sub": "출장비 정산",
+        "icon": "database",
+        "x": 820,
+        "y": 95
+      },
+      {
+        "id": "embed",
+        "label": "Embedding",
+        "sub": "질문·문단 → 벡터",
+        "icon": "chip",
+        "x": 40,
+        "y": 285
+      },
+      {
+        "id": "index",
+        "label": "벡터 인덱스",
+        "sub": "후보 검색",
+        "icon": "database",
+        "x": 300,
+        "y": 285
+      },
+      {
+        "id": "pool",
+        "label": "후보 문서",
+        "sub": "출장 안내 · 정산 조항",
+        "icon": "tray",
+        "x": 560,
+        "y": 285
+      },
+      {
+        "id": "rank",
+        "label": "Reranker",
+        "sub": "질문 + 문단 → 관련도",
+        "icon": "chip",
+        "x": 820,
+        "y": 285
+      },
+      {
+        "id": "ordered",
+        "label": "정렬 결과",
+        "sub": "정산 조항 → 출장 안내",
+        "icon": "table",
+        "x": 1080,
+        "y": 285
+      },
+      {
+        "id": "extract",
+        "label": "개체 추출",
+        "sub": "원문 → 구간 + 라벨",
+        "icon": "chip",
+        "x": 40,
+        "y": 480
+      },
+      {
+        "id": "span",
+        "label": "근거 구간",
+        "sub": "귀국 후 7일 이내",
+        "icon": "table",
+        "x": 300,
+        "y": 480
+      },
+      {
+        "id": "generate",
+        "label": "생성 모델",
+        "sub": "질문 + 근거 → 응답",
+        "icon": "chip",
+        "x": 560,
+        "y": 480
+      },
+      {
+        "id": "answer",
+        "label": "최종 응답",
+        "sub": "출처 표시 또는 답변 보류",
+        "icon": "phone",
+        "x": 820,
+        "y": 480
+      },
+      {
+        "id": "eval",
+        "label": "고정 평가셋",
+        "sub": "품질 · 지연 · 비용",
+        "icon": "shield",
+        "x": 1080,
+        "y": 480
+      }
+    ],
+    "edges": [
+      {
+        "id": "task-format",
+        "from": "task",
+        "to": "format",
+        "kind": "sync"
+      },
+      {
+        "id": "task-classify",
+        "from": "task",
+        "to": "classify",
+        "kind": "sync"
+      },
+      {
+        "id": "classify-route",
+        "from": "classify",
+        "to": "route",
+        "kind": "data"
+      },
+      {
+        "id": "embed-index",
+        "from": "embed",
+        "to": "index",
+        "kind": "data"
+      },
+      {
+        "id": "index-pool",
+        "from": "index",
+        "to": "pool",
+        "kind": "data"
+      },
+      {
+        "id": "pool-rank",
+        "from": "pool",
+        "to": "rank",
+        "kind": "data"
+      },
+      {
+        "id": "rank-ordered",
+        "from": "rank",
+        "to": "ordered",
+        "kind": "data"
+      },
+      {
+        "id": "ordered-extract",
+        "from": "ordered",
+        "to": "extract",
+        "kind": "data"
+      },
+      {
+        "id": "extract-span",
+        "from": "extract",
+        "to": "span",
+        "kind": "data"
+      },
+      {
+        "id": "ordered-generate",
+        "from": "ordered",
+        "to": "generate",
+        "kind": "data"
+      },
+      {
+        "id": "generate-answer",
+        "from": "generate",
+        "to": "answer",
+        "kind": "sync"
+      },
+      {
+        "id": "rank-answer",
+        "from": "rank",
+        "to": "answer",
+        "kind": "error"
+      },
+      {
+        "id": "format-eval",
+        "from": "format",
+        "to": "eval",
+        "kind": "data"
+      },
+      {
+        "id": "answer-eval",
+        "from": "answer",
+        "to": "eval",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "roles",
+      "label": "지나온 모델 역할",
+      "unit": "개",
+      "max": 5,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "evalchecks",
+      "label": "평가셋의 확인 유형",
+      "unit": "종",
+      "max": 4,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "missing",
+      "label": "필수 근거 누락 · 예시",
+      "unit": "건",
+      "max": 1,
+      "format": "int",
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "출력부터",
+      "title": "모델 이름보다 필요한 출력을 정한다",
+      "subtitle": "같은 질문도 결과 형식이 다르다",
+      "narrative": "“출장비 영수증은 언제까지 제출하나요?”가 예제다. 화면에 답변을 표시하는 일, 요청을 정산팀으로 보내는 일, 마감 문구를 뽑는 일의 출력은 각각 다르다. 다섯 가지는 서비스 역할이지 상호 배타적인 모델 종류가 아니다.",
+      "keyIdea": "모델명보다 입력과 출력부터 적는다.",
+      "learn": [
+        "다섯 역할을 출력 형식으로 구분하기"
+      ],
+      "nodes": {
+        "task": "ok",
+        "format": "active",
+        "classify": "idle",
+        "route": "idle",
+        "embed": "idle",
+        "index": "idle",
+        "pool": "idle",
+        "rank": "idle",
+        "ordered": "idle",
+        "extract": "idle",
+        "span": "idle",
+        "generate": "idle",
+        "answer": "idle",
+        "eval": "idle"
+      },
+      "edges": {
+        "task-format": "active",
+        "task-classify": "idle",
+        "classify-route": "idle",
+        "embed-index": "idle",
+        "index-pool": "idle",
+        "pool-rank": "idle",
+        "rank-ordered": "idle",
+        "ordered-extract": "idle",
+        "extract-span": "idle",
+        "ordered-generate": "idle",
+        "generate-answer": "idle",
+        "rank-answer": "idle",
+        "format-eval": "idle",
+        "answer-eval": "idle"
+      },
+      "packets": [
+        {
+          "edge": "task-format",
+          "label": "출력 형식 결정",
+          "count": 1,
+          "duration": 1250,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "roles": 0,
+        "evalchecks": 0,
+        "missing": 0
+      },
+      "highlights": [
+        "format"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "라벨 붙이기",
+      "title": "분류로 요청을 알맞은 검색 경로에 보낸다",
+      "subtitle": "요청 → 라벨 → 검색 범위",
+      "narrative": "가상 도우미가 요청을 ‘출장비 정산’으로 분류해 관련 규정 검색으로 연결한다. 분류가 내는 것은 범주다. “7일”이라는 표현을 찾거나 제출 기한을 설명하는 작업은 다음 역할이 맡는다. 확신이 낮으면 넓은 검색으로 돌아가도록 설계할 수 있다.",
+      "keyIdea": "분류는 어디에서 찾아볼지 정하는 일이다.",
+      "learn": [
+        "라우팅이 필요한 경우만 분류를 사용하기"
+      ],
+      "nodes": {
+        "task": "ok",
+        "format": "idle",
+        "classify": "active",
+        "route": "ok",
+        "embed": "idle",
+        "index": "idle",
+        "pool": "idle",
+        "rank": "idle",
+        "ordered": "idle",
+        "extract": "idle",
+        "span": "idle",
+        "generate": "idle",
+        "answer": "idle",
+        "eval": "idle"
+      },
+      "edges": {
+        "task-format": "idle",
+        "task-classify": "active",
+        "classify-route": "active",
+        "embed-index": "idle",
+        "index-pool": "idle",
+        "pool-rank": "idle",
+        "rank-ordered": "idle",
+        "ordered-extract": "idle",
+        "extract-span": "idle",
+        "ordered-generate": "idle",
+        "generate-answer": "idle",
+        "rank-answer": "idle",
+        "format-eval": "idle",
+        "answer-eval": "idle"
+      },
+      "packets": [
+        {
+          "edge": "task-classify",
+          "label": "질문 텍스트",
+          "count": 1,
+          "duration": 1250,
+          "color": "accent"
+        },
+        {
+          "edge": "classify-route",
+          "label": "출장비 정산",
+          "count": 1,
+          "duration": 1450,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "roles": 1,
+        "evalchecks": 0,
+        "missing": 0
+      },
+      "highlights": [
+        "classify"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "후보 찾기",
+      "title": "Embedding으로 표현이 다른 문서도 찾는다",
+      "subtitle": "질문과 문단을 같은 검색 공간에서 비교",
+      "narrative": "문서 조각의 벡터를 미리 인덱싱하고, 요청 때는 질문을 호환되는 방식으로 벡터화한다. ‘영수증 제출’이 ‘경비 정산’과 표현이 달라도 가까운 후보를 찾을 수 있다. 양식 번호처럼 정확한 문자열이 중요하면 키워드 검색도 함께 비교한다.",
+      "keyIdea": "Embedding은 답변 대신 유사도 검색 후보를 만드는 데 쓰인다.",
+      "learn": [
+        "질문의 벡터와 문서 벡터를 비교하는 위치 찾기"
+      ],
+      "nodes": {
+        "task": "idle",
+        "format": "idle",
+        "classify": "idle",
+        "route": "idle",
+        "embed": "ok",
+        "index": "ok",
+        "pool": "active",
+        "rank": "idle",
+        "ordered": "idle",
+        "extract": "idle",
+        "span": "idle",
+        "generate": "idle",
+        "answer": "idle",
+        "eval": "idle"
+      },
+      "edges": {
+        "task-format": "idle",
+        "task-classify": "idle",
+        "classify-route": "idle",
+        "embed-index": "active",
+        "index-pool": "active",
+        "pool-rank": "idle",
+        "rank-ordered": "idle",
+        "ordered-extract": "idle",
+        "extract-span": "idle",
+        "ordered-generate": "idle",
+        "generate-answer": "idle",
+        "rank-answer": "idle",
+        "format-eval": "idle",
+        "answer-eval": "idle"
+      },
+      "packets": [
+        {
+          "edge": "embed-index",
+          "label": "질문 벡터",
+          "count": 1,
+          "duration": 1250,
+          "color": "accent"
+        },
+        {
+          "edge": "index-pool",
+          "label": "문단 후보 2개",
+          "count": 2,
+          "duration": 1450,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "roles": 2,
+        "evalchecks": 0,
+        "missing": 0
+      },
+      "highlights": [
+        "pool"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "순서 바꾸기",
+      "title": "Reranker로 같은 후보의 순서만 바꾼다",
+      "subtitle": "가상 후보: 출장 안내 1위 → 정산 조항 1위",
+      "narrative": "검색 결과에는 출장 안내와 정산 조항이 모두 있지만 정산 조항은 2위다. Reranker가 질문과 각 후보를 같이 보고 정산 조항을 1위로 올린다. 후보가 그대로라는 점이 중요하다. 검색에서 빠진 문서는 순서를 바꿔도 새로 생기지 않는다.",
+      "keyIdea": "후보 누락과 후보 순서 문제를 구분한다.",
+      "learn": [
+        "관련도 점수로 후보를 재정렬하는 위치 확인하기"
+      ],
+      "nodes": {
+        "task": "idle",
+        "format": "idle",
+        "classify": "idle",
+        "route": "idle",
+        "embed": "idle",
+        "index": "idle",
+        "pool": "ok",
+        "rank": "ok",
+        "ordered": "active",
+        "extract": "idle",
+        "span": "idle",
+        "generate": "idle",
+        "answer": "idle",
+        "eval": "idle"
+      },
+      "edges": {
+        "task-format": "idle",
+        "task-classify": "idle",
+        "classify-route": "idle",
+        "embed-index": "idle",
+        "index-pool": "idle",
+        "pool-rank": "active",
+        "rank-ordered": "active",
+        "ordered-extract": "idle",
+        "extract-span": "idle",
+        "ordered-generate": "idle",
+        "generate-answer": "idle",
+        "rank-answer": "idle",
+        "format-eval": "idle",
+        "answer-eval": "idle"
+      },
+      "packets": [
+        {
+          "edge": "pool-rank",
+          "label": "안내 → 정산",
+          "count": 2,
+          "duration": 1250,
+          "color": "accent"
+        },
+        {
+          "edge": "rank-ordered",
+          "label": "정산 → 안내",
+          "count": 2,
+          "duration": 1450,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "roles": 3,
+        "evalchecks": 0,
+        "missing": 0
+      },
+      "highlights": [
+        "ordered"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "근거 뽑기",
+      "title": "개체 추출은 원문 표현의 위치를 반환한다",
+      "subtitle": "문단 → 원문 구간 + 라벨",
+      "narrative": "선택된 조항에서 “귀국 후 7일 이내”라는 원문 구간과 ‘제출 기한’ 라벨을 뽑는다. 입력과 결과의 시작·끝 위치를 대조하면 원문에 없는 문구를 만든 것은 아닌지 확인할 수 있다. 실제 달력 날짜가 필요하면 추출 결과를 검증한 뒤 날짜 계산은 코드가 맡는다.",
+      "keyIdea": "원문 구간 추출과 날짜 계산은 다른 일이다.",
+      "learn": [
+        "라벨뿐 아니라 원문 시작·끝이 일치하는지 보기"
+      ],
+      "nodes": {
+        "task": "idle",
+        "format": "idle",
+        "classify": "idle",
+        "route": "idle",
+        "embed": "idle",
+        "index": "idle",
+        "pool": "idle",
+        "rank": "idle",
+        "ordered": "ok",
+        "extract": "ok",
+        "span": "active",
+        "generate": "idle",
+        "answer": "idle",
+        "eval": "idle"
+      },
+      "edges": {
+        "task-format": "idle",
+        "task-classify": "idle",
+        "classify-route": "idle",
+        "embed-index": "idle",
+        "index-pool": "idle",
+        "pool-rank": "idle",
+        "rank-ordered": "idle",
+        "ordered-extract": "active",
+        "extract-span": "active",
+        "ordered-generate": "idle",
+        "generate-answer": "idle",
+        "rank-answer": "idle",
+        "format-eval": "idle",
+        "answer-eval": "idle"
+      },
+      "packets": [
+        {
+          "edge": "ordered-extract",
+          "label": "정산 조항",
+          "count": 1,
+          "duration": 1250,
+          "color": "accent"
+        },
+        {
+          "edge": "extract-span",
+          "label": "기한 구간 + 라벨",
+          "count": 1,
+          "duration": 1450,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "roles": 4,
+        "evalchecks": 0,
+        "missing": 0
+      },
+      "highlights": [
+        "span"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "답변 만들기",
+      "title": "생성 모델은 근거 문단을 읽어 답을 만든다",
+      "subtitle": "질문 + 근거 → 답변과 출처",
+      "narrative": "모델은 기한과 예외가 담긴 근거를 읽고 사람이 이해할 문장으로 정리한다. 답변에는 출처 조항을 붙이고, 근거가 없으면 확인이 필요하다고 안내한다. JSON 형식이 맞는 것과 그 안의 값이 근거와 일치하는 것은 따로 검증한다.",
+      "keyIdea": "잘 읽히는 답변과 근거에 맞는 답변은 별도로 확인한다.",
+      "learn": [
+        "출처 확인과 답변 보류 기준 구분하기"
+      ],
+      "nodes": {
+        "task": "idle",
+        "format": "idle",
+        "classify": "idle",
+        "route": "idle",
+        "embed": "idle",
+        "index": "idle",
+        "pool": "idle",
+        "rank": "idle",
+        "ordered": "ok",
+        "extract": "idle",
+        "span": "idle",
+        "generate": "ok",
+        "answer": "active",
+        "eval": "idle"
+      },
+      "edges": {
+        "task-format": "idle",
+        "task-classify": "idle",
+        "classify-route": "idle",
+        "embed-index": "idle",
+        "index-pool": "idle",
+        "pool-rank": "idle",
+        "rank-ordered": "idle",
+        "ordered-extract": "idle",
+        "extract-span": "idle",
+        "ordered-generate": "active",
+        "generate-answer": "active",
+        "rank-answer": "idle",
+        "format-eval": "idle",
+        "answer-eval": "idle"
+      },
+      "packets": [
+        {
+          "edge": "ordered-generate",
+          "label": "선별한 근거",
+          "count": 1,
+          "duration": 1250,
+          "color": "accent"
+        },
+        {
+          "edge": "generate-answer",
+          "label": "기한 + 출처",
+          "count": 1,
+          "duration": 1450,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "roles": 5,
+        "evalchecks": 0,
+        "missing": 0
+      },
+      "highlights": [
+        "answer"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 7,
+      "shortTitle": "실패 지점 찾기",
+      "title": "후보가 없으면 검색부터 고친다",
+      "subtitle": "다른 가상 사례 · 정답 문단이 후보에 없음",
+      "narrative": "이번 사례에서는 출장 안내만 검색됐고 정산 조항은 후보에 없다. 순서 문제가 아니므로 먼저 문서 분할, 인덱싱 또는 검색 조건을 확인한다. 근거가 없으니 답을 보류한다. 반대로 근거를 충분히 주고도 답이 틀리면 생성 단계를 별도로 비교한다.",
+      "keyIdea": "어느 단계에서 정보가 사라졌는지 보고 교체할 역할을 고른다.",
+      "learn": [
+        "검색 누락과 생성 실패의 진단 순서 구분하기"
+      ],
+      "nodes": {
+        "task": "idle",
+        "format": "idle",
+        "classify": "idle",
+        "route": "idle",
+        "embed": "idle",
+        "index": "ok",
+        "pool": "warn",
+        "rank": "ok",
+        "ordered": "idle",
+        "extract": "idle",
+        "span": "idle",
+        "generate": "idle",
+        "answer": "ok",
+        "eval": "idle"
+      },
+      "edges": {
+        "task-format": "idle",
+        "task-classify": "idle",
+        "classify-route": "idle",
+        "embed-index": "idle",
+        "index-pool": "warn",
+        "pool-rank": "warn",
+        "rank-ordered": "idle",
+        "ordered-extract": "idle",
+        "extract-span": "idle",
+        "ordered-generate": "idle",
+        "generate-answer": "idle",
+        "rank-answer": "warn",
+        "format-eval": "idle",
+        "answer-eval": "idle"
+      },
+      "packets": [
+        {
+          "edge": "index-pool",
+          "label": "안내만 검색",
+          "count": 1,
+          "duration": 1250,
+          "color": "warn"
+        },
+        {
+          "edge": "pool-rank",
+          "label": "정산 조항 누락",
+          "count": 1,
+          "duration": 1450,
+          "color": "warn"
+        },
+        {
+          "edge": "rank-answer",
+          "label": "근거 없음 · 보류",
+          "count": 1,
+          "duration": 1650,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "roles": 5,
+        "evalchecks": 0,
+        "missing": 1
+      },
+      "highlights": [
+        "pool"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 8,
+      "shortTitle": "끝까지 비교",
+      "title": "같은 역할의 후보를 같은 입력으로 비교한다",
+      "subtitle": "품질과 운영 비용을 함께 평가",
+      "narrative": "한국어 약어, 비슷한 규정, 예외 조항, 답이 없는 질문을 포함한 고정 평가셋을 만든다. 역할에 맞는 품질 지표와 함께 p95 지연, 요청당 비용, 서빙 자원과 라이선스도 확인한다. 특정 모델명에 순위를 고정하기보다 서비스 조건에 더 맞는 후보를 선택한다.",
+      "keyIdea": "같은 입력과 기준으로 비교해야 개선인지 판단할 수 있다.",
+      "learn": [
+        "품질·지연·비용을 같이 보는 비교 기준 만들기"
+      ],
+      "nodes": {
+        "task": "idle",
+        "format": "ok",
+        "classify": "idle",
+        "route": "idle",
+        "embed": "idle",
+        "index": "idle",
+        "pool": "idle",
+        "rank": "idle",
+        "ordered": "idle",
+        "extract": "idle",
+        "span": "idle",
+        "generate": "idle",
+        "answer": "ok",
+        "eval": "active"
+      },
+      "edges": {
+        "task-format": "idle",
+        "task-classify": "idle",
+        "classify-route": "idle",
+        "embed-index": "idle",
+        "index-pool": "idle",
+        "pool-rank": "idle",
+        "rank-ordered": "idle",
+        "ordered-extract": "idle",
+        "extract-span": "idle",
+        "ordered-generate": "idle",
+        "generate-answer": "idle",
+        "rank-answer": "idle",
+        "format-eval": "active",
+        "answer-eval": "active"
+      },
+      "packets": [
+        {
+          "edge": "format-eval",
+          "label": "역할별 평가 기준",
+          "count": 1,
+          "duration": 1250,
+          "color": "ok"
+        },
+        {
+          "edge": "answer-eval",
+          "label": "근거 일치·비용",
+          "count": 1,
+          "duration": 1450,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "roles": 5,
+        "evalchecks": 4,
+        "missing": 0
+      },
+      "highlights": [
+        "eval"
+      ],
+      "dwell": 8500
+    }
+  ]
+}

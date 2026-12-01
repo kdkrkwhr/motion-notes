@@ -54,10 +54,12 @@ python3 -m http.server 8080
 | 인프라 · 배포 | [Terraform](data/lessons/terraform-iac-state.json) | 8 |
 | 인프라 · 배포 | [EKS](data/lessons/eks-pod-rollout.json) | 6 |
 | 인프라 · 배포 | [CI/CD](data/lessons/cicd-docker-eks-elb.json) | 7 |
+| 인프라 · 배포 | [Nginx](data/lessons/nginx.json) | 7 |
 | 인프라 · 배포 | [Prometheus & Grafana](data/lessons/prometheus-grafana.json) | 7 |
 | 데이터 · 검색 | [DuckDB](data/lessons/olap-duckdb.json) | 6 |
 | 데이터 · 검색 | [동형암호](data/lessons/homomorphic-encryption.json) | 7 |
 | 데이터 · 검색 | [RAG](data/lessons/rag-foundations.json) | 6 |
+| AI · 모델 | [LLM 모델](data/lessons/llm-models.json) | 8 |
 | AI · 모델 | [Local LLM](data/lessons/local-agent-serving.json) | 7 |
 | AI · 모델 | [SFT/DPO](data/lessons/sft-dpo-learning.json) | 7 |
 | AI · 모델 | [LoRA 학습·서빙](data/lessons/llm-lora-vllm-gpu-serving.json) | 8 |

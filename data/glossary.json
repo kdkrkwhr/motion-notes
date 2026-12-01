@@ -95,6 +95,10 @@
         {
           "lessonId": "http-request-journey",
           "step": 2
+        },
+        {
+          "lessonId": "nginx",
+          "step": 5
         }
       ]
     },
@@ -2505,6 +2509,189 @@
         {
           "lessonId": "msa-communication-patterns",
           "step": 8
+        }
+      ]
+    },
+    {
+      "term": "출력 계약",
+      "aliases": [],
+      "shortDef": "기능이 어떤 형태의 결과를 내야 하는지 정한 규칙.",
+      "detail": "답변, 검색 벡터, 관련도 점수, 라벨, 원문 구간처럼 요구되는 결과를 먼저 정한다. 생성 모델도 일부 역할을 수행할 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "텍스트 분류",
+      "aliases": [],
+      "shortDef": "입력을 미리 정한 범주 하나 이상으로 나누는 일.",
+      "detail": "검색 경로나 담당 업무를 고를 때 사용할 수 있다. 평가할 때는 라벨별 정밀도와 재현율을 함께 확인한다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Embedding 모델",
+      "aliases": [],
+      "shortDef": "질문이나 문서를 검색에 쓸 수 있는 수치 벡터로 바꾸는 모델.",
+      "detail": "질문과 문서를 호환되는 표현으로 만들어 비교한다. 이 레슨에서는 밀집 벡터 검색으로 단순화한다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Reranker",
+      "aliases": [],
+      "shortDef": "질문과 이미 찾은 후보를 비교해 관련도 순서를 다시 매기는 모델.",
+      "detail": "예시의 두 후보는 재정렬 전후 모두 같다. 추가 지연이 생길 수 있으니 후보를 고정해 비교한다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "개체 추출",
+      "aliases": [],
+      "shortDef": "원문에서 특정 의미를 갖는 구간과 그 라벨을 찾는 일.",
+      "detail": "정규화된 날짜, 요약이나 새 문장은 다른 단계의 결과다. 추출 모델은 원문의 경계를 얼마나 정확하게 찾는지도 평가한다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "근거 기반 생성",
+      "aliases": [],
+      "shortDef": "찾아온 관련 문서를 입력에 넣고 그 근거를 바탕으로 답변하는 방식.",
+      "detail": "근거에 없는 결론이 나오지 않는지 확인하고, 답의 출처와 답변 보류가 적절한지도 검증한다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "검색 후보 재현율",
+      "aliases": [],
+      "shortDef": "필요한 근거가 검색의 상위 후보 안에 얼마나 들어왔는지를 나타내는 비율.",
+      "detail": "정답 근거가 후보에 없다면 생성 모델을 바꾸거나 후보를 재정렬해도 원인을 고치지 못한다. 문서 수집·분할·검색을 점검한다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "고정 평가셋",
+      "aliases": [],
+      "shortDef": "후보들을 같은 조건에서 비교하기 위해 유지하는 검증 입력 모음.",
+      "detail": "검색은 후보·순위 품질, 분류는 라벨별 오류, 추출은 원문 경계, 생성은 근거 일치와 보류 여부를 본다. 운영 비용도 따로 기록한다.",
+      "lessons": [
+        {
+          "lessonId": "llm-models",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Nginx",
+      "aliases": [
+        "nginx"
+      ],
+      "shortDef": "정적 파일을 제공하거나 요청을 뒷단으로 전달할 수 있는 웹 서버.",
+      "detail": "요청 경로에 따라 직접 파일을 보내거나 리버스 프록시로 동작한다.",
+      "lessons": [
+        {
+          "lessonId": "nginx",
+          "step": 1
+        },
+        {
+          "lessonId": "nginx",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "정적 파일",
+      "aliases": [],
+      "shortDef": "요청마다 앱이 다시 만들어 내지 않고 그대로 제공하는 파일.",
+      "detail": "이미지, CSS, JavaScript처럼 파일이 이미 준비되어 있다. 프록시 캐시와는 별개다.",
+      "lessons": [
+        {
+          "lessonId": "nginx",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "proxy_pass",
+      "aliases": [
+        "리버스 프록시"
+      ],
+      "shortDef": "선택된 요청을 뒷단 서버로 전달하도록 하는 Nginx 지시어.",
+      "detail": "URI를 함께 적는지에 따라 경로 처리 방식이 달라진다. 이 예시는 URI를 붙이지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "nginx",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Round Robin",
+      "aliases": [
+        "라운드 로빈"
+      ],
+      "shortDef": "요청을 여러 대상에게 차례로 나누는 방식.",
+      "detail": "Nginx는 방식이나 가중치를 따로 두지 않은 예시 구성에서 여러 대상을 번갈아 고른다.",
+      "lessons": [
+        {
+          "lessonId": "nginx",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "502 Bad Gateway",
+      "aliases": [
+        "502"
+      ],
+      "shortDef": "게이트웨이가 뒷단에서 유효한 응답을 확보하지 못한 상태.",
+      "detail": "이 장면에서는 연결 거절이 원인이다. 오류 로그의 시점과 대상을 확인한다.",
+      "lessons": [
+        {
+          "lessonId": "nginx",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "504 Gateway Timeout",
+      "aliases": [
+        "504",
+        "proxy_read_timeout"
+      ],
+      "shortDef": "게이트웨이가 뒷단 응답을 제시간에 받지 못한 상태.",
+      "detail": "예시는 첫 응답 헤더 대기 초과다. proxy_read_timeout은 연속 읽기 사이의 대기 제한이다.",
+      "lessons": [
+        {
+          "lessonId": "nginx",
+          "step": 7
         }
       ]
     },

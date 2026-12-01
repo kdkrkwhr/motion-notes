@@ -7,6 +7,8 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "llm-models":{"accent":"#a998ef","shots":[["task format","질문 하나에서 필요한 출력 정의"],["task classify route","요청에 라벨을 붙여 검색 범위를 선택"],["embed index pool","검색 벡터로 관련 후보를 모은다"],["pool rank ordered","문서 집합은 그대로, 정렬 순서만 변경"],["ordered extract span","조항에서 제출 기한 표현만 표시"],["ordered generate answer","근거를 붙이고 검증한 답변을 표시"],["index pool rank / answer","검색에서 빠진 문서는 재정렬로 복구할 수 없다"],["format eval / answer","출력 계약과 응답을 같은 평가셋으로 검증"]]},
+ "nginx":{"accent":"#8fe2ac","shots":[["browser gateway","브라우저 → Nginx · 요청의 입구"],["files gateway / browser","정적 파일 → Nginx → 브라우저"],["browser gateway a","/api/orders → 백엔드 A → 브라우저"],["browser gateway / a b","예시 요청 두 건 → 백엔드 A와 B"],["browser gateway / cert a","브라우저 ↔ HTTPS ↔ Nginx / 별도 Upstream 연결"],["browser gateway / a logs","연결 거절 · 대체 대상 없음 → 502"],["browser gateway / a clock","연결 성공 · 응답 헤더 대기 초과 → 504"]]},
  "prometheus-grafana":{"accent":"#ffaf6f","shots":[["user a","요청 → 앱 · /metrics로 누적 수 노출"],["prom a / b","Prometheus가 두 타깃에 /metrics 요청"],["a b / prom series","API A · API B의 샘플은 라벨별로 저장"],["series query","누적 카운터 → 평균 100 req/s"],["prom dash / operator","전체 100 req/s 중 5xx 5 req/s → 5%"],["prom rule / alerts operator","2% 초과가 5분 지속 → Firing → 담당 채널"],["a prom / b dash","B: up=0 · 트래픽이 0이라는 뜻은 아님"]]},
  "ghcr-image-registry":{"accent":"#79c8ef","shots":[["build registry","빌드 작업 → GHCR: 이미지 A 게시",{"registry":1.12}],["registry tag / a","첫 Pull: 서버 A는 이미지 A",{"a":1.12}],["build tag b / a","같은 이름, A와 B 두 버전",{"b":1.12}],["identity b registry","비공개 Pull에는 실행 쪽 인증 필요",{"identity":1.12}],["registry digest / a b","같은 Digest로 검증한 B 배포",{"b":1.12}],["registry digest / b a","직전 Digest A로 순차 교체 중",{"b":1.12}]]},
  "docker-build-run-data":{"accent":"#7fbdff","shots":[["recipe build","Dockerfile은 실행 프로세스가 아니라 레시피",{"build":1.12}],["build image / recipe","이미지가 준비돼도 앱은 아직 실행 전",{"image":1.12}],["image app client","이미지 실행과 호스트 포트 연결은 다른 설정",{"client":1.12}],["app layer / image","컨테이너를 지우면 이 파일도 함께 사라짐",{"layer":1.12}],["app volume / layer","같은 경로처럼 보여도 저장 위치는 볼륨",{"volume":1.12}],["volume newapp image / client","재생성 뒤 파일과 사용자 응답을 모두 확인",{"client":1.12}]]},
@@ -586,6 +588,44 @@ function artTransaction(c) {
     '<path d="M6 -14h16m-4 -4 4 4 -4 4" fill="none" stroke="#b1eedc" stroke-width="2" stroke-linecap="round"/>';
 }
 /* A collector is a sampler; the dashboard is visibly a display. */
+function artVector(c){
+  return ground(c,27,9)+
+    '<path d="M-28 -4V-55l54 -9v51Z" fill="url(#isoRight)" stroke="#bfd3f2" stroke-width="1.4"/>'+
+    '<path d="M-21 -47v33l39 -7m-39 -6 38 -8m-38 -3 38 -8" fill="none" stroke="#718ca8" stroke-width="1.1"/>'+
+    '<circle cx="-10" cy="-23" r="4" fill="#ffd69f"/><circle cx="-3" cy="-38" r="4" fill="#acd4f9"/>'+
+    '<circle cx="10" cy="-31" r="4" fill="#a0eac2"/><circle cx="15" cy="-47" r="3.6" fill="'+c+'"/>';
+}
+function artRanking(c){
+  let out=ground(c,29,9)+bxg(26,12,6,BASE);
+  ["#a3e2bc","#b4b9eb","#efc88d"].forEach((color,i)=>{
+    const y=-51+i*15;
+    out+='<rect x="-23" y="'+y+'" width="'+(48-i*5)+'" height="12" rx="3" fill="'+color+'" stroke="#e7eef9" stroke-width="1.05"/>'+
+      '<text x="-16" y="'+(y+9)+'" font-size="9" font-family="system-ui" font-weight="750" fill="#273750">'+(i+1)+'</text>'+
+      '<path d="M-5 '+(y+6)+'h'+(21-i*5)+'" stroke="#536b84" stroke-width="1.9" stroke-linecap="round"/>';
+  });
+  return out;
+}
+function artExtract(c){
+  return artDocument(c)+'<rect x="-18" y="-32" width="28" height="9" rx="2" fill="#f4cb7c" opacity=".9"/>'+
+    '<path d="M-15 -28h20" stroke="#5e4c2d" stroke-width="2" stroke-linecap="round"/>'+
+    '<path d="M23 -37h7v17h-7" fill="none" stroke="'+c+'" stroke-width="2"/>';
+}
+
+function artGateway(c){
+  return ground(c,32,11)+bxg(29,14,6,BASE)+
+    '<path d="M-28 -5v-27c0-12 12-22 28-22s28 10 28 22v27h-9v-27c0-7-8-13-19-13s-19 6-19 13v27Z" fill="#367b62" stroke="#b9f3d3" stroke-width="1.6"/>'+
+    '<path d="M28 -5l7 -4v-26c0-9-9-18-22-22l-7 3c14 2 22 11 22 22Z" fill="#245342" stroke="#6ba88d" stroke-width="1.2"/>'+
+    '<path d="M-13 -23H1l10 -8m-10 8 10 8m-6 -16h6v5m-6 11h6v-5" fill="none" stroke="#ccffe0" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>';
+}
+function artFileShelf(c){
+  return ground(c,32,10)+bxg(27,13,6,BASE)+
+    '<path d="M-26 -20v-26h19l6 5h28v23l-9 19-37 0Z" fill="#aa784d" stroke="#ffe0a9" stroke-width="1.4"/>'+
+    '<rect x="-18" y="-52" width="32" height="31" rx="3" fill="#e5edf4" stroke="#f9fbff" stroke-width="1.5"/>'+
+    '<circle cx="3" cy="-43" r="3.2" fill="#efb86b"/><path d="M-15 -27l8 -10 6 5 4 -4 7 8Z" fill="#5d9d93"/>'+
+    '<path d="M-30 -24h55L18 0h-43Z" fill="#d5a463" stroke="#ffe2a9" stroke-width="1.5"/>'+
+    '<path d="M-10 -14H6" stroke="#634c37" stroke-width="2.7" stroke-linecap="round"/>';
+}
+
 function artCollector(c) {
   return ground(c,29,10)+bxg(26,13,6,BASE)+
     '<rect x="-27" y="-51" width="53" height="44" rx="6" fill="url(#isoGlassDark)" stroke="#dae8f7" stroke-width="1.5"/>'+
@@ -958,11 +998,13 @@ const ART = {
   snapshot: artSnapshot, event: artEventFork, console: artAgentConsole,
   people: artPeople, custodian: artCustodian, bot: artBot, search: artSearch, document: artDocument,
   index: artIndex, checklist: artChecklist, slider: artSlider, worker: artWorker,
-  transaction: artTransaction, tag: artTag, collector: artCollector, monitor: artMonitor
+  transaction: artTransaction, tag: artTag, collector: artCollector, monitor: artMonitor, gateway: artGateway, fileShelf: artFileShelf, vector: artVector, ranking: artRanking, extract: artExtract
 };
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
+ "llm-models":{"format":"document","classify":"balancer","route":"index","embed":"vector","index":"index","pool":"fileShelf","rank":"slider","ordered":"ranking","extract":"extract","span":"document","generate":"bot","eval":"checklist"},
+ "nginx":{"browser":"browser","gateway":"gateway","files":"fileShelf","cert":"checklist","logs":"log","clock":"clock"},
  "prometheus-grafana":{"prom":"collector","series":"log","query":"slider","dash":"monitor","rule":"checklist","alerts":"bell"},
  "ghcr-image-registry":{"registry":"registry","build":"worker","digest":"sealed","tag":"tag"},
  "docker-build-run-data":{"image":"registry","app":"container","newapp":"container","recipe":"document","client":"user"},

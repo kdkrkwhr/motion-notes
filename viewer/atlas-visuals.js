@@ -4,6 +4,8 @@
 "use strict";
 
 const sets = {
+  "llm-models": ["LLM 모델","MODEL ROLES","#201a34","#c3a8f6","#a1dfc8","#ffd091","choice","DFULRSFR",["generate","embed","rank","extract"]],
+  "nginx": ["Nginx","WEB SERVER · REVERSE PROXY","#132921","#89dfaa","#a9ceef","#efb580","http","DLURFSD",["gateway","files","cert","a"]],
   "prometheus-grafana": ["Prometheus & Grafana","SCRAPE · QUERY · ALERT","#2b211e","#ffc285","#8bdeda","#a7b6ef","sheet","DRFLUSR",["prom","dash","rule","alerts"]],
   "ghcr-image-registry": ["GHCR","IMAGE REGISTRY","#101328","#b99cff","#48ddbc","#f4bf73","crate","DRULFS",["registry","digest","identity"]],
   "docker-build-run-data": ["Docker","CONTAINER LIFECYCLE","#0a203c","#4bacfc","#54e4dd","#f5bc78","crate","ULDRSF",["app","image","newapp"]],
@@ -76,9 +78,16 @@ function layout(shot, mobile, t, i) {
   const byId=Object.create(null);
   actors.forEach((id,n)=>{
     const [x,y]=pattern[n];
-    const room=t.payload==="score"||t.id==="olap-duckdb"||(t.id==="prometheus-grafana" && (i===3 || i===4));
-    const xx=mobile?x:.5+(x-.5)*1.21;
-    const yy=room?.27+(y-.27)*.78:y;
+    const room=t.payload==="score"||t.id==="olap-duckdb"||(t.id==="prometheus-grafana" && (i===3 || i===4))||(t.id==="nginx"&&i>=5)||(t.id==="llm-models"&&i===3);
+    const nginx=t.id==="nginx";
+    const beats={3:[[.22,.48],[.50,.37],[.81,.31],[.62,.68]],
+      5:[[.22,.46],[.70,.32],[.50,.60],[.82,.65]],
+      6:[[.23,.46],[.67,.30],[.50,.60],[.82,.65]]};
+    const spot=nginx?beats[i]?.[n]:null;
+    const px=spot?spot[0]:x, xx=mobile?px:.5+(px-.5)*1.21;
+    let yy=spot?spot[1]:room?.27+(y-.27)*.78:y;
+    // Keep new actors' silhouettes clear of the title at the upper-left.
+    if((nginx||t.id==="llm-models")&&xx<.48)yy=Math.max(nginx&&id==="browser"?.46:.40,yy);
     byId[id]=[Math.round(width*xx),Math.round(height*yy)];
   });
   return {width,height,byId};
@@ -143,6 +152,24 @@ function payload(t,c) {
 }
 function details(t,i,w,h,mobile) {
   const y=h-(mobile?115:101);
+  if(t.id==="llm-models"&&i===3){
+    const width=mobile?420:455,left=(w-width)/2,top=h-121;
+    const make=(x,y,rank,label,accent)=>'<rect x="'+x+'" y="'+y+'" width="136" height="21" rx="5" fill="'+accent+'" opacity=".23"/>'+
+      '<text x="'+(x+7)+'" y="'+(y+15)+'" fill="#f1ecfb" font-size="14">'+rank+' · '+label+'</text>';
+    return '<g class="atlas-scorecard"><g transform="translate('+left+' '+top+')"><rect width="'+width+'" height="84" rx="10" fill="#1e2033" stroke="#b4a0dd" stroke-opacity=".66"/>'+
+      '<text x="19" y="21" fill="#cbb5ec" font-size="14">검색 순서</text><text x="'+(width-155)+'" y="21" fill="#b6ead1" font-size="14">재정렬 후</text>'+
+      make(17,29,1,"출장 안내","#adbbeb")+make(17,55,2,"정산 조항","#9cd9b1")+
+      make(width-155,29,1,"정산 조항","#9cd9b1")+make(width-155,55,2,"출장 안내","#adbbeb")+
+      '<path d="M'+(width/2-19)+' 53h37m-8 -8 8 8-8 8" fill="none" stroke="#dac5f4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g>';
+  }
+  if(t.id==="nginx"&&i>=5){
+    const w0=mobile?391:418, x=(w-w0)/2, y0=h-102, refused=i===5;
+    const c=refused?"#ff9d9d":"#ffd092";
+    return '<g class="atlas-scorecard"><g transform="translate('+x+' '+y0+')"><rect width="'+w0+'" height="61" rx="11" fill="#1c222b" stroke="'+c+'" stroke-opacity=".65"/>'+
+      '<text x="17" y="39" fill="'+c+'" font-size="28" font-weight="800">'+(refused?"502":"504")+'</text>'+
+      '<text x="92" y="25" fill="#f1f5fb" font-size="17" font-weight="720">'+(refused?"연결 거절":"응답 대기 초과")+'</text>'+
+      '<text x="92" y="46" fill="#b9c7d8" font-size="14">'+(refused?"TCP 연결을 못 열었어요":"연결은 됐지만 헤더가 오지 않았어요")+'</text></g></g>';
+  }
   if(t.id==="prometheus-grafana"&&(i===3||i===4)){
     const x=w/2, width=mobile?428:452, y0=h-132, g=i===4;
     const ink=g?t.colors[0]:t.colors[1], l=-width/2;

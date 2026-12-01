@@ -151,6 +151,14 @@
           "path": "data/lessons/cicd-docker-eks-elb.json"
         },
         {
+          "id": "nginx",
+          "title": "Nginx",
+          "subtitle": "정적 파일 · 리버스 프록시 · 요청 분산 · TLS",
+          "level": "beginner",
+          "minutes": 9,
+          "path": "data/lessons/nginx.json"
+        },
+        {
           "id": "prometheus-grafana",
           "title": "Prometheus & Grafana",
           "subtitle": "지표 수집 · 시계열 · 대시보드 · 알림",
@@ -198,6 +206,14 @@
       "description": "로컬 에이전트 서빙과 모델 학습, 평가, GPU 서빙을 나누어 배웁니다.",
       "track": "technology",
       "lessons": [
+        {
+          "id": "llm-models",
+          "title": "LLM 모델",
+          "subtitle": "생성 · 임베딩 · 리랭킹 · 분류 · 개체 추출",
+          "level": "beginner",
+          "minutes": 8,
+          "path": "data/lessons/llm-models.json"
+        },
         {
           "id": "local-agent-serving",
           "title": "Local LLM",
