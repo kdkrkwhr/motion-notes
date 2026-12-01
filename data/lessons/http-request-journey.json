@@ -1,0 +1,251 @@
+{
+  "id": "http-request-journey",
+  "title": "URL 하나가 DB까지 갔다 오는 길",
+  "subtitle": "DNS · TLS · 로드밸런서 · 캐시를 한 장면씩",
+  "summary": "주소창에 Enter를 친 순간부터 화면이 그려지기까지, 요청은 최소 다섯 개의 시스템을 지나갑니다. 각 단계에서 무엇이 더해지고 무엇을 기다리는지, 숫자가 어떻게 쌓이는지 봅니다.",
+  "level": "beginner",
+  "minutes": 8,
+  "tags": ["http", "dns", "tls", "cache"],
+  "stage": {
+    "width": 1240,
+    "height": 620,
+    "nodes": [
+      { "id": "browser", "label": "브라우저", "sub": "사용자 기기", "icon": "phone", "x": 40, "y": 250 },
+      { "id": "dns", "label": "DNS 리졸버", "sub": "이름 → IP", "icon": "globe", "x": 260, "y": 60 },
+      { "id": "cdn", "label": "CDN 엣지", "sub": "정적 파일", "icon": "cloud", "x": 260, "y": 430 },
+      { "id": "lb", "label": "로드밸런서", "sub": "TLS 종료 · 분배", "icon": "shield", "x": 500, "y": 250 },
+      { "id": "app", "label": "웹 서버", "sub": "Spring / Node", "icon": "server", "x": 740, "y": 250 },
+      { "id": "cache", "label": "Redis 캐시", "sub": "핫 데이터", "icon": "database", "x": 740, "y": 60 },
+      { "id": "db", "label": "데이터베이스", "sub": "PostgreSQL", "icon": "database", "x": 980, "y": 250 }
+    ],
+    "edges": [
+      { "id": "e-browser-dns", "from": "browser", "to": "dns", "label": "DNS 질의", "kind": "sync" },
+      { "id": "e-browser-cdn", "from": "browser", "to": "cdn", "label": "정적 자원", "kind": "async", "dashed": true },
+      { "id": "e-browser-lb", "from": "browser", "to": "lb", "label": "TCP + TLS", "kind": "sync" },
+      { "id": "e-lb-app", "from": "lb", "to": "app", "label": "HTTP/2", "kind": "sync" },
+      { "id": "e-app-cache", "from": "app", "to": "cache", "label": "GET", "kind": "data" },
+      { "id": "e-app-db", "from": "app", "to": "db", "label": "SQL", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    { "id": "dns", "label": "DNS 조회", "unit": "ms", "format": "int", "max": 200, "betterWhen": "lower", "hint": "도메인을 IP로 바꾸는 시간" },
+    { "id": "tls", "label": "TLS 협상", "unit": "ms", "format": "int", "max": 400, "betterWhen": "lower", "hint": "암호화 연결을 여는 시간" },
+    { "id": "ttfb", "label": "TTFB", "unit": "ms", "format": "int", "max": 1500, "betterWhen": "lower", "hint": "첫 바이트가 도착하기까지" },
+    { "id": "hit", "label": "캐시 적중률", "unit": "%", "format": "int", "max": 100, "betterWhen": "higher", "hint": "DB까지 가지 않고 끝난 비율" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "주소를 IP로 바꾼다",
+      "subtitle": "DNS 조회",
+      "narrative": "브라우저는 가장 먼저 도메인을 IP 주소로 바꿔야 합니다. 캐시에 없으면 리졸버가 루트 → TLD → 권한 서버를 차례로 물어보고, 답을 받아 옵니다. 이 단계는 보통 수십 밀리초지만, 처음 방문하는 도메인이면 훨씬 길어집니다.",
+      "keyIdea": "이름을 주소로 바꾸는 비용은 '처음 한 번'에 몰려 있다.",
+      "learn": [
+        "브라우저 · OS · 리졸버 캐시의 순서",
+        "TTL이 이 시간을 얼마나 줄여주는지"
+      ],
+      "nodes": {
+        "browser": "active",
+        "dns": "active",
+        "cdn": "idle",
+        "lb": "idle",
+        "app": "idle",
+        "cache": "idle",
+        "db": "idle"
+      },
+      "edges": {
+        "e-browser-dns": "active",
+        "e-browser-cdn": "idle",
+        "e-browser-lb": "idle",
+        "e-lb-app": "idle",
+        "e-app-cache": "idle",
+        "e-app-db": "idle"
+      },
+      "packets": [
+        { "edge": "e-browser-dns", "count": 1, "duration": 1300, "label": "example.com?" },
+        { "edge": "e-browser-dns", "direction": "reverse", "count": 1, "duration": 1300, "stagger": 1500, "label": "203.0.113.7", "color": "ok" }
+      ],
+      "metrics": { "dns": 42, "tls": 0, "ttfb": 0, "hit": 0 },
+      "highlights": ["dns"],
+      "callouts": [{ "node": "dns", "text": "한 번 받으면 TTL 동안 재사용", "tone": "accent" }]
+    },
+    {
+      "n": 2,
+      "title": "암호화된 연결을 연다",
+      "subtitle": "TCP + TLS 핸드셰이크",
+      "narrative": "IP를 알았으니 443 포트로 연결을 맺고, 인증서를 확인하며 암호화 키를 교환합니다. 로드밸런서가 TLS를 대신 끝내 주면 뒤쪽 서버들은 평문 HTTP로 대화할 수 있습니다. 이 왕복이 끝나기 전에는 요청을 보낼 수 없습니다.",
+      "keyIdea": "보안은 공짜가 아니라 왕복 횟수로 지불한다.",
+      "learn": [
+        "TLS 1.3에서 줄어든 왕복 횟수",
+        "TLS 종료 지점을 어디에 두는지"
+      ],
+      "nodes": {
+        "browser": "active",
+        "dns": "ok",
+        "cdn": "idle",
+        "lb": "active",
+        "app": "idle",
+        "cache": "idle",
+        "db": "idle"
+      },
+      "edges": {
+        "e-browser-dns": "ok",
+        "e-browser-cdn": "idle",
+        "e-browser-lb": "active",
+        "e-lb-app": "idle",
+        "e-app-cache": "idle",
+        "e-app-db": "idle"
+      },
+      "packets": [
+        { "edge": "e-browser-lb", "count": 2, "duration": 1200, "stagger": 500, "label": "ClientHello" },
+        { "edge": "e-browser-lb", "direction": "reverse", "count": 2, "duration": 1200, "stagger": 700, "label": "ServerHello", "color": "ok" }
+      ],
+      "metrics": { "dns": 42, "tls": 96, "ttfb": 0, "hit": 0 },
+      "highlights": ["lb"],
+      "callouts": [{ "node": "lb", "text": "인증서 검증은 여기서 끝", "tone": "accent" }]
+    },
+    {
+      "n": 3,
+      "title": "어느 서버로 보낼지 고른다",
+      "subtitle": "로드밸런서의 분배",
+      "narrative": "연결이 열리면 로드밸런서가 뒤쪽 서버 중 하나를 고릅니다. 헬스 체크에서 빠진 서버는 후보에서 제외되고, 세션 정보는 공유 저장소로 옮겨 갑니다. 이제 요청이 처음으로 애플리케이션 코드에 닿습니다.",
+      "keyIdea": "분배 규칙은 '무엇을 기준으로 같은 서버에 보낼 것인가'의 문제다.",
+      "learn": [
+        "라운드로빈과 최소 연결의 차이",
+        "헬스 체크가 빠진 서버를 제외하는 방식"
+      ],
+      "nodes": {
+        "browser": "active",
+        "dns": "ok",
+        "cdn": "idle",
+        "lb": "active",
+        "app": "active",
+        "cache": "idle",
+        "db": "idle"
+      },
+      "edges": {
+        "e-browser-dns": "ok",
+        "e-browser-cdn": "idle",
+        "e-browser-lb": "ok",
+        "e-lb-app": "active",
+        "e-app-cache": "idle",
+        "e-app-db": "idle"
+      },
+      "packets": [
+        { "edge": "e-browser-lb", "count": 1, "duration": 1100, "label": "GET /feed" },
+        { "edge": "e-lb-app", "count": 1, "duration": 900, "label": "HTTP/2" }
+      ],
+      "metrics": { "dns": 42, "tls": 96, "ttfb": 140, "hit": 0 },
+      "highlights": ["lb", "app"],
+      "callouts": [{ "node": "app", "text": "여기서부터 내 코드", "tone": "ok" }]
+    },
+    {
+      "n": 4,
+      "title": "먼저 캐시를 본다",
+      "subtitle": "캐시 미스",
+      "narrative": "서버는 DB로 가기 전에 Redis를 확인합니다. 오늘 처음 요청된 피드라 캐시가 비어 있습니다. 이 한 번의 확인이 수 마이크로초 만에 끝나고, 이제 진짜 비용이 발생하는 DB로 향합니다.",
+      "keyIdea": "캐시는 '없음'을 확인하는 데도 값을 매긴다.",
+      "learn": [
+        "캐시 히트와 미스의 비용 차이",
+        "미스가 났을 때만 DB로 가는 흐름"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "dns": "ok",
+        "cdn": "idle",
+        "lb": "ok",
+        "app": "active",
+        "cache": "warn",
+        "db": "idle"
+      },
+      "edges": {
+        "e-browser-dns": "ok",
+        "e-browser-cdn": "idle",
+        "e-browser-lb": "ok",
+        "e-lb-app": "ok",
+        "e-app-cache": "warn",
+        "e-app-db": "idle"
+      },
+      "packets": [
+        { "edge": "e-app-cache", "count": 1, "duration": 700, "label": "GET feed:42", "color": "warn" },
+        { "edge": "e-app-cache", "direction": "reverse", "count": 1, "duration": 700, "stagger": 900, "label": "null", "color": "error" }
+      ],
+      "metrics": { "dns": 42, "tls": 96, "ttfb": 180, "hit": 12 },
+      "highlights": ["cache"],
+      "callouts": [{ "node": "cache", "text": "MISS — DB로 넘어간다", "tone": "warn" }]
+    },
+    {
+      "n": 5,
+      "title": "DB에서 읽어 응답을 만든다",
+      "subtitle": "가장 비싼 구간",
+      "narrative": "인덱스를 타고 필요한 행을 읽고, 애플리케이션이 JSON으로 직렬화합니다. 이 구간에서 지연이 가장 크게 늘어납니다. 읽은 결과는 다음 요청을 위해 캐시에 저장됩니다.",
+      "keyIdea": "가장 느린 구간을 찾는 것이 최적화의 시작이다.",
+      "learn": [
+        "DB 왕복이 TTFB를 지배하는 이유",
+        "조회 결과를 캐시에 채우는 시점"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "dns": "ok",
+        "cdn": "idle",
+        "lb": "ok",
+        "app": "active",
+        "cache": "active",
+        "db": "active"
+      },
+      "edges": {
+        "e-browser-dns": "ok",
+        "e-browser-cdn": "idle",
+        "e-browser-lb": "ok",
+        "e-lb-app": "ok",
+        "e-app-cache": "active",
+        "e-app-db": "active"
+      },
+      "packets": [
+        { "edge": "e-app-db", "count": 1, "duration": 1500, "label": "SELECT …" },
+        { "edge": "e-app-db", "direction": "reverse", "count": 1, "duration": 1500, "stagger": 1700, "label": "42 rows", "color": "ok" },
+        { "edge": "e-app-cache", "direction": "reverse", "count": 1, "duration": 700, "stagger": 3200, "label": "SET", "color": "ok" }
+      ],
+      "metrics": { "dns": 42, "tls": 96, "ttfb": 420, "hit": 12 },
+      "highlights": ["db"],
+      "callouts": [{ "node": "db", "text": "TTFB의 대부분", "tone": "warn" }]
+    },
+    {
+      "n": 6,
+      "title": "두 번째 요청은 캐시에서 끝난다",
+      "subtitle": "히트율이 만드는 차이",
+      "narrative": "같은 피드를 다시 요청하면 서버는 Redis에서 바로 응답을 꺼냅니다. DB는 아예 호출되지 않고, TTFB는 38ms로 줄어듭니다. 캐시 적중률이 90%를 넘는 순간, 시스템의 병목은 DB에서 네트워크로 옮겨 갑니다.",
+      "keyIdea": "적중률이 올라가면 병목의 위치가 바뀐다.",
+      "learn": [
+        "히트 시 응답 경로가 얼마나 짧아지는지",
+        "캐시 만료 정책이 적중률을 좌우하는 방식"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "dns": "ok",
+        "cdn": "idle",
+        "lb": "ok",
+        "app": "ok",
+        "cache": "ok",
+        "db": "idle"
+      },
+      "edges": {
+        "e-browser-dns": "ok",
+        "e-browser-cdn": "idle",
+        "e-browser-lb": "ok",
+        "e-lb-app": "ok",
+        "e-app-cache": "active",
+        "e-app-db": "idle"
+      },
+      "packets": [
+        { "edge": "e-browser-lb", "count": 1, "duration": 1200, "label": "GET /feed" },
+        { "edge": "e-lb-app", "count": 1, "duration": 900, "label": "HTTP/2" },
+        { "edge": "e-app-cache", "count": 1, "duration": 600, "label": "HIT", "color": "ok" },
+        { "edge": "e-app-cache", "direction": "reverse", "count": 1, "duration": 600, "stagger": 800, "label": "payload", "color": "ok" }
+      ],
+      "metrics": { "dns": 0, "tls": 0, "ttfb": 38, "hit": 94 },
+      "highlights": ["cache"],
+      "callouts": [{ "node": "cache", "text": "DB 호출 0회", "tone": "ok" }]
+    }
+  ]
+}

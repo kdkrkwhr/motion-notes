@@ -1,0 +1,987 @@
+/* ==========================================================================
+   Interactive Lesson Studio — viewer
+   데이터: data/catalog.json → data/lessons/*.json
+   단일 HTML 빌드: window.__ILS_EMBEDDED__ = { lesson } 로 주입된다.
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  /* ---------------------------------------------------------------- utils */
+
+  var STORE_KEY = "ils.progress.v1";
+  var THEME_KEY = "ils.theme.v1";
+  var DEFAULT_DWELL = 7500;
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
+  function num(v, fallback) {
+    var n = Number(v);
+    return isFinite(n) ? n : (fallback == null ? 0 : fallback);
+  }
+
+  var LEVEL_LABEL = { beginner: "입문", intermediate: "중급", advanced: "고급" };
+
+  var ICONS = {
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><line x1="10.4" y1="5.6" x2="13.6" y2="5.6"/>',
+    server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><line x1="7" y1="7.5" x2="7.01" y2="7.5"/><line x1="7" y1="16.5" x2="7.01" y2="16.5"/>',
+    database: '<ellipse cx="12" cy="5.6" rx="7.6" ry="3"/><path d="M4.4 5.6v6c0 1.7 3.4 3 7.6 3s7.6-1.3 7.6-3v-6"/><path d="M4.4 11.6v6c0 1.7 3.4 3 7.6 3s7.6-1.3 7.6-3v-6"/>',
+    table: '<rect x="3.5" y="4" width="17" height="16" rx="2.2"/><line x1="3.5" y1="9.2" x2="20.5" y2="9.2"/><line x1="9.6" y1="9.2" x2="9.6" y2="20"/>',
+    queue: '<rect x="3" y="4.4" width="18" height="4.6" rx="1.7"/><rect x="3" y="11" width="18" height="4.6" rx="1.7"/><rect x="3" y="17.6" width="18" height="2.6" rx="1.3"/>',
+    chip: '<rect x="6.6" y="6.6" width="10.8" height="10.8" rx="2.2"/><path d="M9.6 3v3.6M14.4 3v3.6M9.6 17.4V21M14.4 17.4V21M3 9.6h3.6M3 14.4h3.6M17.4 9.6H21M17.4 14.4H21"/>',
+    lock: '<rect x="4.8" y="10.4" width="14.4" height="10" rx="2.6"/><path d="M8.4 10.4V8a3.6 3.6 0 0 1 7.2 0v2.4"/><line x1="12" y1="14.4" x2="12" y2="16.6"/>',
+    bell: '<path d="M18 16.2H6l1.7-2.5V9.9a4.3 4.3 0 0 1 8.6 0v3.8L18 16.2Z"/><path d="M10.3 18.6a1.9 1.9 0 0 0 3.4 0"/>',
+    tray: '<path d="M4.2 13.4 6.2 4.6h11.6l2 8.8"/><path d="M4.2 13.4h4l1.2 2.4h5.2l1.2-2.4h4V19.2H4.2z"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.7-6"/><path d="M20.2 4.2v4.4h-4.4"/>',
+    cloud: '<path d="M7.2 18a4.1 4.1 0 0 1-.5-8.1A5.6 5.6 0 0 1 17.2 9.7 3.7 3.7 0 0 1 16.8 18H7.2Z"/>',
+    user: '<circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
+    shield: '<path d="M12 3.4 19 6v5.6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-2.6Z"/><path d="m8.8 11.9 2.3 2.3 4.2-4.3"/>',
+    globe: '<circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8"/><path d="M12 3.6c2.2 2.4 3.4 5.3 3.4 8.4S14.2 18 12 20.4C9.8 18 8.6 15.1 8.6 12S9.8 6 12 3.6Z"/>'
+  };
+
+  function iconMarkup(name, x, y, size) {
+    var body = ICONS[name] || ICONS.server;
+    var scale = size / 24;
+    return '<g class="node-icon" transform="translate(' + x + ',' + y + ') scale(' + scale + ')">' + body + "</g>";
+  }
+
+  /* ---------------------------------------------------------------- state */
+
+  var state = {
+    catalog: null,
+    lesson: null,
+    step: 0,
+    playing: false,
+    autoplayStart: 0,
+    dots: [],
+    metricShown: {},
+    metricEls: {},
+    cache: {},
+    embedded: false,
+    lastTs: 0
+  };
+
+  var els = {};
+
+  /* -------------------------------------------------------------- storage */
+
+  function loadStore() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      var obj = raw ? JSON.parse(raw) : null;
+      if (!obj || typeof obj !== "object") obj = {};
+      if (!obj.lessons) obj.lessons = {};
+      if (!obj.lastLesson) obj.lastLesson = null;
+      return obj;
+    } catch (e) {
+      return { lessons: {}, lastLesson: null };
+    }
+  }
+
+  function saveStore(store) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
+  }
+
+  function recordProgress(lessonId, stepIndex, total, completed) {
+    var store = loadStore();
+    var prev = store.lessons[lessonId] || {};
+    store.lessons[lessonId] = {
+      step: stepIndex,
+      total: total,
+      completed: !!(completed || prev.completed),
+      touchedAt: Date.now()
+    };
+    store.lastLesson = lessonId;
+    saveStore(store);
+    updateGlobalProgress(store);
+    return store;
+  }
+
+  function updateGlobalProgress(storeIn) {
+    var store = storeIn || loadStore();
+    if (!state.catalog) return;
+    var total = 0, done = 0;
+    state.catalog.chapters.forEach(function (ch) {
+      (ch.lessons || []).forEach(function (l) {
+        total++;
+        if (store.lessons[l.id] && store.lessons[l.id].completed) done++;
+      });
+    });
+    var pct = total ? Math.round((done / total) * 100) : 0;
+    els.globalText.textContent = pct + "%";
+    els.globalBar.style.width = pct + "%";
+  }
+
+  /* --------------------------------------------------------------- theme */
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    els.themeIcon.textContent = theme === "dark" ? "☀" : "☾";
+    els.themeBtn.setAttribute("aria-label", theme === "dark" ? "라이트 테마로 전환" : "다크 테마로 전환");
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* ignore */ }
+  }
+
+  function toggleTheme() {
+    var now = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    applyTheme(now);
+  }
+
+  /* -------------------------------------------------------------- catalog */
+
+  function buildEmbeddedCatalog(lesson) {
+    return {
+      title: "Motion Notes",
+      tagline: lesson.subtitle || "",
+      chapters: [{
+        id: "embedded",
+        title: lesson.chapter || "레슨",
+        lessons: [{
+          id: lesson.id,
+          title: lesson.title,
+          subtitle: lesson.subtitle,
+          level: lesson.level,
+          minutes: lesson.minutes,
+          path: null,
+          embeddedLesson: lesson
+        }]
+      }]
+    };
+  }
+
+  function findLessonEntry(id) {
+    var found = null;
+    (state.catalog.chapters || []).forEach(function (ch) {
+      (ch.lessons || []).forEach(function (l) { if (l.id === id) found = { chapter: ch, lesson: l }; });
+    });
+    return found;
+  }
+
+  function renderSidebar() {
+    var store = loadStore();
+    var html = "";
+    (state.catalog.chapters || []).forEach(function (ch) {
+      var lessons = ch.lessons || [];
+      var done = lessons.filter(function (l) { return store.lessons[l.id] && store.lessons[l.id].completed; }).length;
+      html += '<div class="chapter">';
+      html += '<div class="chapter-head"><span class="chapter-title">' + esc(ch.title) + "</span>" +
+        '<span class="chapter-count">' + done + "/" + lessons.length + "</span></div>";
+      lessons.forEach(function (l, i) {
+        var p = store.lessons[l.id] || {};
+        var isDone = !!p.completed;
+        var ratio = p.total ? clamp((p.step + 1) / p.total, 0, 1) : 0;
+        var active = state.lesson && state.lesson.id === l.id;
+        var cls = "lesson-item" + (active ? " active" : "") + (isDone ? " done" : "");
+        html += '<button class="' + cls + '" data-lesson="' + esc(l.id) + '" role="link">' +
+          '<span class="li-index">' + (isDone ? "✓" : String(i + 1).padStart(2, "0")) + "</span>" +
+          '<span class="li-main">' +
+          '<span class="li-title">' + esc(l.title) + "</span>" +
+          '<span class="li-meta"><span>' + esc(LEVEL_LABEL[l.level] || l.level || "") + "</span>" +
+          (l.minutes ? '<span class="sep">·</span><span>' + l.minutes + "분</span>" : "") + "</span>" +
+          (!isDone && ratio > 0 ? '<span class="li-bar"><i style="width:' + Math.round(ratio * 100) + '%"></i></span>' : "") +
+          "</span></button>";
+      });
+      html += "</div>";
+    });
+    els.nav.innerHTML = html;
+    $all(".lesson-item", els.nav).forEach(function (btn) {
+      btn.addEventListener("click", function () { openLesson(btn.getAttribute("data-lesson")); });
+    });
+  }
+
+  /* ---------------------------------------------------------------- loading */
+
+  function loadLessonData(entry) {
+    var lesson = entry.embeddedLesson;
+    if (lesson) return Promise.resolve(lesson);
+    if (state.cache[entry.id]) return Promise.resolve(state.cache[entry.id]);
+    return fetch(entry.path, { cache: "no-cache" }).then(function (res) {
+      if (!res.ok) throw new Error(entry.path + " (" + res.status + ")");
+      return res.json();
+    }).then(function (json) {
+      state.cache[entry.id] = json;
+      return json;
+    });
+  }
+
+  function openLesson(id, startStep) {
+    var found = findLessonEntry(id);
+    if (!found) { showToast("레슨을 찾을 수 없습니다: " + id); return; }
+    closeDrawer();
+    els.loading.classList.remove("hidden");
+
+    loadLessonData(found.lesson).then(function (lesson) {
+      state.lesson = lesson;
+      state.lessonPath = found.lesson.path;
+      state.chapterTitle = found.chapter.title;
+      state.step = clamp(num(startStep, 0), 0, lesson.steps.length - 1);
+      state.metricShown = {};
+      state.metricEls = {};
+      els.loading.classList.add("hidden");
+      renderLessonMeta();
+      renderMetricCards();
+      renderSidebar();
+      renderStep(true);
+      document.title = lesson.title + " · Motion Notes";
+      window.scrollTo(0, 0);
+    }).catch(function (err) {
+      els.loading.classList.add("hidden");
+      els.stageEmpty.hidden = false;
+      els.stageEmpty.textContent = "레슨을 불러오지 못했습니다. " + (err && err.message ? err.message : "");
+      console.error(err);
+    });
+  }
+
+  function renderLessonMeta() {
+    var lesson = state.lesson;
+    els.chapter.textContent = state.chapterTitle || "레슨";
+    els.lessonTitle.textContent = lesson.title;
+    els.lessonSubtitle.textContent = lesson.subtitle || "";
+    els.level.textContent = LEVEL_LABEL[lesson.level] || lesson.level || "";
+    els.level.hidden = !lesson.level;
+    els.minutes.textContent = lesson.minutes ? lesson.minutes + "분" : "";
+    els.minutes.hidden = !lesson.minutes;
+    els.summary.textContent = lesson.summary || "";
+    els.tags.innerHTML = (lesson.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
+    els.stepTotal.textContent = String(lesson.steps.length);
+    var store = loadStore();
+    var entry = store.lessons[lesson.id];
+    els.donePill.hidden = !(entry && entry.completed);
+    els.markDone.textContent = entry && entry.completed ? "✓ 완료됨 (되돌리기)" : "✓ 이 레슨 완료로 표시";
+  }
+
+  /* ------------------------------------------------------------------ step */
+
+  function currentStep() { return state.lesson.steps[state.step]; }
+
+  function renderStep(rebuildMetrics) {
+    var step = currentStep();
+    renderStage(step);
+    renderInfo(step);
+    renderDots();
+    updateControls();
+    if (state.playing) restartAutoplay();
+    if (rebuildMetrics) updateGlobalProgress();
+    recordProgress(state.lesson.id, state.step, state.lesson.steps.length, false);
+    renderSidebar();
+    updateHash();
+    var store = loadStore();
+    var entry = store.lessons[state.lesson.id];
+    els.donePill.hidden = !(entry && entry.completed);
+  }
+
+  function goTo(index) {
+    if (!state.lesson) return;
+    var next = clamp(index, 0, state.lesson.steps.length - 1);
+    if (next === state.step) return;
+    state.step = next;
+    renderStep(false);
+    updateMetrics();
+  }
+
+  function nextStep() {
+    if (!state.lesson) return;
+    if (state.step < state.lesson.steps.length - 1) {
+      goTo(state.step + 1);
+    } else {
+      markComplete(true);
+      stopPlaying();
+    }
+  }
+
+  function prevStep() {
+    if (!state.lesson) return;
+    goTo(state.step - 1);
+  }
+
+  function resetStep() {
+    goTo(0);
+    stopPlaying();
+    showToast("처음으로 돌아왔습니다");
+  }
+
+  /* ------------------------------------------------------------- stage: SVG */
+
+  function nodeSize(n) {
+    return { w: num(n.w, 170), h: num(n.h, 92) };
+  }
+
+  function nodeCenter(n) {
+    var s = nodeSize(n);
+    return { x: num(n.x) + s.w / 2, y: num(n.y) + s.h / 2, w: s.w, h: s.h, left: num(n.x), top: num(n.y) };
+  }
+
+  function edgeGeometry(edge, byId) {
+    var a = byId[edge.from], b = byId[edge.to];
+    if (!a || !b) return null;
+    var A = nodeCenter(a), B = nodeCenter(b);
+    var dx = B.x - A.x, dy = B.y - A.y;
+    var x1, y1, x2, y2, c1x, c1y, c2x, c2y;
+
+    if (Math.abs(dx) >= Math.abs(dy) * 0.9) {
+      var right = dx >= 0;
+      x1 = right ? A.left + A.w : A.left;
+      y1 = A.y;
+      x2 = right ? B.left : B.left + B.w;
+      y2 = B.y;
+      var kx = Math.max(36, Math.abs(x2 - x1) * 0.42);
+      c1x = x1 + (right ? kx : -kx); c1y = y1;
+      c2x = x2 - (right ? kx : -kx); c2y = y2;
+    } else {
+      var down = dy >= 0;
+      x1 = A.x; y1 = down ? A.top + A.h : A.top;
+      x2 = B.x; y2 = down ? B.top : B.top + B.h;
+      var ky = Math.max(28, Math.abs(y2 - y1) * 0.42);
+      c1x = x1; c1y = y1 + (down ? ky : -ky);
+      c2x = x2; c2y = y2 - (down ? ky : -ky);
+    }
+
+    if (edge.curve && edge.curve.c1 && edge.curve.c2) {
+      c1x = num(edge.curve.c1[0]); c1y = num(edge.curve.c1[1]);
+      c2x = num(edge.curve.c2[0]); c2y = num(edge.curve.c2[1]);
+    }
+
+    var d = "M" + r2(x1) + " " + r2(y1) + " C" + r2(c1x) + " " + r2(c1y) + ", " + r2(c2x) + " " + r2(c2y) + ", " + r2(x2) + " " + r2(y2);
+    var t = 0.5, mt = 0.5;
+    var lx = mt * mt * mt * x1 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * x2;
+    var ly = mt * mt * mt * y1 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * y2;
+    return { d: d, lx: lx, ly: ly };
+  }
+
+  function r2(n) { return Math.round(n * 10) / 10; }
+
+  function labelLines(label) {
+    var text = String(label || "");
+    if (text.indexOf("·") > -1) {
+      var parts = text.split("·").map(function (s) { return s.trim(); }).filter(Boolean);
+      if (parts.length === 2) return parts;
+    }
+    if (Array.from(text).length <= 8) return [text];
+    var words = text.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      var best = null;
+      for (var i = 1; i < words.length; i++) {
+        var left = words.slice(0, i).join(" ");
+        var rightW = words.slice(i).join(" ");
+        var diff = Math.abs(left.length - rightW.length);
+        if (!best || diff < best.diff) best = { a: left, b: rightW, diff: diff };
+      }
+      return [best.a, best.b];
+    }
+    var chars = Array.from(text);
+    var mid = Math.ceil(chars.length / 2);
+    return [chars.slice(0, mid).join(""), chars.slice(mid).join("")];
+  }
+
+  function calloutFor(node, text, tone) {
+    var chars = Array.from(String(text));
+    var w = clamp(chars.length * 13 + 26, 120, 300);
+    var lines = chars.length > 18 ? 2 : 1;
+    var h = lines === 2 ? 52 : 32;
+    var nx = nodeCenter(node);
+    var x = clamp(nx.x - w / 2, 8, 1400 - w - 8);
+    var y = nodeCenter(node).top - h - 12;
+    if (y < 8) y = nodeCenter(node).top + nx.h + 12;
+    var out = '<g class="callout callout-' + esc(tone || "accent") + '">';
+    out += '<rect class="callout-box" x="' + r2(x) + '" y="' + r2(y) + '" width="' + w + '" height="' + h + '" rx="9" stroke-width="1.2"/>';
+    if (lines === 2) {
+      var half = Math.ceil(chars.length / 2);
+      var l1 = chars.slice(0, half).join("");
+      var l2 = chars.slice(half).join("");
+      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + 21) + '" text-anchor="middle">' + esc(l1) + "</text>";
+      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + 39) + '" text-anchor="middle">' + esc(l2) + "</text>";
+    } else {
+      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + 21) + '" text-anchor="middle">' + esc(text) + "</text>";
+    }
+    out += "</g>";
+    return out;
+  }
+
+  var MARKERS = "";
+
+  function buildMarkers() {
+    var colors = { idle: "var(--border-strong)", active: "var(--accent)", ok: "var(--ok)", warn: "var(--warn)", error: "var(--error)" };
+    var out = "";
+    Object.keys(colors).forEach(function (k) {
+      out += '<marker id="arrow-' + k + '" viewBox="0 0 8 8" refX="6.2" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="strokeWidth">' +
+        '<path d="M0.6 0.8 L7 4 L0.6 7.2 Z" style="fill:' + colors[k] + '"/></marker>';
+    });
+    MARKERS = out;
+  }
+
+  function renderStage(step) {
+    var lesson = state.lesson;
+    var stage = lesson.stage || {};
+    var nodes = stage.nodes || [];
+    var edges = stage.edges || [];
+    var byId = {};
+    nodes.forEach(function (n) { byId[n.id] = n; });
+
+    var W = num(stage.width, 1400), H = num(stage.height, 760);
+    els.stage.setAttribute("viewBox", "0 0 " + W + " " + H);
+    els.stage.setAttribute("aria-label", lesson.title + " — " + step.title);
+
+    var nodeStates = step.nodes || {};
+    var edgeStates = step.edges || {};
+    var highlights = step.highlights || [];
+
+    var svg = "";
+    svg += "<defs>" + MARKERS + "</defs>";
+
+    /* edges */
+    svg += '<g class="edge-layer">';
+    edges.forEach(function (edge) {
+      var geo = edgeGeometry(edge, byId);
+      if (!geo) return;
+      var st = edgeStates[edge.id] || "idle";
+      var cls = "edge e-" + st;
+      svg += '<g class="' + cls + '" data-edge-group="' + esc(edge.id) + '">';
+      svg += '<path class="edge-path' + (edge.dashed || edge.kind === "error" ? " dash" : "") + '" data-edge="' + esc(edge.id) + '" d="' + geo.d + '" marker-end="url(#arrow-' + st + ')"/>';
+      if (edge.label) {
+        svg += '<text class="edge-label" x="' + r2(geo.lx) + '" y="' + r2(geo.ly - 9) + '" text-anchor="middle">' + esc(edge.label) + "</text>";
+      }
+      svg += "</g>";
+    });
+    svg += "</g>";
+
+    /* packets placeholder */
+    svg += '<g class="packet-layer" id="packet-layer"></g>';
+
+    /* nodes */
+    svg += '<g class="node-layer">';
+    nodes.forEach(function (n) {
+      var size = nodeSize(n);
+      var st = nodeStates[n.id] || "idle";
+      var lines = labelLines(n.label);
+      var labelY = lines.length > 1 ? 37 : 46;
+      var subY = labelY + (lines.length - 1) * 21 + 18;
+      var cls = "node s-" + st + (highlights.indexOf(n.id) > -1 ? " hl" : "");
+      svg += '<g class="' + cls + '" data-node="' + esc(n.id) + '" transform="translate(' + num(n.x) + ',' + num(n.y) + ')">';
+      svg += '<rect class="node-pulse" x="0" y="0" width="' + size.w + '" height="' + size.h + '" rx="17" stroke-width="1.6"/>';
+      svg += '<rect class="node-halo" x="-7" y="-7" width="' + (size.w + 14) + '" height="' + (size.h + 14) + '" rx="22"/>';
+      svg += '<rect class="node-box" x="0" y="0" width="' + size.w + '" height="' + size.h + '" rx="15"/>';
+      svg += iconMarkup(n.icon, 16, 20, 26);
+      lines.forEach(function (line, i) {
+        svg += '<text class="node-label" x="53" y="' + (labelY + i * 21) + '">' + esc(line) + "</text>";
+      });
+      if (n.sub) svg += '<text class="node-sub" x="53" y="' + subY + '">' + esc(n.sub) + "</text>";
+      svg += '<circle class="node-dot" cx="' + (size.w - 13) + '" cy="13" r="3.6"/>';
+      svg += "</g>";
+    });
+    svg += "</g>";
+
+    /* callouts */
+    (step.callouts || []).forEach(function (c) {
+      var n = byId[c.node];
+      if (n) svg += calloutFor(n, c.text, c.tone);
+    });
+
+    var doc;
+    try {
+      doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '">' + svg + "</svg>", "image/svg+xml");
+    } catch (e) {
+      doc = null;
+    }
+
+    var parsed = doc && doc.documentElement;
+    if (parsed && parsed.nodeName.toLowerCase() === "svg" && !parsed.querySelector("parsererror")) {
+      while (els.stage.firstChild) els.stage.removeChild(els.stage.firstChild);
+      var kids = Array.prototype.slice.call(parsed.childNodes);
+      kids.forEach(function (k) { els.stage.appendChild(document.adoptNode(k)); });
+    } else {
+      els.stage.innerHTML = svg;
+    }
+
+    els.stageEmpty.hidden = true;
+    startPackets(step);
+  }
+
+  /* ----------------------------------------------------------- packets */
+
+  function packetColor(name) {
+    if (name === "ok") return "var(--ok)";
+    if (name === "warn") return "var(--warn)";
+    if (name === "error") return "var(--error)";
+    if (name === "muted") return "var(--muted)";
+    return "var(--accent)";
+  }
+
+  function startPackets(step) {
+    state.dots = [];
+    var layer = $("#packet-layer", els.stage);
+    if (!layer) return;
+    var paths = {};
+    $all("path[data-edge]", els.stage).forEach(function (p) {
+      paths[p.getAttribute("data-edge")] = p;
+    });
+
+    var now = performance.now();
+    (step.packets || []).forEach(function (spec) {
+      var path = paths[spec.edge];
+      if (!path) return;
+      var len = 0;
+      try { len = path.getTotalLength(); } catch (e) { len = 0; }
+      if (!len) return;
+      var count = clamp(num(spec.count, 1), 1, 10);
+      var duration = clamp(num(spec.duration, 2200), 300, 9000);
+      var stagger = spec.stagger != null ? clamp(num(spec.stagger), 0, 6000) : duration / count;
+      var color = packetColor(spec.color);
+      for (var i = 0; i < count; i++) {
+        var glow = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        glow.setAttribute("r", "8");
+        glow.setAttribute("class", "packet packet-glow");
+        glow.setAttribute("style", "fill:" + color);
+        layer.appendChild(glow);
+        var dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("r", "4.2");
+        dot.setAttribute("class", "packet");
+        dot.setAttribute("style", "fill:" + color);
+        layer.appendChild(dot);
+        state.dots.push({
+          dot: dot,
+          glow: glow,
+          path: path,
+          len: len,
+          duration: duration,
+          offset: (i * stagger) / duration,
+          reverse: spec.direction === "reverse",
+          start: now
+        });
+      }
+    });
+  }
+
+  function animate(ts) {
+    var elapsed = ts - state.lastTs;
+    state.lastTs = ts;
+
+    for (var i = 0; i < state.dots.length; i++) {
+      var d = state.dots[i];
+      var p = ((ts - d.start) / d.duration + d.offset) % 1;
+      if (p < 0) p += 1;
+      var q = d.reverse ? 1 - p : p;
+      var pt;
+      try { pt = d.path.getPointAtLength(q * d.len); } catch (e) { continue; }
+      d.dot.setAttribute("cx", pt.x.toFixed(1));
+      d.dot.setAttribute("cy", pt.y.toFixed(1));
+      d.glow.setAttribute("cx", pt.x.toFixed(1));
+      d.glow.setAttribute("cy", pt.y.toFixed(1));
+      var fade = Math.min(1, Math.min(p, 1 - p) * 7);
+      d.dot.setAttribute("opacity", (0.25 + 0.75 * fade).toFixed(2));
+      d.glow.setAttribute("opacity", (0.10 + 0.16 * fade).toFixed(2));
+    }
+
+    if (state.playing) updateAutoplay(ts);
+    window.requestAnimationFrame(animate);
+  }
+
+  /* ------------------------------------------------------------- metrics */
+
+  function fmtMetric(v, def) {
+    var f = def.format || "int";
+    if (f === "float2") return Number(v).toFixed(2);
+    if (f === "float1") return Number(v).toFixed(1);
+    return Math.round(v).toLocaleString("ko-KR");
+  }
+
+  function metricPct(v, def) {
+    var min = num(def.min, 0), max = num(def.max, 1);
+    if (max <= min) return 0;
+    return clamp(((v - min) / (max - min)) * 100, 0, 100);
+  }
+
+  function metricColor(v, def) {
+    var ratio = clamp((v - num(def.min, 0)) / Math.max(1, num(def.max, 1) - num(def.min, 0)), 0, 1);
+    var badRatio = def.betterWhen === "higher" ? 1 - ratio : ratio;
+    if (badRatio > 0.82) return "var(--error)";
+    if (badRatio > 0.55) return "var(--warn)";
+    if (def.betterWhen === "higher") return "var(--accent)";
+    return "var(--accent)";
+  }
+
+  function renderMetricCards() {
+    var defs = state.lesson.metrics || [];
+    els.metricRow.innerHTML = defs.map(function (m) {
+      return '<div class="metric" data-metric="' + esc(m.id) + '" title="' + esc(m.hint || "") + '">' +
+        '<div class="m-top"><span class="m-label">' + esc(m.label) + '</span><span class="m-delta"></span></div>' +
+        '<div class="m-value"><span class="m-num">0</span><span class="m-unit">' + esc(m.unit || "") + "</span></div>" +
+        '<div class="m-bar"><i></i></div>' +
+        "</div>";
+    }).join("");
+
+    state.metricEls = {};
+    defs.forEach(function (m) {
+      var card = $('[data-metric="' + m.id + '"]', els.metricRow);
+      state.metricEls[m.id] = {
+        card: card,
+        num: $(".m-num", card),
+        delta: $(".m-delta", card),
+        bar: $(".m-bar i", card)
+      };
+      state.metricShown[m.id] = 0;
+    });
+    updateMetrics();
+  }
+
+  function tweenNumber(from, to, dur, onUpdate) {
+    var start = performance.now();
+    function frame(now) {
+      var t = clamp((now - start) / dur, 0, 1);
+      var e = 1 - Math.pow(1 - t, 3);
+      onUpdate(from + (to - from) * e);
+      if (t < 1) window.requestAnimationFrame(frame);
+    }
+    window.requestAnimationFrame(frame);
+  }
+
+  function updateMetrics() {
+    if (!state.lesson) return;
+    var defs = state.lesson.metrics || [];
+    var step = currentStep();
+    var prev = state.step > 0 ? state.lesson.steps[state.step - 1] : null;
+
+    defs.forEach(function (m) {
+      var entry = state.metricEls[m.id];
+      if (!entry) return;
+      var to = num((step.metrics || {})[m.id], 0);
+      var from = num(state.metricShown[m.id], 0);
+      state.metricShown[m.id] = to;
+
+      entry.num.textContent = fmtMetric(from, m);
+      entry.bar.style.width = metricPct(from, m) + "%";
+      entry.card.style.setProperty("--m-color", metricColor(to, m));
+      tweenNumber(from, to, 700, function (v) {
+        entry.num.textContent = fmtMetric(v, m);
+        entry.bar.style.width = metricPct(v, m) + "%";
+      });
+
+      var deltaEl = entry.delta;
+      deltaEl.className = "m-delta";
+      if (!prev || (prev.metrics || {})[m.id] == null) {
+        deltaEl.textContent = "";
+        return;
+      }
+      var before = num((prev.metrics || {})[m.id], 0);
+      var diff = to - before;
+      if (Math.abs(diff) < 0.0001) { deltaEl.textContent = "—"; return; }
+      var better = m.betterWhen === "higher" ? diff > 0 : diff < 0;
+      deltaEl.textContent = (diff > 0 ? "▲ " : "▼ ") + fmtMetric(Math.abs(diff), m);
+      deltaEl.classList.add(better ? "good" : "bad");
+      entry.card.classList.remove("flash-good", "flash-bad");
+      // force reflow so the class can re-trigger
+      void entry.card.offsetWidth;
+      entry.card.classList.add(better ? "flash-good" : "flash-bad");
+      window.setTimeout(function () { entry.card.classList.remove("flash-good", "flash-bad"); }, 1400);
+    });
+  }
+
+  /* ---------------------------------------------------------------- info */
+
+  function renderInfo(step) {
+    els.kicker.textContent = "STEP " + step.n + " / " + state.lesson.steps.length;
+    els.stepTitle.textContent = step.title;
+    els.stepSubtitle.textContent = step.subtitle || "";
+    els.narrative.textContent = step.narrative || "";
+    els.keyIdea.textContent = step.keyIdea || "";
+
+    var learn = step.learn || [];
+    els.learn.innerHTML = learn.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("");
+    var items = $all("li", els.learn);
+    items.forEach(function (li, i) {
+      window.setTimeout(function () { li.classList.add("on"); }, 110 * i + 60);
+    });
+  }
+
+  function renderDots() {
+    var total = state.lesson.steps.length;
+    var html = "";
+    for (var i = 0; i < total; i++) {
+      var cls = "dot" + (i === state.step ? " active" : i < state.step ? " done" : "");
+      html += '<button class="' + cls + '" role="tab" data-step="' + i + '" aria-selected="' + (i === state.step) + '" aria-label="' + (i + 1) + "단계\"></button>";
+    }
+    els.dots.innerHTML = html;
+    $all(".dot", els.dots).forEach(function (btn) {
+      btn.addEventListener("click", function () { goTo(parseInt(btn.getAttribute("data-step"), 10)); });
+    });
+    els.stepNow.textContent = String(state.step + 1);
+    els.stepTotal.textContent = String(total);
+  }
+
+  function updateControls() {
+    if (!state.lesson) return;
+    els.prevBtn.disabled = state.step === 0;
+    els.nextBtn.disabled = false;
+    els.playBtn.innerHTML = state.playing ? "⏸ <span>일시정지</span>" : "▶ <span>자동 재생</span>";
+    els.playBtn.setAttribute("aria-label", state.playing ? "자동 재생 일시정지" : "자동 재생");
+    els.controls.classList.toggle("playing", state.playing);
+    if (!state.playing) els.autoplayBar.style.width = "0%";
+  }
+
+  /* ------------------------------------------------------------ autoplay */
+
+  function startPlaying() {
+    if (!state.lesson) return;
+    if (state.step >= state.lesson.steps.length - 1) {
+      state.step = 0;
+      renderStep(false);
+      updateMetrics();
+    }
+    state.playing = true;
+    state.autoplayStart = performance.now();
+    updateControls();
+    els.stepNow.textContent = String(state.step + 1);
+  }
+
+  function stopPlaying() {
+    state.playing = false;
+    updateControls();
+  }
+
+  function togglePlaying() {
+    if (state.playing) stopPlaying();
+    else startPlaying();
+  }
+
+  function restartAutoplay() {
+    state.autoplayStart = performance.now();
+    els.autoplayBar.style.width = "0%";
+  }
+
+  function updateAutoplay(now) {
+    var dwell = num(currentStep().dwell, DEFAULT_DWELL);
+    var p = clamp((now - state.autoplayStart) / dwell, 0, 1);
+    els.autoplayBar.style.width = (p * 100).toFixed(1) + "%";
+    if (p >= 1) {
+      if (state.step < state.lesson.steps.length - 1) {
+        state.step += 1;
+        renderStep(false);
+        updateMetrics();
+        restartAutoplay();
+      } else {
+        stopPlaying();
+        markComplete(true);
+      }
+    }
+  }
+
+  /* -------------------------------------------------------------- misc UI */
+
+  function markComplete(withToast) {
+    if (!state.lesson) return;
+    recordProgress(state.lesson.id, state.step, state.lesson.steps.length, true);
+    els.donePill.hidden = false;
+    els.markDone.textContent = "✓ 완료됨 (되돌리기)";
+    renderSidebar();
+    if (withToast) showToast("레슨 완료! 목록에서 ✓ 로 표시됩니다.");
+  }
+
+  function toggleComplete() {
+    var store = loadStore();
+    var entry = store.lessons[state.lesson.id];
+    if (entry && entry.completed) {
+      entry.completed = false;
+      store.lessons[state.lesson.id] = entry;
+      saveStore(store);
+      els.donePill.hidden = true;
+      els.markDone.textContent = "✓ 이 레슨 완료로 표시";
+      renderSidebar();
+      updateGlobalProgress(store);
+      showToast("완료 표시를 해제했습니다");
+    } else {
+      markComplete(true);
+    }
+  }
+
+  var toastTimer = null;
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.add("show");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () { els.toast.classList.remove("show"); }, 2400);
+  }
+
+  function closeDrawer() {
+    els.app.classList.remove("drawer-open");
+    els.menuBtn.setAttribute("aria-expanded", "false");
+    els.scrim.hidden = true;
+  }
+
+  function toggleDrawer() {
+    var open = !els.app.classList.contains("drawer-open");
+    els.app.classList.toggle("drawer-open", open);
+    els.menuBtn.setAttribute("aria-expanded", String(open));
+    els.scrim.hidden = !open;
+  }
+
+  function updateHash() {
+    if (!state.lesson) return;
+    var target = "#" + state.lesson.id + "/" + (state.step + 1);
+    if (location.hash !== target) {
+      try { history.replaceState(null, "", target); } catch (e) { location.hash = target; }
+    }
+  }
+
+  function parseHash() {
+    var raw = location.hash.replace(/^#\/?/, "");
+    if (!raw) return null;
+    var parts = raw.split("/");
+    return { id: parts[0], step: parts[1] ? parseInt(parts[1], 10) - 1 : 0 };
+  }
+
+  /* ------------------------------------------------------------------ boot */
+
+  function bindUI() {
+    els.prevBtn.addEventListener("click", prevStep);
+    els.nextBtn.addEventListener("click", nextStep);
+    els.playBtn.addEventListener("click", togglePlaying);
+    els.resetBtn.addEventListener("click", resetStep);
+    els.themeBtn.addEventListener("click", toggleTheme);
+    els.menuBtn.addEventListener("click", toggleDrawer);
+    els.scrim.addEventListener("click", closeDrawer);
+    els.markDone.addEventListener("click", toggleComplete);
+    els.brand.addEventListener("click", function (e) { e.preventDefault(); if (state.lesson) resetStep(); });
+
+    document.addEventListener("keydown", function (e) {
+      var tag = (e.target && e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); nextStep(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); prevStep(); }
+      else if (e.code === "Space" || e.key === " ") { e.preventDefault(); togglePlaying(); }
+      else if (e.key === "r" || e.key === "R") { e.preventDefault(); resetStep(); }
+      else if (e.key === "t" || e.key === "T") { e.preventDefault(); toggleTheme(); }
+      else if (/^[1-9]$/.test(e.key)) {
+        var idx = parseInt(e.key, 10) - 1;
+        if (state.lesson && idx < state.lesson.steps.length) { e.preventDefault(); goTo(idx); }
+      }
+    });
+
+    window.addEventListener("hashchange", function () {
+      var h = parseHash();
+      if (h && state.lesson && h.id === state.lesson.id) {
+        if (h.step !== state.step && h.step >= 0) goTo(h.step);
+      } else if (h && h.id) {
+        openLesson(h.id, h.step);
+      }
+    });
+
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 1100) closeDrawer();
+    });
+  }
+
+  function boot() {
+    els = {
+      app: $("#app"),
+      nav: $("#lesson-nav"),
+      catalogTitle: $("#catalog-title"),
+      globalText: $("#global-progress-text"),
+      globalBar: $("#global-progress-bar"),
+      themeBtn: $("#theme-btn"),
+      themeIcon: $("#theme-icon"),
+      menuBtn: $("#menu-btn"),
+      scrim: $("#scrim"),
+      chapter: $("#lesson-chapter"),
+      lessonTitle: $("#lesson-title"),
+      lessonSubtitle: $("#lesson-subtitle"),
+      level: $("#lesson-level"),
+      minutes: $("#lesson-minutes"),
+      donePill: $("#lesson-done"),
+      metricRow: $("#metric-row"),
+      stage: $("#stage"),
+      stageEmpty: $("#stage-empty"),
+      controls: $(".controls"),
+      autoplayBar: $("#autoplay-bar"),
+      prevBtn: $("#prev-btn"),
+      nextBtn: $("#next-btn"),
+      playBtn: $("#play-btn"),
+      resetBtn: $("#reset-btn"),
+      dots: $("#step-dots"),
+      stepNow: $("#step-now"),
+      stepTotal: $("#step-total"),
+      kicker: $("#step-kicker"),
+      stepTitle: $("#step-title"),
+      stepSubtitle: $("#step-subtitle"),
+      narrative: $("#step-narrative"),
+      keyIdea: $("#step-keyidea"),
+      learn: $("#step-learn"),
+      summary: $("#lesson-summary"),
+      tags: $("#lesson-tags"),
+      markDone: $("#mark-done"),
+      loading: $("#loading"),
+      toast: $("#toast"),
+      brand: $("#brand")
+    };
+
+    var savedTheme = null;
+    try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
+    applyTheme(savedTheme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+
+    buildMarkers();
+    bindUI();
+    window.requestAnimationFrame(function (ts) { state.lastTs = ts; animate(ts); });
+
+    var embedded = window.__ILS_EMBEDDED__ && window.__ILS_EMBEDDED__.lesson;
+    if (embedded) {
+      state.embedded = true;
+      document.body.classList.add("embedded");
+      state.catalog = buildEmbeddedCatalog(embedded);
+      els.catalogTitle.textContent = "레슨";
+      renderSidebar();
+      updateGlobalProgress(loadStore());
+      openLesson(embedded.id, 0);
+      return;
+    }
+
+    fetch("data/catalog.json", { cache: "no-cache" })
+      .then(function (res) {
+        if (!res.ok) throw new Error("data/catalog.json (" + res.status + ")");
+        return res.json();
+      })
+      .then(function (catalog) {
+        state.catalog = catalog;
+        els.catalogTitle.textContent = catalog.title || "레슨 라이브러리";
+        renderSidebar();
+        updateGlobalProgress(loadStore());
+
+        var hash = parseHash();
+        if (hash && hash.id && findLessonEntry(hash.id)) {
+          openLesson(hash.id, hash.step);
+          return;
+        }
+        var store = loadStore();
+        var first = null;
+        (catalog.chapters || []).some(function (ch) {
+          if ((ch.lessons || []).length) { first = ch.lessons[0].id; return true; }
+          return false;
+        });
+        var target = (store.lastLesson && findLessonEntry(store.lastLesson)) ? store.lastLesson : first;
+        if (target) openLesson(target, (store.lessons[target] || {}).step || 0);
+        else {
+          els.loading.classList.add("hidden");
+          els.stageEmpty.hidden = false;
+          els.stageEmpty.textContent = "카탈로그에 레슨이 없습니다.";
+        }
+      })
+      .catch(function (err) {
+        console.error(err);
+        els.loading.classList.add("hidden");
+        els.stageEmpty.hidden = false;
+        els.stageEmpty.textContent = "카탈로그를 불러오지 못했습니다. 정적 서버(예: GitHub Pages)에서 열어 주세요. " + (err && err.message ? err.message : "");
+      });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

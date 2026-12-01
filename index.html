@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Motion Notes — 움직이는 다이어그램으로 배우는 시스템</title>
+<meta name="description" content="Motion Notes — 패킷이 흐르고 수치가 변하는 인터랙티브 레슨 뷰어. 패킷이 흐르고 수치가 변하는 애니메이션 다이어그램으로 시스템을 단계별로 배웁니다." />
+<meta name="color-scheme" content="dark light" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Cpath d='M24 18l24 14-24 14z' fill='%234cc9f0'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="viewer/styles.css" />
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <button class="icon-btn menu-btn" id="menu-btn" aria-label="레슨 목록 열기" aria-expanded="false" aria-controls="sidebar">☰</button>
+    <a class="brand" href="#" id="brand">
+      <span class="brand-mark" aria-hidden="true">▶</span>
+      <span class="brand-text">
+        <span class="brand-name">Motion Notes</span>
+        <span class="brand-sub">움직이는 다이어그램으로 배우는 시스템</span>
+      </span>
+    </a>
+    <div class="topbar-right">
+      <div class="global-progress" title="전체 레슨 진행률">
+        <span class="gp-label">진행률</span>
+        <span class="gp-value" id="global-progress-text">0%</span>
+        <div class="gp-bar"><i id="global-progress-bar"></i></div>
+      </div>
+      <button class="icon-btn" id="theme-btn" aria-label="라이트/다크 테마 전환" title="테마 전환 (T)">
+        <span id="theme-icon" aria-hidden="true">☀</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout" id="layout">
+    <aside class="sidebar" id="sidebar" aria-label="레슨 목록">
+      <div class="sidebar-head">
+        <p class="sidebar-kicker">LESSONS</p>
+        <p class="sidebar-title" id="catalog-title">레슨 라이브러리</p>
+      </div>
+      <nav class="lesson-nav" id="lesson-nav"></nav>
+      <div class="sidebar-foot">
+        <p class="foot-title">단축키</p>
+        <dl class="keys">
+          <div><dt><kbd>Space</kbd></dt><dd>자동 재생 / 일시정지</dd></div>
+          <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>이전 / 다음 스텝</dd></div>
+          <div><dt><kbd>R</kbd></dt><dd>처음으로</dd></div>
+          <div><dt><kbd>T</kbd></dt><dd>테마 전환</dd></div>
+        </dl>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <main class="stage-col" id="main">
+      <div class="lesson-head">
+        <div class="lesson-titles">
+          <p class="eyebrow" id="lesson-chapter">레슨</p>
+          <h1 id="lesson-title">레슨을 불러오는 중…</h1>
+          <p class="lesson-sub" id="lesson-subtitle"></p>
+        </div>
+        <div class="lesson-meta">
+          <span class="pill" id="lesson-level" hidden></span>
+          <span class="pill" id="lesson-minutes" hidden></span>
+          <span class="pill done-pill" id="lesson-done" hidden>✓ 완료</span>
+        </div>
+      </div>
+
+      <div class="metric-row" id="metric-row" aria-live="polite"></div>
+
+      <div class="stage-card">
+        <div class="stage-grid" aria-hidden="true"></div>
+        <svg id="stage" viewBox="0 0 1400 760" role="img" aria-label="레슨 다이어그램"></svg>
+        <div class="stage-empty" id="stage-empty" hidden></div>
+      </div>
+
+      <div class="controls">
+        <div class="autoplay-track"><i id="autoplay-bar"></i></div>
+        <div class="control-row">
+          <button class="ctl" data-act="prev" id="prev-btn" aria-label="이전 스텝">← <span>이전</span></button>
+          <button class="ctl primary" data-act="play" id="play-btn" aria-label="자동 재생">▶ <span>자동 재생</span></button>
+          <button class="ctl" data-act="next" id="next-btn" aria-label="다음 스텝"><span>다음</span> →</button>
+          <button class="ctl ghost" data-act="reset" id="reset-btn" aria-label="처음으로">⟲ <span>처음</span></button>
+          <div class="step-dots" id="step-dots" role="tablist" aria-label="스텝 바로가기"></div>
+          <div class="step-count"><b id="step-now">1</b><span>/</span><span id="step-total">8</span></div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="info-col" id="info-col" aria-live="polite">
+      <div class="info-inner">
+        <p class="step-kicker" id="step-kicker">STEP 1</p>
+        <h2 class="step-title" id="step-title"></h2>
+        <p class="step-sub" id="step-subtitle"></p>
+        <p class="narrative" id="step-narrative"></p>
+
+        <div class="keyidea" id="keyidea-box">
+          <span class="ki-label">Key Idea</span>
+          <p id="step-keyidea"></p>
+        </div>
+
+        <section class="learn" id="learn-box">
+          <h3>배울 내용</h3>
+          <ul id="step-learn"></ul>
+        </section>
+
+        <section class="lesson-note" id="lesson-note">
+          <h3>이 레슨에 대하여</h3>
+          <p id="lesson-summary"></p>
+          <div class="tag-row" id="lesson-tags"></div>
+        </section>
+
+        <div class="info-foot">
+          <button class="linklike" id="mark-done">✓ 이 레슨 완료로 표시</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="loading" id="loading">
+  <div class="spinner" aria-hidden="true"></div>
+  <p>레슨을 불러오는 중…</p>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<noscript><p class="noscript">이 뷰어는 JavaScript가 필요합니다. <code>scripts/build_standalone.py</code>로 만든 단일 HTML도 같은 요구사항을 가집니다.</p></noscript>
+<script src="viewer/app.js" defer></script>
+</body>
+</html>

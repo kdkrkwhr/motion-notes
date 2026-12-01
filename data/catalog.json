@@ -1,0 +1,37 @@
+{
+  "title": "Motion Notes",
+  "tagline": "움직이는 다이어그램으로 배우는 시스템",
+  "version": 1,
+  "chapters": [
+    {
+      "id": "backend-architecture",
+      "title": "백엔드 아키텍처",
+      "description": "유실·중복·장애가 실제로 일어나는 순서를 따라가며 시스템을 다시 짓는다.",
+      "lessons": [
+        {
+          "id": "outbox-distributed-lock",
+          "title": "Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기",
+          "subtitle": "여기어때 통합 사용자 알림 시스템을 8단계로 다시 짓는다",
+          "level": "intermediate",
+          "minutes": 14,
+          "path": "data/lessons/outbox-distributed-lock.json"
+        }
+      ]
+    },
+    {
+      "id": "web-foundations",
+      "title": "웹 기초",
+      "description": "주소창에 Enter를 친 뒤 실제로 무슨 일이 일어나는지 따라간다.",
+      "lessons": [
+        {
+          "id": "http-request-journey",
+          "title": "URL 하나가 DB까지 갔다 오는 길",
+          "subtitle": "DNS · TLS · 로드밸런서 · 캐시를 한 장면씩",
+          "level": "beginner",
+          "minutes": 8,
+          "path": "data/lessons/http-request-journey.json"
+        }
+      ]
+    }
+  ]
+}

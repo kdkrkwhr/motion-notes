@@ -1,0 +1,151 @@
+# Motion Notes
+
+**움직이는 다이어그램으로 시스템을 배우는 인터랙티브 레슨 스튜디오.**
+
+글과 스크린샷으로는 이해되지 않는 것들이 있습니다. 메시지가 어디서 사라지는지, 지연이 어느 구간에서 늘어나는지, 중복이 왜 생기는지. Motion Notes는 그런 주제를 **한 장면에 하나의 변화**씩 보여주는 애니메이션 다이어그램으로 바꿉니다. 패킷이 엣지를 따라 흐르고, 노드의 상태가 바뀌고, 지연·유실·중복 같은 수치가 스텝마다 실제로 움직입니다.
+
+Designed to Scale 스타일의 3단 레이아웃(레슨 목록 · 애니메이션 스테이지 · 해설)을 쓰며, 레슨은 **JSON 파일 하나**입니다. AI 코딩 에이전트(Claude Code, Codex, Cursor)에게 주제를 주면 이 저장소의 규칙에 맞는 레슨을 만들어 검증까지 통과시키도록 하네스가 갖춰져 있습니다.
+
+- **뷰어**: https://kdkrkwhr.github.io/motion-notes/
+- **레슨 스키마**: [`schema/lesson.schema.json`](schema/lesson.schema.json)
+- **AI 워크플로**: [`skills/interactive-lesson/SKILL.md`](skills/interactive-lesson/SKILL.md)
+
+---
+
+## 빠르게 열어보기
+
+```bash
+git clone https://github.com/kdkrkwhr/motion-notes.git
+cd motion-notes
+python3 -m http.server 8080
+# http://localhost:8080
+```
+
+레슨 JSON은 `fetch`로 읽기 때문에 `file://`로 열면 동작하지 않습니다. 위처럼 정적 서버로 열거나,
+배포된 Pages 주소를 쓰세요. (오프라인 단일 HTML은 아래 `build_standalone.py` 참고)
+
+## 레슨 목록
+
+| 단원 | 레슨 | 스텝 |
+| --- | --- | --- |
+| 백엔드 아키텍처 | [Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기](data/lessons/outbox-distributed-lock.json) | 8 |
+| 웹 기초 | [URL 하나가 DB까지 갔다 오는 길](data/lessons/http-request-journey.json) | 6 |
+
+## 구조
+
+```
+index.html                     뷰어 셸 (3단 레이아웃)
+viewer/
+  app.js                       스테이지 렌더링 · 패킷 애니메이션 · 메트릭 트윈 · 진행률
+  styles.css                   다크/라이트 테마, 반응형
+data/
+  catalog.json                 단원 → 레슨 목록 (뷰어가 읽는 유일한 인덱스)
+  lessons/*.json               레슨 본문 (파일명 == 레슨 id)
+schema/lesson.schema.json      레슨 JSON 스키마 (JSON Schema 2020-12)
+scripts/
+  validate.py                  카탈로그·레슨·참조 무결성 검증 (exit 1 on error)
+  build_standalone.py          레슨 1개 → 오프라인 단일 HTML
+skills/interactive-lesson/
+  SKILL.md                     AI 에이전트용 레슨 제작 워크플로
+AGENTS.md / CLAUDE.md          에이전트 하네스 규칙
+.github/workflows/deploy.yml   검증 → GitHub Pages 배포
+```
+
+## 레슨 만들기 (사람이 직접)
+
+1. `data/lessons/<my-lesson-id>.json`을 만들고 `schema/lesson.schema.json`에 맞춰 씁니다.
+2. `python3 scripts/validate.py` — 참조 무결성, 스텝 번호, 스테이지 경계까지 검사합니다.
+3. `data/catalog.json`의 단원 아래에 등록합니다 (`id`, `title`, `level`, `minutes`, `path`).
+4. `python3 -m http.server 8080`으로 열어 스텝을 넘겨보며 확인합니다.
+5. 커밋 & 푸시하면 워크플로가 검증 후 Pages에 배포합니다.
+
+레슨 하나의 최소 골격:
+
+```json
+{
+  "id": "my-lesson",
+  "title": "제목",
+  "subtitle": "한 줄 부제",
+  "summary": "이 레슨에서 무엇을 보게 되는지 2~3문장",
+  "level": "intermediate",
+  "minutes": 10,
+  "stage": {
+    "width": 1200, "height": 640,
+    "nodes": [{ "id": "api", "label": "API", "icon": "server", "x": 80, "y": 260 }],
+    "edges": [{ "id": "e1", "from": "api", "to": "db", "label": "INSERT" }]
+  },
+  "metrics": [{ "id": "latency", "label": "지연", "unit": "ms", "format": "int", "max": 2000, "betterWhen": "lower" }],
+  "steps": [
+    {
+      "n": 1,
+      "title": "첫 장면",
+      "subtitle": "무엇이 보이는가",
+      "narrative": "왜 이 장면이 중요한지 설명하는 문단.",
+      "keyIdea": "이 스텝에서 가져갈 한 문장.",
+      "learn": ["배울 내용 1", "배울 내용 2"],
+      "nodes": { "api": "active", "db": "idle" },
+      "edges": { "e1": "active" },
+      "packets": [{ "edge": "e1", "count": 1, "duration": 1400, "label": "INSERT" }],
+      "metrics": { "latency": 120 },
+      "highlights": ["api"]
+    }
+  ]
+}
+```
+
+## AI에게 맡기기
+
+```text
+skills/interactive-lesson/SKILL.md 를 읽고,
+"Kafka 컨슈머 리밸런싱" 주제로 8스텝 레슨을 만들어서
+검증 통과 후 카탈로그에 등록해줘.
+```
+
+Claude Code에서는 `skills/interactive-lesson` 폴더를 `.claude/skills/`에 복사하면 `/interactive-lesson`으로 바로 호출할 수 있고,
+Codex·Cursor는 `AGENTS.md`를 자동으로 읽습니다. 자세한 규칙은 [AGENTS.md](AGENTS.md) 참고.
+
+## 검증
+
+```bash
+python3 scripts/validate.py          # 전체 검증
+python3 scripts/validate.py --strict # 경고도 실패로 처리
+python3 scripts/validate.py data/lessons/outbox-distributed-lock.json
+```
+
+검사하는 것: 필수 필드/타입, id와 파일명 일치, 노드·엣지 ID 중복, 엣지 양 끝과 패킷이 가리키는 엣지의 존재,
+스텝 번호 1..N 연속성, 상태 값(`idle`/`active`/`warn`/`error`/`ok`), 메트릭 정의와 값, 하이라이트/콜아웃 대상,
+스테이지 밖으로 나간 노드, 겹치는 노드, 그리고 "이전 스텝과 노드 상태가 완전히 같은" 스텝(1스텝 1변화 원칙 위반).
+`pip install jsonschema`가 되어 있으면 `schema/lesson.schema.json` 검증까지 함께 수행합니다.
+
+## 오프라인 단일 HTML
+
+```bash
+python3 scripts/build_standalone.py data/lessons/outbox-distributed-lock.json
+python3 scripts/build_standalone.py --all           # dist/에 전부
+```
+
+CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 공유, 이메일 첨부용.
+
+## 뷰어 조작
+
+| 키 | 동작 |
+| --- | --- |
+| `Space` | 자동 재생 / 일시정지 |
+| `←` `→` | 이전 / 다음 스텝 |
+| `1`–`9` | 해당 스텝으로 이동 |
+| `R` | 처음으로 |
+| `T` | 다크 / 라이트 테마 |
+
+진행률은 `localStorage`에 저장되어 레슨을 다시 열면 마지막 스텝과 완료 표시가 복원됩니다.
+
+## 배포
+
+`main` 브랜치에 푸시하면 `.github/workflows/deploy.yml`이:
+
+1. `python3 scripts/validate.py` (jsonschema 포함)로 검증하고
+2. `scripts/build_standalone.py --all`로 단일 HTML을 만든 뒤
+3. `index.html`, `viewer/`, `data/`, `schema/`, `dist/`를 GitHub Pages에 올립니다.
+
+## 라이선스
+
+MIT — [LICENSE](LICENSE)

@@ -1,0 +1,406 @@
+{
+  "id": "outbox-distributed-lock",
+  "title": "Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기",
+  "subtitle": "여기어때 통합 사용자 알림 시스템을 8단계로 다시 짓는다",
+  "summary": "주문 하나에 알림 하나. 단순해 보이는 이 요구사항이 분산 환경에서 무너지는 지점을 따라가며, Outbox 테이블로 유실을 막고 Relay와 메시지 큐로 결합을 끊고 Redis 분산 잠금과 멱등 키로 중복을 정리한다. 각 단계마다 노드 상태와 지연·유실·중복 지표가 실제로 움직인다.",
+  "level": "intermediate",
+  "minutes": 14,
+  "tags": ["outbox", "kafka", "redis", "idempotency", "distributed-lock"],
+  "source": {
+    "title": "여기어때컴퍼니 통합 사용자 알림 시스템 구축 경험",
+    "url": "https://github.com/kdkrkwhr"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      { "id": "client", "label": "사용자 앱", "sub": "iOS / Android", "icon": "phone", "x": 40, "y": 320 },
+      { "id": "api", "label": "주문 API", "sub": "Spring Boot", "icon": "server", "x": 260, "y": 320 },
+      { "id": "orders", "label": "orders 테이블", "sub": "PostgreSQL", "icon": "table", "x": 500, "y": 140 },
+      { "id": "outbox", "label": "outbox 테이블", "sub": "같은 DB, 같은 트랜잭션", "icon": "table", "x": 500, "y": 500 },
+      { "id": "relay", "label": "Outbox Relay", "sub": "Poller / CDC", "icon": "refresh", "x": 740, "y": 500 },
+      { "id": "kafka", "label": "Kafka 토픽", "sub": "notification.v1", "icon": "queue", "x": 980, "y": 500 },
+      { "id": "worker", "label": "알림 워커", "sub": "Consumer ×3", "icon": "chip", "x": 980, "y": 290 },
+      { "id": "redis", "label": "Redis 잠금", "sub": "SET NX PX", "icon": "lock", "x": 740, "y": 220 },
+      { "id": "push", "label": "푸시 게이트웨이", "sub": "FCM / APNs", "icon": "bell", "x": 1220, "y": 140 },
+      { "id": "dlq", "label": "재시도 · DLQ", "sub": "실패 메시지 격리", "icon": "tray", "x": 1220, "y": 500 }
+    ],
+    "edges": [
+      { "id": "e-client-api", "from": "client", "to": "api", "label": "POST /orders", "kind": "sync" },
+      { "id": "e-api-orders", "from": "api", "to": "orders", "label": "INSERT", "kind": "data" },
+      { "id": "e-api-outbox", "from": "api", "to": "outbox", "label": "INSERT (같은 TX)", "kind": "data" },
+      {
+        "id": "e-direct-push",
+        "from": "api",
+        "to": "push",
+        "label": "동기 푸시 호출",
+        "kind": "sync",
+        "dashed": true,
+        "curve": { "c1": [600, 40], "c2": [1120, 40] }
+      },
+      { "id": "e-outbox-relay", "from": "outbox", "to": "relay", "label": "poll", "kind": "data" },
+      { "id": "e-relay-kafka", "from": "relay", "to": "kafka", "label": "publish", "kind": "async" },
+      { "id": "e-kafka-worker", "from": "kafka", "to": "worker", "label": "consume", "kind": "async" },
+      { "id": "e-redis-worker", "from": "redis", "to": "worker", "label": "SET NX 락", "kind": "data" },
+      { "id": "e-worker-push", "from": "worker", "to": "push", "label": "send", "kind": "sync" },
+      { "id": "e-worker-dlq", "from": "worker", "to": "dlq", "label": "실패", "kind": "error", "dashed": true }
+    ]
+  },
+  "metrics": [
+    { "id": "latency", "label": "알림 지연", "unit": "ms", "format": "int", "max": 6000, "betterWhen": "lower", "hint": "주문 완료부터 알림 도착까지" },
+    { "id": "loss", "label": "유실률", "unit": "%", "format": "float1", "max": 15, "betterWhen": "lower", "hint": "보내야 했지만 사라진 알림" },
+    { "id": "dup", "label": "중복 발송률", "unit": "%", "format": "float2", "max": 25, "betterWhen": "lower", "hint": "같은 알림이 두 번 도착" },
+    { "id": "throughput", "label": "처리량", "unit": "건/s", "format": "int", "max": 2400, "betterWhen": "higher", "hint": "초당 발송 처리" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "저장하고, 같은 트랜잭션에서 바로 푸시",
+      "subtitle": "가장 단순한 구현",
+      "narrative": "주문 API가 orders 테이블에 행을 넣고, 같은 트랜잭션이 열려 있는 동안 푸시 게이트웨이를 호출합니다. 코드는 열 줄이면 끝나고, 주문과 알림이 어긋날 일도 없어 보입니다. 문제는 이 열 줄이 외부 네트워크를 내 트랜잭션 안으로 끌어들인다는 점입니다.",
+      "keyIdea": "외부 I/O를 트랜잭션 안에 두면 그 지연과 장애가 내 DB의 것이 된다.",
+      "learn": [
+        "동기 외부 호출이 커넥션과 락을 붙잡는 방식",
+        "게이트웨이 p99가 주문 API p99가 되는 구조"
+      ],
+      "nodes": {
+        "client": "active",
+        "api": "active",
+        "orders": "ok",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle",
+        "redis": "idle",
+        "push": "warn",
+        "dlq": "idle"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-orders": "active",
+        "e-api-outbox": "idle",
+        "e-direct-push": "warn",
+        "e-outbox-relay": "idle",
+        "e-relay-kafka": "idle",
+        "e-kafka-worker": "idle",
+        "e-redis-worker": "idle",
+        "e-worker-push": "idle",
+        "e-worker-dlq": "idle"
+      },
+      "packets": [
+        { "edge": "e-client-api", "count": 1, "duration": 1500, "label": "POST /orders" },
+        { "edge": "e-api-orders", "count": 1, "duration": 1100, "stagger": 900, "label": "INSERT", "color": "ok" },
+        { "edge": "e-direct-push", "count": 1, "duration": 3400, "label": "push()", "color": "warn" },
+        { "edge": "e-client-api", "direction": "reverse", "count": 1, "duration": 1500, "stagger": 2400, "label": "201 Created", "color": "ok" }
+      ],
+      "metrics": { "latency": 480, "loss": 0, "dup": 0, "throughput": 140 },
+      "highlights": ["api"],
+      "callouts": [{ "node": "push", "text": "응답 480ms가 트랜잭션 길이", "tone": "warn" }],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "게이트웨이가 느려지면 주문도 같이 죽는다",
+      "subtitle": "장애가 전파되는 경로",
+      "narrative": "푸시 게이트웨이가 타임아웃을 늘리기 시작하자 주문 API의 DB 커넥션이 동나고, 커넥션 풀 대기 끝에 주문 자체가 실패합니다. 알림을 보내려던 시도가 매출과 직결된 주문을 되돌린 것입니다. 이 시점의 장애는 '알림 장애'가 아니라 '주문 장애'로 보입니다.",
+      "keyIdea": "결합도는 코드 구조가 아니라 실패가 전파되는 경로로 측정한다.",
+      "learn": [
+        "외부 타임아웃이 커넥션 풀을 고갈시키는 연쇄",
+        "알림 실패가 주문 롤백을 만드는 경로"
+      ],
+      "nodes": {
+        "client": "warn",
+        "api": "error",
+        "orders": "warn",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle",
+        "redis": "idle",
+        "push": "error",
+        "dlq": "idle"
+      },
+      "edges": {
+        "e-client-api": "warn",
+        "e-api-orders": "warn",
+        "e-api-outbox": "idle",
+        "e-direct-push": "error",
+        "e-outbox-relay": "idle",
+        "e-relay-kafka": "idle",
+        "e-kafka-worker": "idle",
+        "e-redis-worker": "idle",
+        "e-worker-push": "idle",
+        "e-worker-dlq": "idle"
+      },
+      "packets": [
+        { "edge": "e-client-api", "count": 2, "duration": 1600, "stagger": 700, "label": "POST /orders", "color": "warn" },
+        { "edge": "e-direct-push", "count": 2, "duration": 4200, "stagger": 1200, "label": "timeout", "color": "error" }
+      ],
+      "metrics": { "latency": 6000, "loss": 0.8, "dup": 0, "throughput": 35 },
+      "highlights": ["api", "push"],
+      "callouts": [{ "node": "api", "text": "커넥션 풀 고갈 → 주문 실패", "tone": "error" }],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "title": "푸시를 트랜잭션 밖으로 빼자, 유실이 생긴다",
+      "subtitle": "빠르지만 사라지는 알림",
+      "narrative": "커밋이 끝난 뒤 별도 스레드에서 푸시를 호출하도록 바꿉니다. 주문 응답은 120ms로 돌아왔지만, 커밋과 발송 사이에는 아무도 지켜주지 않는 틈이 생겼습니다. 그 사이에 인스턴스가 죽거나 배포가 시작되면 알림은 다시 시도될 기회 없이 사라집니다.",
+      "keyIdea": "커밋과 발송 사이의 틈이 곧 유실이다.",
+      "learn": [
+        "커밋 후 비동기 호출에 남는 유실 구간",
+        "재시도 없는 발송의 한계"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "active",
+        "orders": "ok",
+        "outbox": "idle",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle",
+        "redis": "idle",
+        "push": "active",
+        "dlq": "idle"
+      },
+      "edges": {
+        "e-client-api": "ok",
+        "e-api-orders": "ok",
+        "e-api-outbox": "idle",
+        "e-direct-push": "warn",
+        "e-outbox-relay": "idle",
+        "e-relay-kafka": "idle",
+        "e-kafka-worker": "idle",
+        "e-redis-worker": "idle",
+        "e-worker-push": "idle",
+        "e-worker-dlq": "idle"
+      },
+      "packets": [
+        { "edge": "e-client-api", "count": 1, "duration": 1300, "label": "POST /orders" },
+        { "edge": "e-api-orders", "count": 1, "duration": 900, "stagger": 800, "label": "COMMIT", "color": "ok" },
+        { "edge": "e-direct-push", "count": 1, "duration": 2600, "label": "afterCommit", "color": "warn" }
+      ],
+      "metrics": { "latency": 120, "loss": 6.4, "dup": 0, "throughput": 420 },
+      "highlights": ["push"],
+      "callouts": [{ "node": "push", "text": "배포 중이면 이 화살표가 끊긴다", "tone": "warn" }],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "title": "Outbox 테이블: 보낼 것을 같은 트랜잭션에 적는다",
+      "subtitle": "발송 대신 '발송 예정'을 커밋",
+      "narrative": "주문을 저장하는 그 트랜잭션 안에서 outbox 테이블에 '이 알림을 보내야 한다'는 행을 함께 넣습니다. 외부 호출은 사라지고, 주문과 알림 예약은 원자적으로 함께 커밋되거나 함께 롤백됩니다. 이제 알림을 잃어버릴 수는 없지만, 아직 아무도 보내지 않습니다.",
+      "keyIdea": "보낼 편지를 DB에 같이 써 두면 발송은 나중에 몇 번이든 다시 할 수 있다.",
+      "learn": [
+        "도메인 변경과 outbox INSERT의 원자성",
+        "유실을 '미발송 행'으로 바꾸는 사고 전환"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "active",
+        "orders": "ok",
+        "outbox": "ok",
+        "relay": "idle",
+        "kafka": "idle",
+        "worker": "idle",
+        "redis": "idle",
+        "push": "idle",
+        "dlq": "idle"
+      },
+      "edges": {
+        "e-client-api": "ok",
+        "e-api-orders": "ok",
+        "e-api-outbox": "active",
+        "e-direct-push": "idle",
+        "e-outbox-relay": "idle",
+        "e-relay-kafka": "idle",
+        "e-kafka-worker": "idle",
+        "e-redis-worker": "idle",
+        "e-worker-push": "idle",
+        "e-worker-dlq": "idle"
+      },
+      "packets": [
+        { "edge": "e-client-api", "count": 1, "duration": 1300, "label": "POST /orders" },
+        { "edge": "e-api-orders", "count": 1, "duration": 900, "stagger": 600, "label": "INSERT order", "color": "ok" },
+        { "edge": "e-api-outbox", "count": 2, "duration": 1000, "stagger": 500, "label": "INSERT outbox", "color": "ok" }
+      ],
+      "metrics": { "latency": 140, "loss": 0, "dup": 0, "throughput": 400 },
+      "highlights": ["outbox"],
+      "callouts": [{ "node": "outbox", "text": "커밋되면 알림은 '예약'된 상태", "tone": "ok" }]
+    },
+    {
+      "n": 5,
+      "title": "Relay가 outbox를 읽어 발행한다",
+      "subtitle": "Poller와 커서",
+      "narrative": "Outbox Relay가 짧은 주기로 outbox 테이블을 훑어 아직 발행되지 않은 행을 Kafka로 보내고, 보낸 행은 처리 완료로 표시합니다. 여러 Relay가 동시에 돌아도 SKIP LOCKED 덕분에 같은 행을 두 번 집지 않습니다. 재시작하면 마지막 커서부터 다시 이어서 보냅니다.",
+      "keyIdea": "폴러는 '어디까지 보냈는지'를 기억해야 재시작해도 이어서 보낼 수 있다.",
+      "learn": [
+        "SELECT … FOR UPDATE SKIP LOCKED로 중복 픽업 막기",
+        "at-least-once 발행이 시작되는 지점"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "orders": "ok",
+        "outbox": "ok",
+        "relay": "active",
+        "kafka": "active",
+        "worker": "idle",
+        "redis": "idle",
+        "push": "idle",
+        "dlq": "idle"
+      },
+      "edges": {
+        "e-client-api": "ok",
+        "e-api-orders": "ok",
+        "e-api-outbox": "ok",
+        "e-direct-push": "idle",
+        "e-outbox-relay": "active",
+        "e-relay-kafka": "active",
+        "e-kafka-worker": "idle",
+        "e-redis-worker": "idle",
+        "e-worker-push": "idle",
+        "e-worker-dlq": "idle"
+      },
+      "packets": [
+        { "edge": "e-outbox-relay", "count": 2, "duration": 1400, "stagger": 500, "label": "poll", "color": "ok" },
+        { "edge": "e-relay-kafka", "count": 2, "duration": 1200, "stagger": 500, "label": "publish" }
+      ],
+      "metrics": { "latency": 380, "loss": 0, "dup": 0.4, "throughput": 900 },
+      "highlights": ["relay"],
+      "callouts": [{ "node": "relay", "text": "발행 성공 후 outbox 행을 완료 처리", "tone": "accent" }]
+    },
+    {
+      "n": 6,
+      "title": "Kafka로 팬아웃, 워커가 알림을 보낸다",
+      "subtitle": "큐가 완충재가 된다",
+      "narrative": "발행된 이벤트는 토픽에 쌓이고, 알림 워커들이 컨슈머 그룹으로 나눠 소비합니다. 주문 API의 응답 속도와 푸시 발송 속도가 이제 서로를 기다리지 않습니다. 발송량이 몰리면 큐에 적체가 생길 뿐, 주문은 그대로 빠릅니다.",
+      "keyIdea": "큐는 속도가 다른 두 시스템 사이의 완충재다.",
+      "learn": [
+        "컨슈머 그룹과 파티션으로 수평 확장하기",
+        "적체(queue lag)를 지표로 읽는 법"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "orders": "ok",
+        "outbox": "ok",
+        "relay": "ok",
+        "kafka": "active",
+        "worker": "active",
+        "redis": "idle",
+        "push": "active",
+        "dlq": "idle"
+      },
+      "edges": {
+        "e-client-api": "ok",
+        "e-api-orders": "ok",
+        "e-api-outbox": "ok",
+        "e-direct-push": "idle",
+        "e-outbox-relay": "ok",
+        "e-relay-kafka": "ok",
+        "e-kafka-worker": "active",
+        "e-redis-worker": "idle",
+        "e-worker-push": "active",
+        "e-worker-dlq": "idle"
+      },
+      "packets": [
+        { "edge": "e-outbox-relay", "count": 1, "duration": 1600, "label": "poll", "color": "ok" },
+        { "edge": "e-relay-kafka", "count": 2, "duration": 1100, "stagger": 400, "label": "publish" },
+        { "edge": "e-kafka-worker", "count": 2, "duration": 1400, "stagger": 600, "label": "consume" },
+        { "edge": "e-worker-push", "count": 2, "duration": 1200, "stagger": 600, "label": "send", "color": "ok" }
+      ],
+      "metrics": { "latency": 520, "loss": 0, "dup": 1.8, "throughput": 1800 },
+      "highlights": ["kafka", "worker"],
+      "callouts": [{ "node": "kafka", "text": "주문은 기다리지 않는다", "tone": "accent" }]
+    },
+    {
+      "n": 7,
+      "title": "중복은 막을 수 없다, 두 번 실행해도 같게 만든다",
+      "subtitle": "Redis 분산 잠금과 멱등 키",
+      "narrative": "at-least-once 발행과 컨슈머 리밸런싱은 같은 메시지를 두 번 배달합니다. 사용자는 같은 알림을 두 번 받고, 중복률이 1.8%까지 올라갑니다. 워커는 메시지의 idempotency key로 Redis에 SET NX PX 잠금을 잡고, 이미 처리된 키면 발송을 건너뜁니다.",
+      "keyIdea": "중복을 없애려 하지 말고, 두 번 실행해도 결과가 같도록 만든다.",
+      "learn": [
+        "Redis SET NX PX로 처리 선점하기",
+        "멱등 키의 TTL과 저장 위치 정하기"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "orders": "ok",
+        "outbox": "ok",
+        "relay": "ok",
+        "kafka": "ok",
+        "worker": "warn",
+        "redis": "active",
+        "push": "active",
+        "dlq": "idle"
+      },
+      "edges": {
+        "e-client-api": "ok",
+        "e-api-orders": "ok",
+        "e-api-outbox": "ok",
+        "e-direct-push": "idle",
+        "e-outbox-relay": "ok",
+        "e-relay-kafka": "ok",
+        "e-kafka-worker": "ok",
+        "e-redis-worker": "active",
+        "e-worker-push": "ok",
+        "e-worker-dlq": "idle"
+      },
+      "packets": [
+        { "edge": "e-kafka-worker", "count": 2, "duration": 1500, "stagger": 380, "label": "중복 배달", "color": "warn" },
+        { "edge": "e-redis-worker", "count": 2, "duration": 900, "stagger": 450, "label": "SET NX" },
+        { "edge": "e-worker-push", "count": 1, "duration": 1200, "label": "최초 1회만", "color": "ok" }
+      ],
+      "metrics": { "latency": 610, "loss": 0, "dup": 0.02, "throughput": 1700 },
+      "highlights": ["redis", "worker"],
+      "callouts": [{ "node": "redis", "text": "이미 처리한 키면 skip", "tone": "accent" }]
+    },
+    {
+      "n": 8,
+      "title": "실패는 격리하고, 나머지는 계속 흐르게",
+      "subtitle": "재시도 · DLQ · 관찰",
+      "narrative": "푸시가 실패하면 지수 백오프로 재시도하고, 계속 실패하는 메시지는 DLQ로 격리해 나중에 다시 주입합니다. 한 건의 실패가 컨슈머 전체를 멈추지 않고, 유실률과 중복률은 0에 가까워집니다. 지연은 640ms로 단순 구현보다 조금 늘었지만, 이제 장애가 나도 알림이 사라지지 않습니다.",
+      "keyIdea": "실패한 메시지를 격리하고 다시 흘려보낼 수 있어야 시스템이 멈추지 않는다.",
+      "learn": [
+        "지수 백오프와 최대 재시도 설정",
+        "DLQ 격리 후 재주입 절차",
+        "지연·유실·중복·적체를 함께 보는 관찰 지표"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "orders": "ok",
+        "outbox": "ok",
+        "relay": "ok",
+        "kafka": "ok",
+        "worker": "ok",
+        "redis": "ok",
+        "push": "ok",
+        "dlq": "active"
+      },
+      "edges": {
+        "e-client-api": "ok",
+        "e-api-orders": "ok",
+        "e-api-outbox": "ok",
+        "e-direct-push": "idle",
+        "e-outbox-relay": "ok",
+        "e-relay-kafka": "ok",
+        "e-kafka-worker": "ok",
+        "e-redis-worker": "ok",
+        "e-worker-push": "ok",
+        "e-worker-dlq": "warn"
+      },
+      "packets": [
+        { "edge": "e-relay-kafka", "count": 1, "duration": 1400, "label": "publish" },
+        { "edge": "e-kafka-worker", "count": 1, "duration": 1400, "label": "consume" },
+        { "edge": "e-worker-push", "count": 1, "duration": 1200, "label": "send", "color": "ok" },
+        { "edge": "e-worker-dlq", "count": 1, "duration": 2000, "stagger": 3000, "label": "재시도 후 격리", "color": "warn" }
+      ],
+      "metrics": { "latency": 640, "loss": 0, "dup": 0, "throughput": 2100 },
+      "highlights": ["dlq"],
+      "callouts": [{ "node": "dlq", "text": "실패 1건이 전체를 멈추지 않음", "tone": "ok" }]
+    }
+  ]
+}
