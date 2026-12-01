@@ -1,7 +1,7 @@
 {
   "id": "outbox-distributed-lock",
   "title": "Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기",
-  "subtitle": "여기어때 통합 사용자 알림 시스템을 8단계로 다시 짓는다",
+  "subtitle": "대규모 플랫폼의 통합 알림 시스템을 8단계로 다시 짓는다",
   "summary": "주문 하나에 알림 하나. 단순해 보이는 이 요구사항이 분산 환경에서 무너지는 지점을 따라가며, Outbox 테이블로 유실을 막고 Relay와 메시지 큐로 결합을 끊고 Redis 분산 잠금과 멱등 키로 중복을 정리한다. 각 단계마다 노드 상태와 지연·유실·중복 지표가 실제로 움직인다.",
   "level": "intermediate",
   "minutes": 14,
@@ -13,7 +13,7 @@
     "distributed-lock"
   ],
   "source": {
-    "title": "여기어때컴퍼니 통합 사용자 알림 시스템 구축 경험",
+    "title": "통합 사용자 알림 시스템 구축 경험",
     "url": "https://github.com/kdkrkwhr"
   },
   "stage": {
