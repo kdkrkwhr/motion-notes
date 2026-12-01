@@ -1,0 +1,498 @@
+{
+  "id": "rest-api-design-levels",
+  "title": "REST API 설계 원칙과 레벨",
+  "subtitle": "행동 호출에서 리소스·HTTP 의미·행동 링크까지",
+  "summary": "가상 예약 API를 예로 성숙도 모델 0~3단계를 따라갑니다. REST의 아키텍처 제약과는 별개이며, 카운터는 장면의 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 10,
+  "stage": {
+    "width": 900,
+    "height": 560,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "icon": "user",
+        "x": 35,
+        "y": 60
+      },
+      {
+        "id": "rpc",
+        "label": "RPC 입구",
+        "icon": "server",
+        "x": 250,
+        "y": 60
+      },
+      {
+        "id": "booking",
+        "label": "예약 자원",
+        "icon": "table",
+        "x": 465,
+        "y": 60
+      },
+      {
+        "id": "actions",
+        "label": "행동 링크",
+        "icon": "globe",
+        "x": 680,
+        "y": 60
+      },
+      {
+        "id": "status",
+        "label": "작업 상태",
+        "icon": "queue",
+        "x": 35,
+        "y": 225
+      },
+      {
+        "id": "store",
+        "label": "요청 키",
+        "icon": "database",
+        "x": 250,
+        "y": 225
+      },
+      {
+        "id": "gateway",
+        "label": "요청 제한",
+        "icon": "shield",
+        "x": 465,
+        "y": 225
+      }
+    ],
+    "edges": [
+      {
+        "id": "client-rpc",
+        "from": "client",
+        "to": "rpc",
+        "kind": "sync"
+      },
+      {
+        "id": "client-booking",
+        "from": "client",
+        "to": "booking",
+        "kind": "sync"
+      },
+      {
+        "id": "booking-client",
+        "from": "booking",
+        "to": "client",
+        "kind": "sync"
+      },
+      {
+        "id": "client-actions",
+        "from": "client",
+        "to": "actions",
+        "kind": "sync"
+      },
+      {
+        "id": "client-gateway",
+        "from": "client",
+        "to": "gateway",
+        "kind": "sync"
+      },
+      {
+        "id": "gateway-booking",
+        "from": "gateway",
+        "to": "booking",
+        "kind": "sync"
+      },
+      {
+        "id": "client-status",
+        "from": "client",
+        "to": "status",
+        "kind": "sync"
+      },
+      {
+        "id": "booking-store",
+        "from": "booking",
+        "to": "store",
+        "kind": "sync"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "urls",
+      "label": "노출 URI 예시",
+      "unit": "개",
+      "max": 8,
+      "betterWhen": "lower",
+      "format": "int"
+    },
+    {
+      "id": "before",
+      "label": "미리 아는 행동 URI",
+      "unit": "개",
+      "max": 6,
+      "betterWhen": "lower",
+      "format": "int"
+    },
+    {
+      "id": "tries",
+      "label": "요청 시도 예시",
+      "unit": "회",
+      "max": 5,
+      "betterWhen": "lower",
+      "format": "int"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "L0 · RPC",
+      "title": "레벨 0: RPC 입구",
+      "subtitle": "단일 주소에 모든 명령",
+      "narrative": "예약 조회와 취소 모두 POST /rpc로 보내고 본문의 action으로 구분한다. 중간 장비는 본문을 해석하지 않으면 동작 의미를 알기 어렵다.",
+      "keyIdea": "성숙도 모델의 레벨 0은 하나의 주소에 동작이 몰려 있다.",
+      "learn": [
+        "하나의 HTTP 입구에서 요청 본문으로 여러 명령을 구분한다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "rpc": "active",
+        "booking": "idle",
+        "actions": "idle",
+        "status": "idle",
+        "store": "idle",
+        "gateway": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-rpc",
+          "count": 1,
+          "duration": 1400,
+          "label": "POST /rpc",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "urls": 1,
+        "before": 0,
+        "tries": 1
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-rpc": "active",
+        "client-booking": "idle",
+        "booking-client": "idle",
+        "client-actions": "idle",
+        "client-gateway": "idle",
+        "gateway-booking": "idle",
+        "client-status": "idle",
+        "booking-store": "idle"
+      }
+    },
+    {
+      "n": 2,
+      "shortTitle": "L1 · 리소스",
+      "title": "레벨 1: 리소스",
+      "subtitle": "예약마다 주소를 붙인다",
+      "narrative": "이제 예약 42는 /bookings/42로 식별한다. 이 장면에서는 조회와 수정 동작 모두 POST 본문에서 분기한다.",
+      "keyIdea": "리소스 식별과 HTTP 메서드의 올바른 사용은 다른 변화다.",
+      "learn": [
+        "도메인 객체마다 URI로 식별한다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "rpc": "ok",
+        "booking": "active",
+        "actions": "idle",
+        "status": "idle",
+        "store": "idle",
+        "gateway": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-booking",
+          "count": 1,
+          "duration": 1400,
+          "label": "POST /bookings/42",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "urls": 3,
+        "before": 2,
+        "tries": 1
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-rpc": "idle",
+        "client-booking": "active",
+        "booking-client": "idle",
+        "client-actions": "idle",
+        "client-gateway": "idle",
+        "gateway-booking": "idle",
+        "client-status": "idle",
+        "booking-store": "idle"
+      }
+    },
+    {
+      "n": 3,
+      "shortTitle": "L2 · HTTP",
+      "title": "레벨 2: HTTP 의미",
+      "subtitle": "조회 GET, 생성 POST",
+      "narrative": "GET은 조회, POST는 예약 생성에 사용하고 생성 응답은 201과 Location을 반환한다. 조회 대상이 없으면 404, 현재 상태와 충돌하면 409로 알린다.",
+      "keyIdea": "HTTP 상태 코드와 헤더가 결과 의미를 전달한다.",
+      "learn": [
+        "메서드, 상태 코드, 헤더를 HTTP에서 정한 의미대로 사용한다."
+      ],
+      "nodes": {
+        "client": "active",
+        "rpc": "idle",
+        "booking": "active",
+        "actions": "idle",
+        "status": "idle",
+        "store": "idle",
+        "gateway": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-booking",
+          "count": 1,
+          "duration": 1400,
+          "label": "POST /bookings",
+          "color": "accent"
+        },
+        {
+          "edge": "booking-client",
+          "count": 1,
+          "duration": 1400,
+          "label": "201 + Location",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "urls": 3,
+        "before": 3,
+        "tries": 2
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-rpc": "idle",
+        "client-booking": "active",
+        "booking-client": "active",
+        "client-actions": "idle",
+        "client-gateway": "idle",
+        "gateway-booking": "idle",
+        "client-status": "idle",
+        "booking-store": "idle"
+      }
+    },
+    {
+      "n": 4,
+      "shortTitle": "L3 · 링크",
+      "title": "레벨 3: 하이퍼미디어",
+      "subtitle": "응답이 다음 행동을 안내",
+      "narrative": "확정 전 예약 표현은 취소 동작을 링크와 메서드로 알려준다. 취소 불가 상태에서는 그 동작을 내보내지 않는다.",
+      "keyIdea": "하이퍼미디어는 다음 URI와 가능한 상태 전이를 표현에서 찾게 한다.",
+      "learn": [
+        "응답 표현의 링크와 행동 정보로 다음 전이를 발견한다."
+      ],
+      "nodes": {
+        "client": "active",
+        "rpc": "idle",
+        "booking": "ok",
+        "actions": "active",
+        "status": "idle",
+        "store": "idle",
+        "gateway": "idle"
+      },
+      "packets": [
+        {
+          "edge": "booking-client",
+          "count": 1,
+          "duration": 1400,
+          "label": "가능한 행동",
+          "color": "accent"
+        },
+        {
+          "edge": "client-actions",
+          "count": 1,
+          "duration": 1400,
+          "label": "링크 따라 이동",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "urls": 3,
+        "before": 1,
+        "tries": 2
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-rpc": "idle",
+        "client-booking": "idle",
+        "booking-client": "active",
+        "client-actions": "active",
+        "client-gateway": "idle",
+        "gateway-booking": "idle",
+        "client-status": "idle",
+        "booking-store": "idle"
+      }
+    },
+    {
+      "n": 5,
+      "shortTitle": "REST 제약",
+      "title": "REST의 제약",
+      "subtitle": "레벨 점수에 없는 제약",
+      "narrative": "모든 예약 요청은 처리에 필요한 맥락을 함께 보내고 서버 세션에 의존하지 않는다. 그와 별개로 예약 리소스 데이터는 서버에 저장할 수 있다. Richardson 레벨은 HTTP API의 진화 정도를 보여 주는 렌즈입니다. REST는 캐시 가능성, 계층화, 일관된 인터페이스 등까지 포함하는 아키텍처 제약입니다.",
+      "keyIdea": "레벨 3과 REST 전체 제약 충족은 같은 말이 아니다.",
+      "learn": [
+        "REST는 리소스 경로만이 아닌 웹의 아키텍처 제약을 묶은 스타일이다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "rpc": "idle",
+        "booking": "active",
+        "actions": "idle",
+        "status": "idle",
+        "store": "idle",
+        "gateway": "active"
+      },
+      "packets": [
+        {
+          "edge": "client-gateway",
+          "count": 1,
+          "duration": 1400,
+          "label": "독립적인 요청",
+          "color": "accent"
+        },
+        {
+          "edge": "gateway-booking",
+          "count": 1,
+          "duration": 1400,
+          "label": "조건부 조회",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "urls": 3,
+        "before": 1,
+        "tries": 1
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-rpc": "idle",
+        "client-booking": "idle",
+        "booking-client": "idle",
+        "client-actions": "idle",
+        "client-gateway": "active",
+        "gateway-booking": "active",
+        "client-status": "idle",
+        "booking-store": "idle"
+      }
+    },
+    {
+      "n": 6,
+      "shortTitle": "202 접수",
+      "title": "202 작업 접수",
+      "subtitle": "접수 202는 완료가 아니다",
+      "narrative": "시간이 걸리는 예약 확인을 접수하고 202와 작업 조회 경로를 반환한다. 클라이언트는 상태를 조회하고 최종 성공을 따로 확인한다.",
+      "keyIdea": "202는 성공적인 예약 확정까지 보장하지 않는다.",
+      "learn": [
+        "요청을 받았지만 처리가 끝나지 않았음을 알리는 상태다."
+      ],
+      "nodes": {
+        "client": "active",
+        "rpc": "idle",
+        "booking": "ok",
+        "actions": "idle",
+        "status": "active",
+        "store": "idle",
+        "gateway": "idle"
+      },
+      "packets": [
+        {
+          "edge": "booking-client",
+          "count": 1,
+          "duration": 1400,
+          "label": "202 + 조회 경로",
+          "color": "accent"
+        },
+        {
+          "edge": "client-status",
+          "count": 1,
+          "duration": 1400,
+          "label": "GET /jobs/42",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "urls": 4,
+        "before": 1,
+        "tries": 3
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-rpc": "idle",
+        "client-booking": "idle",
+        "booking-client": "active",
+        "client-actions": "idle",
+        "client-gateway": "idle",
+        "gateway-booking": "idle",
+        "client-status": "active",
+        "booking-store": "idle"
+      }
+    },
+    {
+      "n": 7,
+      "shortTitle": "재시도 계약",
+      "title": "안전한 재시도 계약",
+      "subtitle": "같은 의도에 같은 키를 재사용",
+      "narrative": "응답 타임아웃 뒤 결과를 모르는 POST는 맹목 재시도하지 않는다. 같은 키와 본문을 묶어 결과를 재사용하는 계약이면 다시 보낼 수 있다. 429·503은 Retry-After가 있으면 존중하고, 409는 충돌 원인을 먼저 풀어야 한다.",
+      "keyIdea": "HTTP 멱등성은 같은 효과를 말하며 상태 코드가 항상 같다는 뜻은 아니다.",
+      "learn": [
+        "실패를 본 뒤 반복 요청해도 의도한 업무 결과를 중복하지 않는 규칙이다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "rpc": "idle",
+        "booking": "active",
+        "actions": "idle",
+        "status": "idle",
+        "store": "active",
+        "gateway": "warn"
+      },
+      "packets": [
+        {
+          "edge": "client-gateway",
+          "count": 1,
+          "duration": 1400,
+          "label": "POST + 요청 키",
+          "color": "warn"
+        },
+        {
+          "edge": "gateway-booking",
+          "count": 1,
+          "duration": 1400,
+          "label": "계약 확인",
+          "color": "accent"
+        },
+        {
+          "edge": "booking-store",
+          "count": 1,
+          "duration": 1400,
+          "label": "기존 응답 조회",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "urls": 4,
+        "before": 1,
+        "tries": 2
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-rpc": "idle",
+        "client-booking": "idle",
+        "booking-client": "idle",
+        "client-actions": "idle",
+        "client-gateway": "active",
+        "gateway-booking": "active",
+        "client-status": "idle",
+        "booking-store": "active"
+      }
+    }
+  ]
+}

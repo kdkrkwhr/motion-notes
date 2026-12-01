@@ -1,0 +1,554 @@
+{
+  "id": "local-agent-serving",
+  "title": "로컬 LLM에서 에이전트까지",
+  "subtitle": "Loopback · 스트리밍 · 요청 제한 · 도구 권한",
+  "summary": "가상 문서 도우미로 로컬 모델의 추론과 에이전트의 도구 실행을 분리한다. 카드는 현재 장면의 교육용 확인 번호와 해당 순간의 예시 실행 개수를 나타낸다.",
+  "level": "intermediate",
+  "minutes": 8,
+  "tags": [
+    "llm",
+    "agent",
+    "serving"
+  ],
+  "source": {
+    "title": "LLM 서비스 설계 한 장 지도",
+    "url": "https://kdkrkwhr.github.io/ai/2026/12/01/llm-service-field-guide.html#serving"
+  },
+  "stage": {
+    "width": 1240,
+    "height": 570,
+    "nodes": [
+      {
+        "id": "person",
+        "label": "사용자",
+        "sub": "문서 요약 요청",
+        "icon": "user",
+        "x": 40,
+        "y": 125
+      },
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "sub": "요청 · 취소",
+        "icon": "phone",
+        "x": 272,
+        "y": 125
+      },
+      {
+        "id": "agent",
+        "label": "Agent",
+        "sub": "오케스트레이터",
+        "icon": "server",
+        "x": 504,
+        "y": 125
+      },
+      {
+        "id": "model",
+        "label": "LLM 서버",
+        "sub": "로컬 모델 추론",
+        "icon": "chip",
+        "x": 736,
+        "y": 125
+      },
+      {
+        "id": "policy",
+        "label": "권한 검사",
+        "sub": "허용 목록 · 사용자 승인",
+        "icon": "shield",
+        "x": 968,
+        "y": 125
+      },
+      {
+        "id": "tool",
+        "label": "도구",
+        "sub": "선택한 메모만 읽기",
+        "icon": "table",
+        "x": 40,
+        "y": 355
+      },
+      {
+        "id": "queue",
+        "label": "요청 큐",
+        "sub": "대기열 상한",
+        "icon": "queue",
+        "x": 272,
+        "y": 355
+      },
+      {
+        "id": "clock",
+        "label": "시간 제한",
+        "sub": "취소 · 자원 회수",
+        "icon": "bell",
+        "x": 504,
+        "y": 355
+      }
+    ],
+    "edges": [
+      {
+        "id": "client-model",
+        "from": "client",
+        "to": "model",
+        "kind": "data"
+      },
+      {
+        "id": "model-agent",
+        "from": "model",
+        "to": "agent",
+        "kind": "data"
+      },
+      {
+        "id": "agent-policy",
+        "from": "agent",
+        "to": "policy",
+        "kind": "data"
+      },
+      {
+        "id": "policy-tool",
+        "from": "policy",
+        "to": "tool",
+        "kind": "data"
+      },
+      {
+        "id": "agent-client",
+        "from": "agent",
+        "to": "client",
+        "kind": "data"
+      },
+      {
+        "id": "client-queue",
+        "from": "client",
+        "to": "queue",
+        "kind": "data"
+      },
+      {
+        "id": "queue-model",
+        "from": "queue",
+        "to": "model",
+        "kind": "data"
+      },
+      {
+        "id": "agent-clock",
+        "from": "agent",
+        "to": "clock",
+        "kind": "data"
+      },
+      {
+        "id": "clock-model",
+        "from": "clock",
+        "to": "model",
+        "kind": "data"
+      },
+      {
+        "id": "policy-agent",
+        "from": "policy",
+        "to": "agent",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "waiting",
+      "label": "대기 추론 · 예시",
+      "unit": "개",
+      "max": 3,
+      "format": "int",
+      "betterWhen": "lower"
+    },
+    {
+      "id": "running",
+      "label": "실행 중 추론 (예시)",
+      "unit": "개",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "로컬에서 모델 응답 받기",
+      "subtitle": "AI 엔진에 요청을 보내는 가장 작은 구성",
+      "narrative": "클라이언트가 같은 머신의 추론 서버에 요청을 보낸다. Loopback 인터페이스에만 바인딩하면 다른 컴퓨터가 이 주소로 직접 접근하지 못한다. 같은 머신의 다른 프로세스까지 자동으로 신뢰할 수 있다는 뜻은 아니다.",
+      "keyIdea": "로컬 바인딩과 사용자 인증은 별개다.",
+      "learn": [
+        "같은 머신에서 자기 자신에게 연결하는 네트워크 경로."
+      ],
+      "nodes": {
+        "person": "ok",
+        "client": "ok",
+        "agent": "idle",
+        "model": "active",
+        "policy": "idle",
+        "tool": "idle",
+        "queue": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "client-model": "active",
+        "model-agent": "idle",
+        "agent-policy": "idle",
+        "policy-tool": "idle",
+        "agent-client": "idle",
+        "client-queue": "idle",
+        "queue-model": "idle",
+        "agent-clock": "idle",
+        "clock-model": "idle",
+        "policy-agent": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-model",
+          "label": "Loopback 요청",
+          "duration": 1450,
+          "count": 1,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "running": 1,
+        "waiting": 0
+      },
+      "highlights": [
+        "model"
+      ],
+      "dwell": 8800,
+      "shortTitle": "로컬 추론"
+    },
+    {
+      "n": 2,
+      "title": "추론 서버는 도구를 실행하지 않는다",
+      "subtitle": "추론과 오케스트레이션의 분리",
+      "narrative": "모델은 텍스트를 생성하거나 구조화된 도구 호출 후보를 반환한다. 에이전트가 호출 후보를 검증하고, 실행해도 되는지 판단하고, 도구 결과를 모델에 다시 넣는다.",
+      "keyIdea": "도구 호출 제안은 실행 권한이 아니다.",
+      "learn": [
+        "모델, 도구, 사용자 사이의 실행 순서를 관리하는 일."
+      ],
+      "nodes": {
+        "person": "idle",
+        "client": "idle",
+        "agent": "active",
+        "model": "ok",
+        "policy": "idle",
+        "tool": "idle",
+        "queue": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "client-model": "idle",
+        "model-agent": "active",
+        "agent-policy": "idle",
+        "policy-tool": "idle",
+        "agent-client": "idle",
+        "client-queue": "idle",
+        "queue-model": "idle",
+        "agent-clock": "idle",
+        "clock-model": "idle",
+        "policy-agent": "idle"
+      },
+      "packets": [
+        {
+          "edge": "model-agent",
+          "label": "도구 호출 후보",
+          "duration": 1450,
+          "count": 1,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "running": 1,
+        "waiting": 0
+      },
+      "highlights": [
+        "agent"
+      ],
+      "dwell": 8800,
+      "shortTitle": "도구 실행 분리"
+    },
+    {
+      "n": 3,
+      "title": "문서 접근 범위부터 확인한다",
+      "subtitle": "좁은 권한으로 읽기 전용 도구 실행",
+      "narrative": "요약 도구는 사용자가 고른 문서만 읽도록 한다. 에이전트는 호출 인자와 대상 경로를 검사하고 권한을 넘는 요청은 도구로 보내지 않는다. 쓰기나 외부 전송은 별도 권한과 승인을 요구한다.",
+      "keyIdea": "모델 출력보다 허용된 자원 범위가 우선이다.",
+      "learn": [
+        "작업에 필요한 것만 접근하도록 허용하는 원칙."
+      ],
+      "nodes": {
+        "person": "idle",
+        "client": "idle",
+        "agent": "ok",
+        "model": "idle",
+        "policy": "ok",
+        "tool": "active",
+        "queue": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "client-model": "idle",
+        "model-agent": "idle",
+        "agent-policy": "active",
+        "policy-tool": "active",
+        "agent-client": "idle",
+        "client-queue": "idle",
+        "queue-model": "idle",
+        "agent-clock": "idle",
+        "clock-model": "idle",
+        "policy-agent": "idle"
+      },
+      "packets": [
+        {
+          "edge": "agent-policy",
+          "label": "인자·문서 검사",
+          "duration": 1200,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "policy-tool",
+          "label": "허용된 읽기",
+          "duration": 1400,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "running": 0,
+        "waiting": 0
+      },
+      "highlights": [
+        "tool"
+      ],
+      "dwell": 8800,
+      "shortTitle": "권한 확인"
+    },
+    {
+      "n": 4,
+      "title": "첫 토큰과 마지막 토큰이 다르다",
+      "subtitle": "스트리밍으로 중간 진행 표시",
+      "narrative": "도구 결과를 포함한 다음 요청에서 생성 토큰을 받는 대로 화면에 보낸다. 스트리밍은 내용을 빨리 보기 시작하는 데 도움이 되지만 전체 완료 시간이 자동으로 줄어들지는 않는다.",
+      "keyIdea": "첫 출력 지연과 전체 완료 시간은 따로 잰다.",
+      "learn": [
+        "서버가 생성한 출력 조각을 완료 전에 차례로 전송하는 방식."
+      ],
+      "nodes": {
+        "person": "idle",
+        "client": "active",
+        "agent": "ok",
+        "model": "ok",
+        "policy": "idle",
+        "tool": "idle",
+        "queue": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "client-model": "idle",
+        "model-agent": "active",
+        "agent-policy": "idle",
+        "policy-tool": "idle",
+        "agent-client": "active",
+        "client-queue": "idle",
+        "queue-model": "idle",
+        "agent-clock": "idle",
+        "clock-model": "idle",
+        "policy-agent": "idle"
+      },
+      "packets": [
+        {
+          "edge": "model-agent",
+          "label": "토큰 조각",
+          "duration": 1280,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "agent-client",
+          "label": "부분 응답",
+          "duration": 1200,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "running": 1,
+        "waiting": 0
+      },
+      "highlights": [
+        "client"
+      ],
+      "dwell": 8800,
+      "shortTitle": "토큰 스트리밍"
+    },
+    {
+      "n": 5,
+      "title": "실행 슬롯이 가득 찼다",
+      "subtitle": "예시: 활성 2개 · 대기열에도 상한",
+      "narrative": "활성 요청 2개라는 예시 한도에 도달하면 뒤따르는 요청은 제한된 대기열로 간다. 큐까지 가득 차면 빠르게 거절하고 재시도 시점을 안내할 수 있다. 실제 한도는 GPU·CPU 메모리와 요청 길이를 보고 정한다.",
+      "keyIdea": "동시성은 최대 처리량과 대기 지연을 함께 보고 정한다.",
+      "learn": [
+        "당장 실행할 수 없는 요청을 잠시 보관하는 곳."
+      ],
+      "nodes": {
+        "person": "idle",
+        "client": "ok",
+        "agent": "idle",
+        "model": "active",
+        "policy": "idle",
+        "tool": "idle",
+        "queue": "ok",
+        "clock": "idle"
+      },
+      "edges": {
+        "client-model": "idle",
+        "model-agent": "idle",
+        "agent-policy": "idle",
+        "policy-tool": "idle",
+        "agent-client": "idle",
+        "client-queue": "active",
+        "queue-model": "active",
+        "agent-clock": "idle",
+        "clock-model": "idle",
+        "policy-agent": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-queue",
+          "label": "새 요청 대기",
+          "duration": 1600,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "queue-model",
+          "label": "실행 슬롯",
+          "duration": 2400,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "running": 2,
+        "waiting": 1
+      },
+      "highlights": [
+        "model"
+      ],
+      "dwell": 8800,
+      "shortTitle": "대기열 제한"
+    },
+    {
+      "n": 6,
+      "title": "시간 초과면 추론에도 취소를 전달한다",
+      "subtitle": "화면에서만 중단하면 자원은 계속 사용",
+      "narrative": "클라이언트의 취소나 시간 초과를 에이전트가 받고, 실행 중인 추론과 도구에 중단을 전달한다. 실제로 지원하는 취소 방법과 중단까지 걸린 시간을 확인하고, 종료가 확인된 뒤 슬롯을 반환한다.",
+      "keyIdea": "사용자 응답 종료와 작업 자원 회수가 같은지 확인한다.",
+      "learn": [
+        "종료된 요청의 실행을 멈추도록 알리는 신호."
+      ],
+      "nodes": {
+        "person": "idle",
+        "client": "idle",
+        "agent": "ok",
+        "model": "active",
+        "policy": "idle",
+        "tool": "idle",
+        "queue": "idle",
+        "clock": "ok"
+      },
+      "edges": {
+        "client-model": "idle",
+        "model-agent": "idle",
+        "agent-policy": "idle",
+        "policy-tool": "idle",
+        "agent-client": "idle",
+        "client-queue": "idle",
+        "queue-model": "idle",
+        "agent-clock": "active",
+        "clock-model": "active",
+        "policy-agent": "idle"
+      },
+      "packets": [
+        {
+          "edge": "agent-clock",
+          "label": "요청 만료",
+          "duration": 1250,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "clock-model",
+          "label": "중단 전달",
+          "duration": 1550,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "running": 1,
+        "waiting": 1
+      },
+      "highlights": [
+        "model"
+      ],
+      "dwell": 8800,
+      "shortTitle": "취소 전달"
+    },
+    {
+      "n": 7,
+      "title": "권한과 종료 조건을 한 경계에서 관리한다",
+      "subtitle": "도구 반복 제한 · 실행 결과 표시",
+      "narrative": "에이전트는 도구 호출 횟수와 전체 시간 예산을 관리한다. 승인된 읽기 결과를 사용자에게 전달하고, 실행이 끝나면 상태를 기록하며 슬롯을 반환한다. 승인이나 시간 한도를 넘겼다면 안전하게 멈추고 무엇이 완료됐는지 표시한다.",
+      "keyIdea": "로컬 에이전트 운영은 추론뿐 아니라 실행 경계까지 포함한다.",
+      "learn": [
+        "한 요청에서 에이전트가 도구를 부를 수 있는 횟수나 시간의 한도."
+      ],
+      "nodes": {
+        "person": "idle",
+        "client": "active",
+        "agent": "ok",
+        "model": "idle",
+        "policy": "ok",
+        "tool": "idle",
+        "queue": "idle",
+        "clock": "idle"
+      },
+      "edges": {
+        "client-model": "idle",
+        "model-agent": "idle",
+        "agent-policy": "idle",
+        "policy-tool": "idle",
+        "agent-client": "active",
+        "client-queue": "idle",
+        "queue-model": "idle",
+        "agent-clock": "idle",
+        "clock-model": "idle",
+        "policy-agent": "active"
+      },
+      "packets": [
+        {
+          "edge": "policy-agent",
+          "label": "실행 상태",
+          "duration": 1250,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "agent-client",
+          "label": "완료 또는 중단",
+          "duration": 1450,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "running": 0,
+        "waiting": 0
+      },
+      "highlights": [
+        "client"
+      ],
+      "dwell": 8800,
+      "shortTitle": "종료 조건"
+    }
+  ]
+}

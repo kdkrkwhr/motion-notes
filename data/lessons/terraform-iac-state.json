@@ -51,7 +51,7 @@
       {
         "id": "lock",
         "label": "State Lock",
-        "sub": "DynamoDB",
+        "sub": "S3 .tflock",
         "icon": "lock",
         "x": 480,
         "y": 480
@@ -277,7 +277,7 @@
       "title": "상태 파일을 팀이 함께 본다",
       "shortTitle": "Remote State",
       "subtitle": "Remote State · 잠금이 동시 apply를 막는다",
-      "narrative": "Terraform은 실제 리소스와 코드를 state 파일로 연결합니다. 이 파일이 각자 노트북에 있으면 두 사람이 동시에 apply할 때 서로의 기록을 덮어씁니다. S3에 state를 두고 DynamoDB로 잠금을 잡으면 한 번에 한 사람만 상태를 바꿀 수 있습니다.",
+      "narrative": "Terraform은 실제 리소스와 코드를 state 파일로 연결합니다. 각자 따로 관리하면 서로의 변경을 모른 채 같은 인프라를 건드릴 수 있습니다. S3 백엔드에서 use_lockfile을 켜면 .tflock으로 같은 state를 동시에 변경하지 못하게 합니다. DynamoDB 잠금은 기존 구성의 방식으로, 현재는 사용 중단 예정입니다.",
       "keyIdea": "state는 Terraform이 아는 세계의 지도이고, 지도가 갈라지면 실제 인프라도 갈라진다.",
       "learn": [
         "state 파일이 하는 역할",

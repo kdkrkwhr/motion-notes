@@ -1,0 +1,563 @@
+{
+  "id": "sft-dpo-learning",
+  "title": "SFT와 DPO는 무엇을 다르게 배우나",
+  "subtitle": "정답 예시 · 선호 쌍 · 품질 회귀",
+  "summary": "가상 고객지원 모델이 응답 형식을 먼저 배우고, 이후 불확실할 때 묻는 응답을 선호하도록 조정한다. 카드의 개수는 이 그림의 교육용 예시 레코드 수이며 성능 결과가 아니다.",
+  "level": "intermediate",
+  "minutes": 8,
+  "tags": [
+    "llm",
+    "sft",
+    "dpo",
+    "training"
+  ],
+  "source": {
+    "title": "LLM 서비스 설계 한 장 지도",
+    "url": "https://kdkrkwhr.github.io/ai/2026/12/01/llm-service-field-guide.html#training"
+  },
+  "stage": {
+    "width": 1240,
+    "height": 570,
+    "nodes": [
+      {
+        "id": "base",
+        "label": "기준 모델",
+        "sub": "초기 체크포인트",
+        "icon": "chip",
+        "x": 40,
+        "y": 125
+      },
+      {
+        "id": "examples",
+        "label": "정답 예시",
+        "sub": "질문 → 목표 답변",
+        "icon": "table",
+        "x": 272,
+        "y": 125
+      },
+      {
+        "id": "sft",
+        "label": "SFT",
+        "sub": "목표 토큰 우도",
+        "icon": "server",
+        "x": 504,
+        "y": 125
+      },
+      {
+        "id": "outputs",
+        "label": "후보 응답",
+        "sub": "같은 질문, 다른 답변",
+        "icon": "tray",
+        "x": 736,
+        "y": 125
+      },
+      {
+        "id": "label",
+        "label": "쌍 검수",
+        "sub": "Chosen · Rejected",
+        "icon": "user",
+        "x": 968,
+        "y": 125
+      },
+      {
+        "id": "prefs",
+        "label": "선호 쌍",
+        "sub": "질문 + 응답 2개",
+        "icon": "database",
+        "x": 40,
+        "y": 355
+      },
+      {
+        "id": "dpo",
+        "label": "DPO",
+        "sub": "기준 대비 선호 학습",
+        "icon": "server",
+        "x": 272,
+        "y": 355
+      },
+      {
+        "id": "ref",
+        "label": "참조 모델",
+        "sub": "고정 기준으로 비교",
+        "icon": "lock",
+        "x": 504,
+        "y": 355
+      },
+      {
+        "id": "test",
+        "label": "별도 평가",
+        "sub": "정확성 · 형식 · 선호",
+        "icon": "shield",
+        "x": 736,
+        "y": 355
+      }
+    ],
+    "edges": [
+      {
+        "id": "base-outputs",
+        "from": "base",
+        "to": "outputs",
+        "kind": "data"
+      },
+      {
+        "id": "examples-sft",
+        "from": "examples",
+        "to": "sft",
+        "kind": "data"
+      },
+      {
+        "id": "base-sft",
+        "from": "base",
+        "to": "sft",
+        "kind": "data"
+      },
+      {
+        "id": "sft-outputs",
+        "from": "sft",
+        "to": "outputs",
+        "kind": "data"
+      },
+      {
+        "id": "outputs-label",
+        "from": "outputs",
+        "to": "label",
+        "kind": "data"
+      },
+      {
+        "id": "label-prefs",
+        "from": "label",
+        "to": "prefs",
+        "kind": "data"
+      },
+      {
+        "id": "prefs-dpo",
+        "from": "prefs",
+        "to": "dpo",
+        "kind": "data"
+      },
+      {
+        "id": "ref-dpo",
+        "from": "ref",
+        "to": "dpo",
+        "kind": "data"
+      },
+      {
+        "id": "dpo-test",
+        "from": "dpo",
+        "to": "test",
+        "kind": "data"
+      },
+      {
+        "id": "sft-test",
+        "from": "sft",
+        "to": "test",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "reviewed",
+      "label": "검수한 학습 레코드 · 예시",
+      "unit": "개",
+      "max": 2,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "records",
+      "label": "장면의 예시 입력",
+      "unit": "개",
+      "format": "int",
+      "max": 4,
+      "betterWhen": "higher"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "질문은 같아도 모델은 다르게 답한다",
+      "subtitle": "가상 고객지원 · 안정적인 응답 원칙 필요",
+      "narrative": "배송 조회에 필요한 정보가 빠져 있을 때 모델은 추측하거나 다시 물을 수 있다. 단일 답변의 작성 예시와 두 답변 사이의 선호 판단은 서로 다른 형태의 데이터다.",
+      "keyIdea": "응답을 만들기 전에 어떤 행동을 원하는지 정의한다.",
+      "learn": [
+        "튜닝하기 전 비교 대상으로 삼는 모델."
+      ],
+      "nodes": {
+        "base": "ok",
+        "examples": "idle",
+        "sft": "idle",
+        "outputs": "active",
+        "label": "idle",
+        "prefs": "idle",
+        "dpo": "idle",
+        "ref": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "base-outputs": "active",
+        "examples-sft": "idle",
+        "base-sft": "idle",
+        "sft-outputs": "idle",
+        "outputs-label": "idle",
+        "label-prefs": "idle",
+        "prefs-dpo": "idle",
+        "ref-dpo": "idle",
+        "dpo-test": "idle",
+        "sft-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "base-outputs",
+          "label": "응답 후보 2개",
+          "duration": 1480,
+          "count": 1,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "records": 2,
+        "reviewed": 0
+      },
+      "highlights": [
+        "outputs"
+      ],
+      "dwell": 8800,
+      "shortTitle": "응답 비교"
+    },
+    {
+      "n": 2,
+      "title": "SFT의 입력은 질문과 목표 답변이다",
+      "subtitle": "응답 형식과 정답 예시를 준비",
+      "narrative": "정보가 빠진 질문에는 “주문 번호를 알려주세요”라고 답하는 예시를 만든다. 출력 형식이 필요하면 올바른 필드와 답변을 함께 기록한다.",
+      "keyIdea": "SFT용 레코드에는 따라 배울 목표 답변이 있다.",
+      "learn": [
+        "지도 미세조정. 입력과 사람이 정한 목표 답변을 사용해 학습한다."
+      ],
+      "nodes": {
+        "base": "idle",
+        "examples": "ok",
+        "sft": "active",
+        "outputs": "idle",
+        "label": "idle",
+        "prefs": "idle",
+        "dpo": "idle",
+        "ref": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "base-outputs": "idle",
+        "examples-sft": "active",
+        "base-sft": "idle",
+        "sft-outputs": "idle",
+        "outputs-label": "idle",
+        "label-prefs": "idle",
+        "prefs-dpo": "idle",
+        "ref-dpo": "idle",
+        "dpo-test": "idle",
+        "sft-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "examples-sft",
+          "label": "질문 + 목표 답변",
+          "duration": 1580,
+          "count": 1,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "records": 1,
+        "reviewed": 1
+      },
+      "highlights": [
+        "sft"
+      ],
+      "dwell": 8800,
+      "shortTitle": "정답 예시"
+    },
+    {
+      "n": 3,
+      "title": "목표 답변 토큰의 확률을 높인다",
+      "subtitle": "SFT 학습 목표를 확인",
+      "narrative": "모델은 목표 답변의 각 토큰을 앞 문맥에서 더 잘 예측하도록 학습한다. 학습에서 답변 부분만 손실에 포함하는 설정도 가능하지만 데이터 포맷과 구현을 먼저 확인한다.",
+      "keyIdea": "SFT는 선호 비교보다 목표 답변을 재현하는 쪽으로 학습한다.",
+      "learn": [
+        "학습 과정에서 모델이 맞히도록 정한 토큰."
+      ],
+      "nodes": {
+        "base": "ok",
+        "examples": "idle",
+        "sft": "ok",
+        "outputs": "active",
+        "label": "idle",
+        "prefs": "idle",
+        "dpo": "idle",
+        "ref": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "base-outputs": "idle",
+        "examples-sft": "idle",
+        "base-sft": "active",
+        "sft-outputs": "active",
+        "outputs-label": "idle",
+        "label-prefs": "idle",
+        "prefs-dpo": "idle",
+        "ref-dpo": "idle",
+        "dpo-test": "idle",
+        "sft-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "base-sft",
+          "label": "초기 가중치",
+          "duration": 1300,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "sft-outputs",
+          "label": "튜닝 후 응답",
+          "duration": 1450,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "records": 2,
+        "reviewed": 1
+      },
+      "highlights": [
+        "outputs"
+      ],
+      "dwell": 8800,
+      "shortTitle": "SFT 학습"
+    },
+    {
+      "n": 4,
+      "title": "같은 질문의 두 답변을 비교한다",
+      "subtitle": "Chosen · Rejected 검수",
+      "narrative": "한 답은 필요한 주문 번호를 요청하고, 다른 답은 근거 없이 도착일을 단정한다. 이 예의 선호 기준은 답변 길이가 아니라 근거 없는 단정을 피하는 것이다.",
+      "keyIdea": "선호 쌍은 같은 입력에 대해 무엇이 더 나은지 기록한다.",
+      "learn": [
+        "같은 질문에서 더 나은 답변과 덜 나은 답변을 묶은 데이터."
+      ],
+      "nodes": {
+        "base": "idle",
+        "examples": "idle",
+        "sft": "idle",
+        "outputs": "ok",
+        "label": "ok",
+        "prefs": "active",
+        "dpo": "idle",
+        "ref": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "base-outputs": "idle",
+        "examples-sft": "idle",
+        "base-sft": "idle",
+        "sft-outputs": "idle",
+        "outputs-label": "active",
+        "label-prefs": "active",
+        "prefs-dpo": "idle",
+        "ref-dpo": "idle",
+        "dpo-test": "idle",
+        "sft-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "outputs-label",
+          "label": "두 답변 검수",
+          "duration": 1580,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "label-prefs",
+          "label": "선호 쌍 저장",
+          "duration": 1380,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "records": 1,
+        "reviewed": 2
+      },
+      "highlights": [
+        "prefs"
+      ],
+      "dwell": 8800,
+      "shortTitle": "선호 쌍"
+    },
+    {
+      "n": 5,
+      "title": "DPO는 고정된 참조와 비교한다",
+      "subtitle": "정답 재현이 아니라 상대적 선호 개선",
+      "narrative": "DPO는 같은 프롬프트에서 Chosen을 Rejected보다 더 선호하도록 모델을 갱신한다. 원래 DPO는 고정한 참조 모델 대비 상대적 로그 확률을 사용하고, 별도의 보상 모델을 학습시키는 단계가 필요하지 않다.",
+      "keyIdea": "DPO는 답변의 상대적인 선호를 직접 학습한다.",
+      "learn": [
+        "직접 선호 최적화. 선호 답변과 비선호 답변의 차이를 모델에 직접 학습한다."
+      ],
+      "nodes": {
+        "base": "idle",
+        "examples": "idle",
+        "sft": "idle",
+        "outputs": "idle",
+        "label": "idle",
+        "prefs": "ok",
+        "dpo": "active",
+        "ref": "ok",
+        "test": "idle"
+      },
+      "edges": {
+        "base-outputs": "idle",
+        "examples-sft": "idle",
+        "base-sft": "idle",
+        "sft-outputs": "idle",
+        "outputs-label": "idle",
+        "label-prefs": "idle",
+        "prefs-dpo": "active",
+        "ref-dpo": "active",
+        "dpo-test": "idle",
+        "sft-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "prefs-dpo",
+          "label": "Chosen / Rejected",
+          "duration": 1550,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "ref-dpo",
+          "label": "참조 확률",
+          "duration": 1700,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "records": 2,
+        "reviewed": 2
+      },
+      "highlights": [
+        "dpo"
+      ],
+      "dwell": 8800,
+      "shortTitle": "DPO 학습"
+    },
+    {
+      "n": 6,
+      "title": "학습에 없던 질문으로 회귀 검사한다",
+      "subtitle": "성능 개선은 실측 전까지 미정",
+      "narrative": "새로운 질문에서 응답 형식, 사실 정확성, 필요한 때 확인 질문을 하는지를 각각 평가한다. 선호 점수가 올라도 기존 업무 정확성이 떨어지면 그 원인을 검토한 뒤 배포한다.",
+      "keyIdea": "선호 개선과 전체 작업 품질은 같은 점수가 아니다.",
+      "learn": [
+        "새 모델이 기존에 잘하던 행동에서 나빠지는 현상."
+      ],
+      "nodes": {
+        "base": "idle",
+        "examples": "idle",
+        "sft": "idle",
+        "outputs": "idle",
+        "label": "idle",
+        "prefs": "idle",
+        "dpo": "ok",
+        "ref": "idle",
+        "test": "active"
+      },
+      "edges": {
+        "base-outputs": "idle",
+        "examples-sft": "idle",
+        "base-sft": "idle",
+        "sft-outputs": "idle",
+        "outputs-label": "idle",
+        "label-prefs": "idle",
+        "prefs-dpo": "idle",
+        "ref-dpo": "idle",
+        "dpo-test": "active",
+        "sft-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "dpo-test",
+          "label": "별도 평가",
+          "duration": 1530,
+          "count": 1,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "records": 3,
+        "reviewed": 2
+      },
+      "highlights": [
+        "test"
+      ],
+      "dwell": 8800,
+      "shortTitle": "회귀 평가"
+    },
+    {
+      "n": 7,
+      "title": "목표가 다르면 필요한 데이터도 다르다",
+      "subtitle": "SFT와 DPO는 항상 순서대로 할 필요 없음",
+      "narrative": "형식을 자주 어긴다면 검수된 목표 응답을 보강하고, 형식은 맞지만 행동 선택이 어긋난다면 선호 쌍을 검토한다. 선택은 현재 모델의 실패 유형과 확보한 데이터에 따라 달라진다.",
+      "keyIdea": "학습 기법은 유행이 아니라 실패 원인으로 고른다.",
+      "learn": [
+        "학습이 모델에서 어떤 행동을 바꾸려는지 정한 기준."
+      ],
+      "nodes": {
+        "base": "idle",
+        "examples": "idle",
+        "sft": "ok",
+        "outputs": "idle",
+        "label": "idle",
+        "prefs": "idle",
+        "dpo": "ok",
+        "ref": "idle",
+        "test": "active"
+      },
+      "edges": {
+        "base-outputs": "idle",
+        "examples-sft": "idle",
+        "base-sft": "idle",
+        "sft-outputs": "idle",
+        "outputs-label": "idle",
+        "label-prefs": "idle",
+        "prefs-dpo": "idle",
+        "ref-dpo": "idle",
+        "dpo-test": "active",
+        "sft-test": "active"
+      },
+      "packets": [
+        {
+          "edge": "sft-test",
+          "label": "형식·태스크",
+          "duration": 1500,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "dpo-test",
+          "label": "선호·정확성",
+          "duration": 1530,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "records": 4,
+        "reviewed": 2
+      },
+      "highlights": [
+        "test"
+      ],
+      "dwell": 8800,
+      "shortTitle": "학습 선택"
+    }
+  ]
+}

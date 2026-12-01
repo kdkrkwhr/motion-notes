@@ -77,14 +77,6 @@
           "level": "advanced",
           "minutes": 15,
           "path": "data/lessons/review-migration-cache-invalidation.json"
-        },
-        {
-          "id": "msa-communication-patterns",
-          "title": "MSA 통신: 타임아웃이 전파되는 순간",
-          "subtitle": "동기 호출 체인 · 연쇄 실패 · 서킷브레이커 · 비동기 이벤트",
-          "level": "advanced",
-          "minutes": 15,
-          "path": "data/lessons/msa-communication-patterns.json"
         }
       ]
     },
@@ -150,9 +142,122 @@
       ]
     },
     {
-      "id": "core-tech",
-      "title": "캐시 · 메시징 · IaC",
-      "description": "Redis, Kafka, Terraform의 동작 원리와 운영 시 놓치기 쉬운 지점을 장면으로 봅니다.",
+      "id": "atlas-infra",
+      "title": "인프라",
+      "description": "레지스트리에서 실행 환경까지: 이미지, 인프라 코드, 서비스 경계.",
+      "track": "technology",
+      "lessons": [
+        {
+          "id": "ghcr-image-registry",
+          "title": "GHCR: 같은 이름인데 이미지가 왜 달라질까?",
+          "subtitle": "이미지 저장소 · 권한 · 태그 · Digest",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/ghcr-image-registry.json"
+        },
+        {
+          "id": "msa-communication-patterns",
+          "title": "MSA 통신: 타임아웃이 전파되는 순간",
+          "subtitle": "동기 호출 체인 · 연쇄 실패 · 서킷브레이커 · 비동기 이벤트",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/msa-communication-patterns.json"
+        },
+        {
+          "id": "terraform-iac-state",
+          "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
+          "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/terraform-iac-state.json"
+        },
+        {
+          "id": "docker-build-run-data",
+          "title": "Docker: 이미지를 다시 배포하면 뭐가 남을까?",
+          "subtitle": "Dockerfile · 이미지 · 컨테이너 · 볼륨",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/docker-build-run-data.json"
+        },
+        {
+          "id": "eks-pod-rollout",
+          "title": "EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?",
+          "subtitle": "관리형 Control Plane · 스케줄링 · Readiness · 롤아웃",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/eks-pod-rollout.json"
+        }
+      ]
+    },
+    {
+      "id": "atlas-data",
+      "title": "Data",
+      "description": "분석 쿼리, 암호문 계산, 검색 근거를 각각 장면으로 따라갑니다.",
+      "track": "technology",
+      "lessons": [
+        {
+          "id": "olap-duckdb",
+          "title": "OLAP와 DuckDB",
+          "subtitle": "한 건의 주문과 한 달의 매출은 읽는 방식이 다르다",
+          "level": "beginner",
+          "minutes": 8,
+          "path": "data/lessons/olap-duckdb.json"
+        },
+        {
+          "id": "homomorphic-encryption",
+          "title": "데이터 암호화와 동형암호",
+          "subtitle": "평문을 열지 않고 합계를 계산할 수 있을까?",
+          "level": "intermediate",
+          "minutes": 8,
+          "path": "data/lessons/homomorphic-encryption.json"
+        },
+        {
+          "id": "rag-foundations",
+          "title": "RAG의 기본 흐름",
+          "subtitle": "문서를 먼저 찾아 근거로 답하고, 없으면 보류한다",
+          "level": "beginner",
+          "minutes": 8,
+          "path": "data/lessons/rag-foundations.json"
+        }
+      ]
+    },
+    {
+      "id": "atlas-ai",
+      "title": "AI",
+      "description": "로컬 서빙에서 학습과 평가까지, 목적이 다른 세 층을 비교합니다.",
+      "track": "technology",
+      "lessons": [
+        {
+          "id": "local-agent-serving",
+          "title": "로컬 LLM에서 에이전트까지",
+          "subtitle": "Loopback · 스트리밍 · 요청 제한 · 도구 권한",
+          "level": "intermediate",
+          "minutes": 8,
+          "path": "data/lessons/local-agent-serving.json"
+        },
+        {
+          "id": "sft-dpo-learning",
+          "title": "SFT와 DPO는 무엇을 다르게 배우나",
+          "subtitle": "정답 예시 · 선호 쌍 · 품질 회귀",
+          "level": "intermediate",
+          "minutes": 8,
+          "path": "data/lessons/sft-dpo-learning.json"
+        },
+        {
+          "id": "model-evaluation-f1",
+          "title": "F1은 오탐과 누락을 어떻게 볼까",
+          "subtitle": "고정 Holdout · Precision · Recall · 임곗값",
+          "level": "intermediate",
+          "minutes": 8,
+          "path": "data/lessons/model-evaluation-f1.json"
+        }
+      ]
+    },
+    {
+      "id": "atlas-backend",
+      "title": "백엔드 · 시스템 아키텍처",
+      "description": "동기 호출, 메시지 전달, API 계약, 데이터 정합성을 살펴봅니다.",
+      "track": "technology",
       "lessons": [
         {
           "id": "redis-deep-dive",
@@ -171,15 +276,30 @@
           "path": "data/lessons/kafka-deep-dive.json"
         },
         {
-          "id": "terraform-iac-state",
-          "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
-          "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
-          "level": "advanced",
-          "minutes": 15,
-          "path": "data/lessons/terraform-iac-state.json"
+          "id": "async-event-architecture",
+          "title": "비동기와 이벤트 기반 아키텍처",
+          "subtitle": "작업 큐에서 시작해 구독별 완료까지 추적한다",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/async-event-architecture.json"
+        },
+        {
+          "id": "rest-api-design-levels",
+          "title": "REST API 설계 원칙과 레벨",
+          "subtitle": "행동 호출에서 리소스·HTTP 의미·행동 링크까지",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/rest-api-design-levels.json"
+        },
+        {
+          "id": "transaction-isolation-levels",
+          "title": "트랜잭션 격리 수준",
+          "subtitle": "PostgreSQL에서 스냅샷·갱신·직렬화 실패 비교",
+          "level": "intermediate",
+          "minutes": 10,
+          "path": "data/lessons/transaction-isolation-levels.json"
         }
-      ],
-      "track": "technology"
+      ]
     }
   ]
 }

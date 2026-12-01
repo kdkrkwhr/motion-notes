@@ -1,0 +1,411 @@
+{
+  "id": "olap-duckdb",
+  "title": "OLAP와 DuckDB",
+  "subtitle": "한 건의 주문과 한 달의 매출은 읽는 방식이 다르다",
+  "summary": "가상의 주문 테이블을 하나씩 바꿔 읽습니다. 칼럼 선택, 행 그룹 건너뛰기, 묶음 연산이 각기 다른 일을 줄이는 과정을 살펴봅니다.",
+  "level": "beginner",
+  "minutes": 8,
+  "tags": [
+    "OLAP",
+    "OLTP",
+    "DuckDB",
+    "Parquet"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "api",
+        "label": "주문 API",
+        "sub": "쓰기 경로",
+        "icon": "server",
+        "x": 40,
+        "y": 100
+      },
+      {
+        "id": "tx",
+        "label": "거래 DB",
+        "sub": "키 조회·갱신",
+        "icon": "database",
+        "x": 270,
+        "y": 100
+      },
+      {
+        "id": "sql",
+        "label": "분석 SQL",
+        "sub": "기간별 합계",
+        "icon": "table",
+        "x": 500,
+        "y": 100
+      },
+      {
+        "id": "file",
+        "label": "Parquet",
+        "sub": "열·행 그룹",
+        "icon": "database",
+        "x": 730,
+        "y": 100
+      },
+      {
+        "id": "prune",
+        "label": "스캔",
+        "sub": "통계로 건너뜀",
+        "icon": "chip",
+        "x": 960,
+        "y": 100
+      },
+      {
+        "id": "batch",
+        "label": "실행 엔진",
+        "sub": "DataChunk",
+        "icon": "chip",
+        "x": 1190,
+        "y": 100
+      },
+      {
+        "id": "result",
+        "label": "리포트",
+        "sub": "SUM 결과",
+        "icon": "table",
+        "x": 40,
+        "y": 280
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-api-tx",
+        "from": "api",
+        "to": "tx",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-sql-file",
+        "from": "sql",
+        "to": "file",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-file-prune",
+        "from": "file",
+        "to": "prune",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-prune-batch",
+        "from": "prune",
+        "to": "batch",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-batch-result",
+        "from": "batch",
+        "to": "result",
+        "label": "",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "cols",
+      "label": "읽는 열",
+      "unit": "개",
+      "format": "int",
+      "max": 8,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "groups",
+      "label": "읽는 그룹",
+      "unit": "개",
+      "format": "int",
+      "max": 6,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "batches",
+      "label": "연산 호출",
+      "unit": "회",
+      "format": "int",
+      "max": 8,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "한 건 갱신",
+      "title": "주문 한 건의 상태를 바꾼다",
+      "subtitle": "OLTP의 초점은 빠르고 안전한 한 건 처리",
+      "narrative": "주문 화면은 주문번호로 한 건을 찾아 상태를 갱신합니다. 거래 DB의 일관성과 짧은 응답이 중요한 업무이며, 이 장면은 분석 스캔을 실행하지 않습니다.",
+      "keyIdea": "거래 처리와 분석은 서로 다른 작업이다.",
+      "learn": [
+        "OLTP의 역할 구분"
+      ],
+      "nodes": {
+        "api": "active",
+        "tx": "active",
+        "sql": "idle",
+        "file": "idle",
+        "prune": "idle",
+        "batch": "idle",
+        "result": "idle"
+      },
+      "edges": {
+        "e-api-tx": "active",
+        "e-sql-file": "idle",
+        "e-file-prune": "idle",
+        "e-prune-batch": "idle",
+        "e-batch-result": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-api-tx",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "주문 #42 갱신"
+        }
+      ],
+      "metrics": {
+        "cols": 0,
+        "groups": 0,
+        "batches": 0
+      },
+      "highlights": [
+        "tx"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 2,
+      "shortTitle": "월 집계",
+      "title": "계산은 하나지만 입력은 여러 건이다",
+      "subtitle": "OLAP 예시: 행을 훑어 합계를 구한다",
+      "narrative": "가상 데이터에는 열 8개와 행 그룹 6개가 있습니다. 비교용으로 모든 열과 그룹을 읽는 가상의 스캔에서 시작하며, 아래 숫자는 실제 벤치마크가 아닙니다. DuckDB는 별도 DB 서버를 거치지 않고 앱이나 노트북 프로세스에서 Parquet를 직접 읽을 수 있습니다.",
+      "keyIdea": "분석은 입력 행을 모아 비교하고 집계한다.",
+      "learn": [
+        "OLAP의 역할 구분"
+      ],
+      "nodes": {
+        "api": "idle",
+        "tx": "idle",
+        "sql": "active",
+        "file": "active",
+        "prune": "idle",
+        "batch": "idle",
+        "result": "idle"
+      },
+      "edges": {
+        "e-api-tx": "idle",
+        "e-sql-file": "active",
+        "e-file-prune": "idle",
+        "e-prune-batch": "idle",
+        "e-batch-result": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sql-file",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "한 달 매출"
+        }
+      ],
+      "metrics": {
+        "cols": 8,
+        "groups": 6,
+        "batches": 0
+      },
+      "highlights": [
+        "file"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 3,
+      "shortTitle": "열을 고른다",
+      "title": "필요한 날짜와 금액 열만 읽는다",
+      "subtitle": "Projection: 8열 대신 2열을 읽는다",
+      "narrative": "금액 합계를 계산하고 날짜로 거르므로 두 열은 필요합니다. 상품 이름처럼 쿼리에서 쓰지 않는 열은 Parquet 스캔에서 읽지 않아도 됩니다.",
+      "keyIdea": "열 가지치기는 읽는 열 수를 줄인다.",
+      "learn": [
+        "Projection pushdown의 역할 구분"
+      ],
+      "nodes": {
+        "api": "idle",
+        "tx": "idle",
+        "sql": "active",
+        "file": "ok",
+        "prune": "idle",
+        "batch": "idle",
+        "result": "idle"
+      },
+      "edges": {
+        "e-api-tx": "idle",
+        "e-sql-file": "active",
+        "e-file-prune": "idle",
+        "e-prune-batch": "idle",
+        "e-batch-result": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sql-file",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "날짜·금액만"
+        }
+      ],
+      "metrics": {
+        "cols": 2,
+        "groups": 6,
+        "batches": 0
+      },
+      "highlights": [
+        "file"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 4,
+      "shortTitle": "그룹을 건너뜀",
+      "title": "날짜 범위가 겹치지 않는 그룹을 제외한다",
+      "subtitle": "Pruning: 조건이 불가능한 그룹은 읽지 않는다",
+      "narrative": "행 그룹의 날짜 최솟값·최댓값이 필터 기간과 겹치지 않으면 해당 그룹을 건너뜁니다. 여기서는 예시 통계상 6개 중 2개만 읽으며, 통계가 없거나 범위가 넓으면 덜 건너뜁니다.",
+      "keyIdea": "행 그룹 가지치기와 열 가지치기는 다른 최적화다.",
+      "learn": [
+        "Row group pruning의 역할 구분"
+      ],
+      "nodes": {
+        "api": "idle",
+        "tx": "idle",
+        "sql": "active",
+        "file": "active",
+        "prune": "active",
+        "batch": "idle",
+        "result": "idle"
+      },
+      "edges": {
+        "e-api-tx": "idle",
+        "e-sql-file": "idle",
+        "e-file-prune": "active",
+        "e-prune-batch": "idle",
+        "e-batch-result": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-file-prune",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "6그룹 중 2개"
+        }
+      ],
+      "metrics": {
+        "cols": 2,
+        "groups": 2,
+        "batches": 0
+      },
+      "highlights": [
+        "prune"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 5,
+      "shortTitle": "묶음으로 연산",
+      "title": "남은 예시 8개 값을 묶어 처리한다",
+      "subtitle": "벡터 실행: 예시 8개 값을 한 묶음으로 넘긴다",
+      "narrative": "날짜 조건을 만족한 작은 예시에는 금액 8개가 있습니다. 행마다 함수를 부르는 설명용 흐름과 달리, 엔진은 열 값 묶음을 다음 연산자로 넘깁니다.",
+      "keyIdea": "벡터화는 읽은 값을 묶어서 처리하는 실행 방식이다.",
+      "learn": [
+        "Vectorized execution의 역할 구분"
+      ],
+      "nodes": {
+        "api": "idle",
+        "tx": "idle",
+        "sql": "idle",
+        "file": "active",
+        "prune": "active",
+        "batch": "active",
+        "result": "idle"
+      },
+      "edges": {
+        "e-api-tx": "idle",
+        "e-sql-file": "idle",
+        "e-file-prune": "idle",
+        "e-prune-batch": "active",
+        "e-batch-result": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-prune-batch",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "금액 8개"
+        }
+      ],
+      "metrics": {
+        "cols": 2,
+        "groups": 2,
+        "batches": 1
+      },
+      "highlights": [
+        "batch"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 6,
+      "shortTitle": "같은 합계",
+      "title": "줄인 것은 작업량이지 계산 의미가 아니다",
+      "subtitle": "스캔 최적화와 결과 정확성은 따로 검증한다",
+      "narrative": "필요한 두 열과 그룹 두 개만 읽어도 날짜 조건을 적용한 합계의 의미는 같습니다. 이 단순화된 화면은 앞선 묶음 연산에 마지막 집계 결과 반환을 분리해 보여줍니다.",
+      "keyIdea": "정확히 같은 조건에서 결과가 같아야 최적화다.",
+      "learn": [
+        "집계의 역할 구분"
+      ],
+      "nodes": {
+        "api": "idle",
+        "tx": "idle",
+        "sql": "idle",
+        "file": "active",
+        "prune": "idle",
+        "batch": "active",
+        "result": "active"
+      },
+      "edges": {
+        "e-api-tx": "idle",
+        "e-sql-file": "idle",
+        "e-file-prune": "idle",
+        "e-prune-batch": "idle",
+        "e-batch-result": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-batch-result",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "SUM 응답"
+        }
+      ],
+      "metrics": {
+        "cols": 2,
+        "groups": 2,
+        "batches": 2
+      },
+      "highlights": [
+        "result"
+      ],
+      "dwell": 7800
+    }
+  ]
+}

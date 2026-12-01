@@ -1,0 +1,502 @@
+{
+  "id": "rag-foundations",
+  "title": "RAG의 기본 흐름",
+  "subtitle": "문서를 먼저 찾아 근거로 답하고, 없으면 보류한다",
+  "summary": "가상의 반품 안내에 질의합니다. 문서를 넣는 작업과 질문에 답하는 작업을 나누고, 검색 결과와 실제 근거를 구분합니다.",
+  "level": "beginner",
+  "minutes": 8,
+  "tags": [
+    "RAG",
+    "임베딩",
+    "검색",
+    "근거"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "user",
+        "label": "사용자",
+        "sub": "반품 질문",
+        "icon": "user",
+        "x": 40,
+        "y": 100
+      },
+      {
+        "id": "doc",
+        "label": "안내 문서",
+        "sub": "가상 반품 규정",
+        "icon": "table",
+        "x": 270,
+        "y": 100
+      },
+      {
+        "id": "chunk",
+        "label": "청크 구성",
+        "sub": "문장과 출처",
+        "icon": "chip",
+        "x": 500,
+        "y": 100
+      },
+      {
+        "id": "idx",
+        "label": "검색 색인",
+        "sub": "청크·벡터",
+        "icon": "database",
+        "x": 730,
+        "y": 100
+      },
+      {
+        "id": "search",
+        "label": "검색기",
+        "sub": "관련 근거 후보",
+        "icon": "server",
+        "x": 960,
+        "y": 100
+      },
+      {
+        "id": "llm",
+        "label": "생성 모델",
+        "sub": "근거로 답 작성",
+        "icon": "chip",
+        "x": 1190,
+        "y": 100
+      },
+      {
+        "id": "guard",
+        "label": "근거 점검",
+        "sub": "지원 여부 확인",
+        "icon": "shield",
+        "x": 40,
+        "y": 280
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-user-llm",
+        "from": "user",
+        "to": "llm",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-doc-chunk",
+        "from": "doc",
+        "to": "chunk",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-chunk-idx",
+        "from": "chunk",
+        "to": "idx",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-user-search",
+        "from": "user",
+        "to": "search",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-idx-search",
+        "from": "idx",
+        "to": "search",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-search-llm",
+        "from": "search",
+        "to": "llm",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-llm-guard",
+        "from": "llm",
+        "to": "guard",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-search-guard",
+        "from": "search",
+        "to": "guard",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-guard-user",
+        "from": "guard",
+        "to": "user",
+        "label": "",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "indexed",
+      "label": "색인 청크",
+      "unit": "개",
+      "format": "int",
+      "max": 4,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "candidates",
+      "label": "검색 후보",
+      "unit": "개",
+      "format": "int",
+      "max": 4,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "answer",
+      "label": "승인 답변",
+      "unit": "개",
+      "format": "int",
+      "max": 1,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "prepared",
+      "label": "준비한 청크",
+      "unit": "개",
+      "format": "int",
+      "max": 4,
+      "betterWhen": "higher"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "근거 없는 답",
+      "title": "모델에게 반품 기간만 묻는다",
+      "subtitle": "서비스 규정은 외부 자료에서 가져와야 한다",
+      "narrative": "예시 서비스의 반품 정책은 모델이 학습한 일반 정보와 다를 수 있습니다. 문서 없이 질문하면 매끄러운 답이 나와도 서비스 규정과 일치하는지는 알 수 없습니다.",
+      "keyIdea": "모델이 말하는 것과 확인된 사실은 다르다.",
+      "learn": [
+        "검색 증강 생성의 역할 구분"
+      ],
+      "nodes": {
+        "user": "active",
+        "doc": "idle",
+        "chunk": "idle",
+        "idx": "idle",
+        "search": "idle",
+        "llm": "active",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-user-llm": "active",
+        "e-doc-chunk": "idle",
+        "e-chunk-idx": "idle",
+        "e-user-search": "idle",
+        "e-idx-search": "idle",
+        "e-search-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-search-guard": "idle",
+        "e-guard-user": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-user-llm",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "반품 며칠?"
+        }
+      ],
+      "metrics": {
+        "indexed": 0,
+        "candidates": 0,
+        "answer": 0,
+        "prepared": 0
+      },
+      "highlights": [
+        "llm"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 2,
+      "shortTitle": "문서 나누기",
+      "title": "문서의 조건이 서로 갈라지지 않게 나눈다",
+      "subtitle": "기준일과 문서 위치를 잃지 않는다",
+      "narrative": "가상 문서의 일반 반품과 개봉 예외를 문단으로 구분합니다. 청크마다 문서 ID와 버전·절 번호를 함께 보관하고, 이 장면에서는 아직 색인에 등록하지 않습니다.",
+      "keyIdea": "청크는 의미와 출처를 함께 담아야 한다.",
+      "learn": [
+        "청킹의 역할 구분"
+      ],
+      "nodes": {
+        "user": "idle",
+        "doc": "active",
+        "chunk": "active",
+        "idx": "idle",
+        "search": "idle",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-user-llm": "idle",
+        "e-doc-chunk": "active",
+        "e-chunk-idx": "idle",
+        "e-user-search": "idle",
+        "e-idx-search": "idle",
+        "e-search-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-search-guard": "idle",
+        "e-guard-user": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-doc-chunk",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "v2 §3·§4"
+        }
+      ],
+      "metrics": {
+        "indexed": 0,
+        "candidates": 0,
+        "answer": 0,
+        "prepared": 4
+      },
+      "highlights": [
+        "chunk"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 3,
+      "shortTitle": "검색 준비",
+      "title": "청크를 벡터와 함께 색인한다",
+      "subtitle": "색인: 근거 원문과 연결된 검색용 표현",
+      "narrative": "임베딩 모델로 청크를 수치 벡터로 표현하고 원문과 출처 참조를 함께 저장합니다. 네 개는 예제 숫자이며, 벡터 유사도가 정책 문장의 정확성을 인증하지는 않습니다.",
+      "keyIdea": "임베딩은 검색을 돕는 표현이고 근거는 원문이다.",
+      "learn": [
+        "임베딩의 역할 구분"
+      ],
+      "nodes": {
+        "user": "idle",
+        "doc": "active",
+        "chunk": "active",
+        "idx": "ok",
+        "search": "idle",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-user-llm": "idle",
+        "e-doc-chunk": "idle",
+        "e-chunk-idx": "active",
+        "e-user-search": "idle",
+        "e-idx-search": "idle",
+        "e-search-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-search-guard": "idle",
+        "e-guard-user": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-chunk-idx",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "청크 4개 등록"
+        }
+      ],
+      "metrics": {
+        "indexed": 4,
+        "candidates": 0,
+        "answer": 0,
+        "prepared": 4
+      },
+      "highlights": [
+        "idx"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 4,
+      "shortTitle": "질문으로 검색",
+      "title": "질문과 가까운 청크를 후보로 꺼낸다",
+      "subtitle": "검색기: 질문 → 후보 청크",
+      "narrative": "검색기는 질문을 청크와 비교할 수 있는 표현으로 바꾸고 예시 후보 두 개를 꺼냅니다. 가까운 문장이라고 해서 질문에 필요한 조건을 모두 담은 것은 아닙니다.",
+      "keyIdea": "검색 결과는 답이 아니라 검토할 후보다.",
+      "learn": [
+        "검색 후보의 역할 구분"
+      ],
+      "nodes": {
+        "user": "active",
+        "doc": "idle",
+        "chunk": "idle",
+        "idx": "active",
+        "search": "active",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-user-llm": "idle",
+        "e-doc-chunk": "idle",
+        "e-chunk-idx": "idle",
+        "e-user-search": "active",
+        "e-idx-search": "active",
+        "e-search-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-search-guard": "idle",
+        "e-guard-user": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-user-search",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "반품 며칠?"
+        },
+        {
+          "edge": "e-idx-search",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "후보 2개"
+        }
+      ],
+      "metrics": {
+        "indexed": 4,
+        "candidates": 2,
+        "answer": 0,
+        "prepared": 4
+      },
+      "highlights": [
+        "search"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 5,
+      "shortTitle": "근거로 답변",
+      "title": "관련 문장과 출처를 모델에 전달한다",
+      "subtitle": "원문에 있는 조건과 기한으로만 답한다",
+      "narrative": "예시 후보 중 유효한 v2 §3은 일반 반품 기한을 명시합니다. 생성 모델은 해당 문장으로 답하고, 근거 점검이 기한과 적용 조건을 원문과 대조해 승인합니다.",
+      "keyIdea": "출처를 붙이는 것보다 출처가 주장을 뒷받침하는지가 중요하다.",
+      "learn": [
+        "근거 연결의 역할 구분"
+      ],
+      "nodes": {
+        "user": "idle",
+        "doc": "idle",
+        "chunk": "idle",
+        "idx": "idle",
+        "search": "active",
+        "llm": "active",
+        "guard": "active"
+      },
+      "edges": {
+        "e-user-llm": "idle",
+        "e-doc-chunk": "idle",
+        "e-chunk-idx": "idle",
+        "e-user-search": "idle",
+        "e-idx-search": "idle",
+        "e-search-llm": "active",
+        "e-llm-guard": "active",
+        "e-search-guard": "idle",
+        "e-guard-user": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-search-llm",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "v2 §3 1개"
+        },
+        {
+          "edge": "e-llm-guard",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "14일 · v2 §3"
+        }
+      ],
+      "metrics": {
+        "indexed": 4,
+        "candidates": 1,
+        "answer": 1,
+        "prepared": 4
+      },
+      "highlights": [
+        "guard"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 6,
+      "shortTitle": "없으면 보류",
+      "title": "개봉 후 예외 기한은 추측하지 않는다",
+      "subtitle": "문서에 없는 조건에는 답을 만들어내지 않는다",
+      "narrative": "질문을 개봉 후 예외 기한으로 바꾸면 이 예시에서는 적용 가능한 기한 문장을 찾지 못합니다. 검색 후보가 없거나 부적절하면 기한을 단정하지 않고 확인 가능한 자료가 더 필요하다고 안내합니다.",
+      "keyIdea": "근거 부족을 발견했을 때 보류하는 것도 올바른 결과다.",
+      "learn": [
+        "답변 보류의 역할 구분"
+      ],
+      "nodes": {
+        "user": "active",
+        "doc": "idle",
+        "chunk": "idle",
+        "idx": "idle",
+        "search": "active",
+        "llm": "idle",
+        "guard": "active"
+      },
+      "edges": {
+        "e-user-llm": "idle",
+        "e-doc-chunk": "idle",
+        "e-chunk-idx": "idle",
+        "e-user-search": "idle",
+        "e-idx-search": "idle",
+        "e-search-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-search-guard": "active",
+        "e-guard-user": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-search-guard",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "근거 0개"
+        },
+        {
+          "edge": "e-guard-user",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "확인 필요"
+        }
+      ],
+      "metrics": {
+        "indexed": 4,
+        "candidates": 0,
+        "answer": 0,
+        "prepared": 4
+      },
+      "highlights": [
+        "user"
+      ],
+      "dwell": 7800
+    }
+  ],
+  "source": {
+    "title": "LLM 서비스 설계 · RAG",
+    "url": "https://kdkrkwhr.github.io/ai/2026/12/01/llm-service-field-guide.html#rag"
+  }
+}

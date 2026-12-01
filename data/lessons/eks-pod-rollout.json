@@ -1,0 +1,526 @@
+{
+  "id": "eks-pod-rollout",
+  "title": "EKS: Pod가 떴는데 왜 아직 트래픽이 안 갈까?",
+  "subtitle": "관리형 Control Plane · 스케줄링 · Readiness · 롤아웃",
+  "summary": "EKS에서 선언이 실제 서비스 트래픽이 되기까지 따라갑니다. 수치는 2개 복제본을 배포하는 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 9,
+  "tags": [
+    "eks",
+    "kubernetes",
+    "deployment",
+    "readiness"
+  ],
+  "stage": {
+    "width": 1360,
+    "height": 660,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "운영자",
+        "sub": "Deployment 선언",
+        "icon": "user",
+        "x": 45,
+        "y": 120,
+        "w": 165
+      },
+      {
+        "id": "plane",
+        "label": "Control Plane",
+        "sub": "Kubernetes API · 제어",
+        "icon": "cloud",
+        "x": 365,
+        "y": 120,
+        "w": 165
+      },
+      {
+        "id": "node",
+        "label": "워커 노드",
+        "sub": "Pod 실행 환경",
+        "icon": "server",
+        "x": 685,
+        "y": 120,
+        "w": 165
+      },
+      {
+        "id": "one",
+        "label": "Pod A",
+        "sub": "현재 실행 중",
+        "icon": "chip",
+        "x": 1005,
+        "y": 120,
+        "w": 165
+      },
+      {
+        "id": "two",
+        "label": "Pod B",
+        "sub": "신규 복제본",
+        "icon": "chip",
+        "x": 45,
+        "y": 360,
+        "w": 165
+      },
+      {
+        "id": "svc",
+        "label": "Service",
+        "sub": "준비된 대상에 전달",
+        "icon": "globe",
+        "x": 365,
+        "y": 360,
+        "w": 165
+      },
+      {
+        "id": "probe",
+        "label": "Readiness",
+        "sub": "트래픽을 받을 준비",
+        "icon": "shield",
+        "x": 685,
+        "y": 360,
+        "w": 165
+      },
+      {
+        "id": "registry",
+        "label": "레지스트리",
+        "sub": "컨테이너 이미지",
+        "icon": "tray",
+        "x": 1005,
+        "y": 360,
+        "w": 165
+      }
+    ],
+    "edges": [
+      {
+        "id": "apply",
+        "from": "client",
+        "to": "plane",
+        "label": "Deployment 적용",
+        "kind": "data"
+      },
+      {
+        "id": "assign",
+        "from": "plane",
+        "to": "node",
+        "label": "배치 지시",
+        "kind": "data"
+      },
+      {
+        "id": "launch-a",
+        "from": "node",
+        "to": "one",
+        "label": "컨테이너 시작",
+        "kind": "data"
+      },
+      {
+        "id": "launch-b",
+        "from": "node",
+        "to": "two",
+        "label": "새 Pod 시작",
+        "kind": "data"
+      },
+      {
+        "id": "pull",
+        "from": "registry",
+        "to": "node",
+        "label": "이미지 받기",
+        "kind": "data"
+      },
+      {
+        "id": "check-a",
+        "from": "probe",
+        "to": "one",
+        "label": "Readiness 검사",
+        "kind": "data"
+      },
+      {
+        "id": "check-b",
+        "from": "probe",
+        "to": "two",
+        "label": "Readiness 검사",
+        "kind": "data"
+      },
+      {
+        "id": "a-traffic",
+        "from": "svc",
+        "to": "one",
+        "label": "사용자 요청",
+        "kind": "data"
+      },
+      {
+        "id": "b-traffic",
+        "from": "svc",
+        "to": "two",
+        "label": "사용자 요청",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "running",
+      "label": "실행 상태 Pod · 예시",
+      "unit": "개",
+      "max": 3,
+      "format": "int",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "indicator",
+      "label": "서비스 준비 Pod · 예시",
+      "unit": "개",
+      "format": "int",
+      "max": 3,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "pending",
+      "label": "준비 전 실행 Pod · 예시",
+      "unit": "개",
+      "max": 3,
+      "format": "int",
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "선언 접수",
+      "title": "Control Plane은 원하는 상태를 받는다",
+      "subtitle": "EKS와 워크로드의 책임 경계",
+      "narrative": "운영자가 복제본 2개인 Deployment를 API로 보냅니다. EKS는 Kubernetes Control Plane을 관리하고, 워크로드는 별도의 컴퓨팅 환경에서 실행됩니다.",
+      "keyIdea": "API에서 배포 선언을 받았다는 것과 서비스가 준비됐다는 것은 다릅니다.",
+      "learn": [
+        "EKS에서 AWS가 관리하는 Kubernetes 제어 영역입니다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "plane": "active",
+        "node": "idle",
+        "one": "idle",
+        "two": "idle",
+        "svc": "idle",
+        "probe": "idle",
+        "registry": "idle"
+      },
+      "edges": {
+        "apply": "active",
+        "assign": "idle",
+        "launch-a": "idle",
+        "launch-b": "idle",
+        "pull": "idle",
+        "check-a": "idle",
+        "check-b": "idle",
+        "a-traffic": "idle",
+        "b-traffic": "idle"
+      },
+      "packets": [
+        {
+          "edge": "apply",
+          "label": "replicas: 2",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "indicator": 0,
+        "running": 0,
+        "pending": 0
+      },
+      "highlights": [
+        "client",
+        "plane"
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 2,
+      "shortTitle": "노드 선택",
+      "title": "스케줄러가 조건에 맞는 노드를 고른다",
+      "subtitle": "리소스가 부족하면 배치되지 않는다",
+      "narrative": "컨트롤러가 필요한 Pod를 만들면 스케줄러가 리소스 요청과 제약을 보고 노드를 선택합니다. 조건에 맞는 노드가 없다면 Pod는 배치되기 전 상태에 남습니다.",
+      "keyIdea": "선언한 복제본 수만큼 놓을 자리가 있어야 합니다.",
+      "learn": [
+        "아직 배치되지 않은 Pod가 실행될 노드를 정하는 단계입니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "plane": "ok",
+        "node": "active",
+        "one": "idle",
+        "two": "idle",
+        "svc": "idle",
+        "probe": "idle",
+        "registry": "idle"
+      },
+      "edges": {
+        "apply": "idle",
+        "assign": "active",
+        "launch-a": "idle",
+        "launch-b": "idle",
+        "pull": "idle",
+        "check-a": "idle",
+        "check-b": "idle",
+        "a-traffic": "idle",
+        "b-traffic": "idle"
+      },
+      "packets": [
+        {
+          "edge": "assign",
+          "label": "Pod 배치",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "indicator": 0,
+        "running": 0,
+        "pending": 0
+      },
+      "highlights": [
+        "plane",
+        "node"
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 3,
+      "shortTitle": "이미지 Pull",
+      "title": "노드에서 이미지를 내려받아 컨테이너를 띄운다",
+      "subtitle": "Pull 실패와 실행 실패는 다르다",
+      "narrative": "이미지가 로컬에 없으면 노드의 런타임이 레지스트리에서 받아 Pod의 컨테이너를 시작합니다. 비공개 이미지의 권한이나 참조가 잘못돼 Pull이 실패하면 앱의 로그가 아직 없을 수 있습니다.",
+      "keyIdea": "컨테이너가 시작하기 전에 실패하면 Pod 이벤트를 먼저 봅니다.",
+      "learn": [
+        "Kubernetes가 이미지 다운로드 재시도를 늦추는 상태입니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "plane": "idle",
+        "node": "ok",
+        "one": "active",
+        "two": "idle",
+        "svc": "idle",
+        "probe": "idle",
+        "registry": "ok"
+      },
+      "edges": {
+        "apply": "idle",
+        "assign": "idle",
+        "launch-a": "active",
+        "launch-b": "idle",
+        "pull": "ok",
+        "check-a": "idle",
+        "check-b": "idle",
+        "a-traffic": "idle",
+        "b-traffic": "idle"
+      },
+      "packets": [
+        {
+          "edge": "pull",
+          "label": "OCI 이미지",
+          "count": 2,
+          "duration": 1600,
+          "color": "ok"
+        },
+        {
+          "edge": "launch-a",
+          "label": "컨테이너 시작",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "indicator": 0,
+        "running": 1,
+        "pending": 1
+      },
+      "highlights": [
+        "node",
+        "one"
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 4,
+      "shortTitle": "준비 검사",
+      "title": "Running은 요청을 받을 준비와 다르다",
+      "subtitle": "준비 검사 통과 전에는 일반 Service 트래픽 제외",
+      "narrative": "Pod A의 프로세스가 떠 있어도 초기 설정이 끝나기 전에는 Readiness가 실패할 수 있습니다. A가 준비 검사를 통과하면 일반적인 Service는 A를 요청 대상에 포함합니다.",
+      "keyIdea": "Pod 프로세스가 떠 있는지와 트래픽에 투입됐는지를 나눠 봅니다.",
+      "learn": [
+        "컨테이너가 서비스 요청을 받을 준비가 됐는지 검사하는 신호입니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "plane": "idle",
+        "node": "idle",
+        "one": "active",
+        "two": "idle",
+        "svc": "ok",
+        "probe": "ok",
+        "registry": "idle"
+      },
+      "edges": {
+        "apply": "idle",
+        "assign": "idle",
+        "launch-a": "idle",
+        "launch-b": "idle",
+        "pull": "idle",
+        "check-a": "ok",
+        "check-b": "idle",
+        "a-traffic": "active",
+        "b-traffic": "idle"
+      },
+      "packets": [
+        {
+          "edge": "check-a",
+          "label": "준비 통과",
+          "count": 1,
+          "duration": 1600,
+          "color": "ok"
+        },
+        {
+          "edge": "a-traffic",
+          "label": "첫 요청",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "indicator": 1,
+        "running": 1,
+        "pending": 0
+      },
+      "highlights": [
+        "one",
+        "svc"
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 5,
+      "shortTitle": "복제와 분산",
+      "title": "준비된 Pod가 두 개면 둘 다 후보가 된다",
+      "subtitle": "일반 Service의 연결 경로",
+      "narrative": "새 Pod B도 Readiness를 통과하면 Service가 A와 B를 모두 대상으로 삼습니다. 기존 연결이나 세션 특성 때문에 요청이 항상 정확히 반반으로 나뉘지는 않습니다.",
+      "keyIdea": "복제 선언보다 실제로 준비된 트래픽 대상을 확인합니다.",
+      "learn": [
+        "Service 뒤의 네트워크 대상과 상태를 담는 Kubernetes 객체입니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "plane": "idle",
+        "node": "idle",
+        "one": "active",
+        "two": "active",
+        "svc": "ok",
+        "probe": "ok",
+        "registry": "idle"
+      },
+      "edges": {
+        "apply": "idle",
+        "assign": "idle",
+        "launch-a": "idle",
+        "launch-b": "idle",
+        "pull": "idle",
+        "check-a": "idle",
+        "check-b": "ok",
+        "a-traffic": "active",
+        "b-traffic": "active"
+      },
+      "packets": [
+        {
+          "edge": "check-b",
+          "label": "준비 통과",
+          "count": 1,
+          "duration": 1600,
+          "color": "ok"
+        },
+        {
+          "edge": "a-traffic",
+          "label": "요청 A",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        },
+        {
+          "edge": "b-traffic",
+          "label": "요청 B",
+          "count": 1,
+          "duration": 1600,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "indicator": 2,
+        "running": 2,
+        "pending": 0
+      },
+      "highlights": [
+        "svc",
+        "one"
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 6,
+      "shortTitle": "롤아웃 확인",
+      "title": "새 버전이 준비되지 않으면 교체가 멈출 수 있다",
+      "subtitle": "예시 · 배포 중 준비 Pod가 1개인 시점",
+      "narrative": "새 버전의 Pod가 준비 검사에 실패하면 일반 Service는 그 Pod로 요청을 보내지 않습니다. 이 예시는 설정상 기존 Pod가 한 개만 남은 시점을 그렸습니다. Deployment 상태와 실제 요청을 확인하고, 필요하면 직전 버전으로 되돌립니다.",
+      "keyIdea": "이미지 교체가 시작돼도 준비된 복제본 수와 서비스 요청을 끝까지 확인합니다.",
+      "learn": [
+        "Pod를 순차적으로 교체하며 새 버전을 배포하는 방식입니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "plane": "idle",
+        "node": "idle",
+        "one": "ok",
+        "two": "error",
+        "svc": "ok",
+        "probe": "ok",
+        "registry": "idle"
+      },
+      "edges": {
+        "apply": "idle",
+        "assign": "idle",
+        "launch-a": "idle",
+        "launch-b": "idle",
+        "pull": "idle",
+        "check-a": "idle",
+        "check-b": "error",
+        "a-traffic": "ok",
+        "b-traffic": "idle"
+      },
+      "packets": [
+        {
+          "edge": "check-b",
+          "label": "준비 실패",
+          "count": 1,
+          "duration": 2250,
+          "color": "error"
+        },
+        {
+          "edge": "a-traffic",
+          "label": "기존 Pod",
+          "count": 1,
+          "duration": 1600,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "indicator": 1,
+        "running": 2,
+        "pending": 1
+      },
+      "highlights": [
+        "svc",
+        "one"
+      ],
+      "dwell": 8000
+    }
+  ]
+}

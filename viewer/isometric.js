@@ -7,6 +7,18 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "ghcr-image-registry":{"accent":"#79c8ef","shots":[["build registry","빌드 작업 → GHCR: 이미지 A 게시",{"registry":1.12}],["registry tag / a","첫 Pull: 서버 A는 이미지 A",{"a":1.12}],["build tag b / a","같은 이름, A와 B 두 버전",{"b":1.12}],["identity b registry","비공개 Pull에는 실행 쪽 인증 필요",{"identity":1.12}],["registry digest / a b","같은 Digest로 검증한 B 배포",{"b":1.12}],["registry digest / b a","직전 Digest A로 순차 교체 중",{"b":1.12}]]},
+ "docker-build-run-data":{"accent":"#7fbdff","shots":[["recipe build","Dockerfile은 실행 프로세스가 아니라 레시피",{"build":1.12}],["build image / recipe","이미지가 준비돼도 앱은 아직 실행 전",{"image":1.12}],["image app client","이미지 실행과 호스트 포트 연결은 다른 설정",{"client":1.12}],["app layer / image","컨테이너를 지우면 이 파일도 함께 사라짐",{"layer":1.12}],["app volume / layer","같은 경로처럼 보여도 저장 위치는 볼륨",{"volume":1.12}],["volume newapp image / client","재생성 뒤 파일과 사용자 응답을 모두 확인",{"client":1.12}]]},
+ "eks-pod-rollout":{"accent":"#84cdbf","shots":[["client plane","원하는 상태만 등록된 시점",{"plane":1.12}],["plane node / two","조건에 맞는 노드를 골라 Pod 배치",{"node":1.12}],["registry node one","이미지를 받은 뒤 프로세스가 시작됨",{"one":1.12}],["svc one / probe","Ready가 된 A부터 사용자 요청 수신",{"svc":1.12}],["svc one two / probe","준비된 A와 B 모두 트래픽 후보",{"one":1.12}],["svc one / probe two","신규 B는 제외, 준비된 기존 A가 응답",{"one":1.12}]]},
+ "olap-duckdb":{"accent":"#4dc6a0","shots":[["api tx","OLTP의 초점은 빠르고 안전한 한 건 처리",{"tx":1.1}],["sql file","OLAP 예시: 행을 훑어 합계를 구한다",{"file":1.1}],["file sql","Projection: 8열 대신 2열을 읽는다",{"file":1.1}],["file prune / sql","Pruning: 조건이 불가능한 그룹은 읽지 않는다",{"prune":1.1}],["prune batch / file","벡터 실행: 예시 8개 값을 한 묶음으로 넘긴다",{"batch":1.1}],["result batch / file","스캔 최적화와 결과 정확성은 따로 검증한다",{"result":1.1}]]},
+ "homomorphic-encryption":{"accent":"#c292ee","shots":[["a host b","기준 비교: 서버가 평문 두 개를 본다",{"host":1.1}],["a key b / host","입력 제공자는 암호화, 키 보유자는 복호화",{"b":1.1}],["a host b","신뢰 경계를 넘는 것은 암호문 두 개",{"host":1.1}],["host key / a b","중간 서버는 12도 평문으로 읽지 않는다",{"key":1.1}],["key out / host","복호화 권한은 계산 서버에 없다",{"out":1.1}],["key host / a b","CKKS: 실수 계산의 결과는 근삿값",{"key":1.1}],["out gate key","작은 집단의 반복 질의는 제한한다",{"gate":1.1}]]},
+ "rag-foundations":{"accent":"#6aaef2","shots":[["user llm","서비스 규정은 외부 자료에서 가져와야 한다",{"llm":1.1}],["doc chunk / idx","기준일과 문서 위치를 잃지 않는다",{"chunk":1.1}],["idx chunk / doc","색인: 근거 원문과 연결된 검색용 표현",{"idx":1.1}],["user search idx","검색기: 질문 → 후보 청크",{"search":1.1}],["search llm guard","원문에 있는 조건과 기한으로만 답한다",{"guard":1.1}],["search guard user","문서에 없는 조건에는 답을 만들어내지 않는다",{"user":1.1}]]},
+ "local-agent-serving":{"accent":"#55c5ad","shots":[["person client model","같은 머신 안에서 추론 요청",{"model":1.14}],["model agent","모델은 제안하고 에이전트가 판단",{"agent":1.14}],["agent policy tool","승인된 문서만 읽는 경로",{"tool":1.14}],["model agent client","부분 응답이 화면까지 흐른다",{"client":1.14}],["client queue model","앞의 실행이 끝날 때까지 대기",{"model":1.14}],["agent clock model","시간 초과를 실행 경로에 전달",{"model":1.14}],["policy agent client","승인·종료 상태까지 사용자에게",{"client":1.14}]]},
+ "sft-dpo-learning":{"accent":"#9c9afa","shots":[["base outputs","같은 질문에서 여러 응답 후보",{"outputs":1.14}],["examples sft","정답 예시가 SFT 입력으로 이동",{"sft":1.14}],["base sft outputs","기준 모델에 목표 답변 학습",{"outputs":1.14}],["outputs label prefs","채점 기준을 적용해 선호 쌍 제작",{"prefs":1.14}],["prefs dpo / ref","선호 쌍과 고정 참조를 함께 사용",{"dpo":1.14}],["dpo test","튜닝 데이터 밖에서 품질 재측정",{"test":1.14}],["sft dpo test","두 학습 목표를 같은 평가로 비교",{"test":1.14}]]},
+ "model-evaluation-f1":{"accent":"#e5ac61","shots":[["gold scores","같은 20개 후보에 점수 부여",{"scores":1.14}],["scores cutoff counts","임곗값으로 여섯 정답과 한 오답 선택",{"counts":1.14}],["counts precision recall","예측 양성과 전체 정답으로 갈라진다",{"recall":1.14}],["precision recall / f1","두 값이 조화평균으로 합쳐진다",{"f1":1.14}],["cutoff match counts","더 넣은 네 건의 정답 여부 확인",{"counts":1.14}],["counts group f1","유형을 합할지, 점수를 평균할지 선택",{"f1":1.14}],["cutoff test","선택된 임곗값을 독립 평가에 전달",{"test":1.14}]]},
+ "async-event-architecture":{"accent":"#52d9aa","shots":[["client order worker","알림이 끝나야 주문 응답"],["order client / worker","응답과 실행의 시점을 분리"],["order queue worker","알림 보내기 명령을 큐에"],["order topic / report","누가 쓸지보다 무슨 일이 있었는지"],["topic worker / report","알림과 통계가 각자 받는다"],["topic worker status","ACK 유실 뒤 같은 ID 재배달"],["worker status / dead","접수·처리 완료·격리를 따로"]]},
+ "rest-api-design-levels":{"accent":"#5abaff","shots":[["client rpc","단일 주소에 모든 명령"],["booking client / rpc","예약마다 주소를 붙인다"],["client booking","조회 GET, 생성 POST"],["client booking / actions","응답이 다음 행동을 안내"],["client gateway booking","레벨 점수에 없는 제약"],["booking client / status","접수 202는 완료가 아니다"],["client gateway booking / store","같은 의도에 같은 키를 재사용"]]},
+ "transaction-isolation-levels":{"accent":"#cc9cff","shots":[["ta row tb","요청한 레벨과 실제 동작 확인"],["ta view row / tb","SELECT마다 스냅샷이 갱신"],["ta row tb","10을 본 두 요청이 모두 9를 쓴다"],["ta sql row / tb","현재 행 기준 차감, 결과 행 수 확인"],["ta view / tb row","A의 두 조회는 같은 스냅샷"],["ta duty tb","다른 행을 바꿔도 공통 제약은 깨진다"],["ta ssi duty / tb retry","한쪽 중단, 새 스냅샷에서 재판단"]]},
  "vertical-horizontal":{"accent":"#83dec8","shots":[["client a db","한 대 · 60 rps 한계"],["client a db","유입 90 rps > 서버 한계 60 rps"],["client a db","서버 A의 처리 능력 증가",{"a":1.3}],["client a db","단일 서버 장애 · 이 구성의 처리 한계 0",{"a":1.3}],["client lb / a b db","서버 A + B · 요청을 나눠 처리"],["client lb / b a db","장애 서버 제외 · 살아 있는 서버만 처리"],["client lb db / a b c","앱 합산 180 rps · 시스템은 DB의 120 rps까지"]]},
  "latency-throughput":{"accent":"#9ed4fb","shots":[["client one exit / queue","지연은 요청 하나의 출발부터 완료까지"],["client queue one exit","처리량은 1초 동안 끝낸 요청 수"],["client queue one / exit","유입 30 rps > 최대 약 20 rps"],["client queue / one two exit","서로 독립적인 작업이라면 병렬 처리 가능"],["queue one two / db exit","작업 슬롯을 늘려도 DB 한계를 넘지는 못한다"],["queue one two / db exit","공유 DB 개선 뒤 같은 부하로 재검증"]]},
  "napkin-math":{"accent":"#eac78c","shots":[["day rate / logs","864만 ÷ 86,400 = 평균 100 rps"],["day rate peak","평균 100 rps × 피크 배수 3 = 300 rps"],["peak api network","300 rps × 40 KB = 12 MB/s = 96 Mbps"],["day logs retention","864만 건 × 2 KB = 하루 17.28 GB"],["day logs retention","17.28 GB × 30일 = 518.4 GB"],["rate peak api network","피크가 6배라면 600 rps · 24 MB/s"]]},
@@ -109,7 +121,7 @@ const storyboards={
  "terraform-iac-state":{accent:"#c3a7ff",shots:[
   ["eng manual aws","콘솔에서 손으로 만든 인프라"],
   ["eng hcl / tf","원하는 상태를 HCL로 선언한다"],
-  ["tf state / lock","state는 S3, 잠금은 DynamoDB"],
+  ["tf state / lock","S3에 state 저장 · .tflock으로 잠금"],
   ["hcl tf / state aws","plan이 코드와 실제의 차이를 보여 준다"],
   ["tf state / aws lock","apply는 리소스를 만든 뒤 state를 쓴다"],
   ["manual aws / tf","콘솔에서 고치면 다음 plan이 알려준다"],
@@ -752,6 +764,86 @@ function artState(c) {
   return s;
 }
 
+/* Technology atlas motifs: columns, sealed payloads, evidence, and state. */
+function artColumnScan(c) {
+  let s=ground(c,31,10)+bxg(29,13,5,BASE);
+  for(let i=0;i<4;i++){
+    const x=-24+i*14, chosen=i===0||i===2;
+    s+='<g opacity="'+(chosen?1:.49)+'">'+cubeAt(x,BASE-9,7,4,27-i%2*8,
+        {top:chosen?"url(#isoGlass)":"url(#isoTop)"})+
+       '<path d="M'+x+' -22 v10" '+sr(chosen?c:"#9bb3d1",.82,1.6)+'/></g>';
+  }
+  return s+'<path d="M-27 -43 H29" '+sr(c,.9,2)+'/>'+led(29,-43,c,2.4);
+}
+
+function artSealedValue(c) {
+  return ground(c,28,10)+bxg(30,14,6,BASE)+
+    bxg(22,11,20,BASE-7,{top:"url(#isoGlass)",left:"url(#isoPlate)",right:"url(#isoDeep)"})+
+    '<path d="M-20 -13 L0 -4 L20 -13 M-20 -23 L0 -13 L20 -23" '+sr(c,.58,1.5)+'/>'+
+    '<rect x="-9" y="-31" width="18" height="16" rx="3" fill="url(#isoMetal)" '+st(c,.75)+'/>'+
+    '<path d="M-5 -31 v-6 a5 5 0 0 1 10 0 v6" '+sr(c,.93,2.3)+'/>'+led(0,-23,c,1.9);
+}
+
+function artEvidence(c) {
+  let s=ground(c,31,10)+bxg(27,13,6,BASE);
+  for(let i=2;i>=0;i--){
+    const x=-22+i*11, y=BASE-7-i*7;
+    s+=panel(x,y,32,31,i?"url(#isoGlassDark)":"url(#isoPaper)",c,.63);
+    if(i===0) s+='<path d="M-16 -13 l18 -9 M-16 -20 l23 -11 M-16 -27 l16 -8" '+sr("#375778",.83,2)+'/>';
+  }
+  return s+'<circle cx="18" cy="-13" r="8" fill="url(#isoDeep)" '+st(c,.8)+'/>'+
+    '<path d="M14 -13 l3 3 5 -7" '+sr(c,.94,2)+'/>';
+}
+
+function artScoreGrid(c) {
+  let s=ground(c,30,10)+bxg(27,13,5,BASE)+panel(-24,BASE-8,49,42,"url(#isoDeep)",c,.7);
+  for(let row=0;row<2;row++)for(let col=0;col<2;col++){
+    const x=-17+col*20,y=-16-row*17-col*10;
+    s+=panel(x,y,15,12,(row===col)?"url(#isoGlass)":"url(#isoPlate)",c,row===col?.78:.35);
+    s+=led(x+8,y-8,row===col?c:"#ffc781",1.6);
+  }
+  return s;
+}
+
+function artChoice(c) {
+  return ground(c,33,10)+bxg(27,13,5,BASE)+
+    panel(-29,BASE-7,25,28,"url(#isoGlassDark)",c,.6)+
+    panel(3,BASE-7,25,28,"url(#isoPaper)",c,.8)+
+    '<path d="M-24 -19 l12 -6 M-24 -12 l12 -6" '+sr("#afc8e9",.65,1.8)+'/>'+
+    '<path d="M8 -19 l4 4 9 -12" '+sr("#2b5973",1,2.4)+'/>'+led(18,-46,c,2.3);
+}
+
+function artHyperlinks(c) {
+  return ground(c,33,9)+bxg(29,13,5,BASE)+
+    panel(-26,BASE-4,44,36,"url(#isoDeep)",c,.6)+
+    panel(0,BASE-1,28,25,"url(#isoGlassDark)",c,.52)+
+    '<path d="M-20 -29 l24 -12 M-20 -22 l15 -7 M-20 -15 l19 -9 M6 -13 h13 m-5 -5 5 5 -5 5" '+sr(c,.86,2)+'/>';
+}
+
+function artSnapshot(c) {
+  let s=ground(c,29,10)+bxg(26,13,6,BASE);
+  for(let i=0;i<3;i++){
+    const y=BASE-8-i*10;
+    s+=bxg(21,10,4,y,{top:i===2?"url(#isoGlass)":"url(#isoPlate)"});
+    s+=led(12,y-7,i===2?c:"#8197b1",1.4);
+  }
+  return s+'<path d="M-27 -13 v-35 h10 M25 -13 v-35 h-9" '+sr(c,.65,1.8)+'/>';
+}
+
+function artEventFork(c) {
+  let s=ground(c,34,10)+bxg(30,14,5,BASE);
+  s+='<path d="M0 -43 V-25 M0 -27 L-21 -13 M0 -27 L21 -13" '+sr(c,.92,2.6)+'/>';
+  s+=cubeAt(0,-40,10,5,10)+cubeAt(-22,BASE-7,8,4,10)+cubeAt(22,BASE-7,8,4,10);
+  return s+led(0,-26,c,2.5);
+}
+
+function artAgentConsole(c) {
+  return ground(c,32,10)+bxg(30,14,6,BASE)+
+    panel(-26,BASE-8,50,39,"url(#isoDeep)",c,.72)+
+    '<path d="M-16 -25 l9 2 -9 7 M-3 -16 l13 -6" '+sr(c,.94,2.3)+'/>'+
+    led(15,-44,c,2)+cubeAt(25,BASE-6,7,3,8);
+}
+
 /* --- node kind resolution --------------------------------------------- */
 
 const ART = {
@@ -760,11 +852,25 @@ const ART = {
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
   clock: artClock, container: artContainer, registry: artRegistry, cluster: artCluster,
   balancer: artBalancer, infra: artInfra, breaker: artBreaker, broker: artBroker,
-  log: artLog, state: artState
+  log: artLog, state: artState, columns: artColumnScan, sealed: artSealedValue,
+  evidence: artEvidence, score: artScoreGrid, choice: artChoice, links: artHyperlinks,
+  snapshot: artSnapshot, event: artEventFork, console: artAgentConsole
 };
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
+ "ghcr-image-registry":{"registry":"registry","build":"container","digest":"sealed"},
+ "docker-build-run-data":{"image":"registry","app":"container","newapp":"container","recipe":"evidence"},
+ "eks-pod-rollout":{"plane":"cluster","one":"container","two":"container","svc":"balancer","registry":"registry"},
+ "olap-duckdb":{"file":"columns","prune":"columns","result":"score"},
+ "homomorphic-encryption":{"host":"sealed","key":"lock","gate":"shield"},
+ "rag-foundations":{"doc":"evidence","chunk":"evidence","idx":"registry","guard":"evidence"},
+ "local-agent-serving":{"agent":"console","model":"chip","policy":"shield"},
+ "sft-dpo-learning":{"prefs":"choice","examples":"evidence","test":"score"},
+ "model-evaluation-f1":{"counts":"score","test":"score","f1":"score"},
+ "async-event-architecture":{"topic":"event","queue":"queue","dead":"tray"},
+ "rest-api-design-levels":{"actions":"links","booking":"evidence","store":"registry"},
+ "transaction-isolation-levels":{"view":"snapshot","ssi":"sealed","duty":"table"},
   "redis-deep-dive": { redis: "cache" },
   "kafka-deep-dive": { topic: "log" },
   "cicd-docker-eks-elb": { image: "container", registry: "registry", cluster: "cluster", alb: "balancer" },
@@ -949,7 +1055,7 @@ function render(lesson, step, idx, playTransition){
  let out='<title>'+esc(step.title)+' · 입체 요청 흐름</title><defs>'+artDefs()+'<pattern id="iso-grid-pattern" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M0 11L22 0 44 11 22 22Z" fill="none" stroke="#92add7" stroke-opacity=".15"/></pattern></defs><rect class="iso-grid" x="-30" y="-38" width="'+(W+60)+'" height="'+(H+86)+'" fill="url(#iso-grid-pattern)"/>';
  if(shot){
    out+='<ellipse cx="'+(W/2)+'" cy="'+(H*.58)+'" rx="'+(W*.36)+'" ry="'+(H*.29)+'" fill="'+board.accent+'" opacity=".045"/>'+
-   '<text x="'+(W/2)+'" y="'+(H-25)+'" text-anchor="middle" font-size="'+(compact?16:15)+'" font-weight="650" fill="'+board.accent+'">'+esc(shot[1])+'</text>';
+   '<text class="iso-caption" x="'+(W/2)+'" y="'+(H-25)+'" text-anchor="middle" font-size="'+(compact?16:15)+'" font-weight="650" fill="'+board.accent+'">'+esc(shot[1])+'</text>';
  }
  let labelOut='';
  out+=lesson.stage.edges.map(e=>{

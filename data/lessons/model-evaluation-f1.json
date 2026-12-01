@@ -1,0 +1,626 @@
+{
+  "id": "model-evaluation-f1",
+  "title": "F1은 오탐과 누락을 어떻게 볼까",
+  "subtitle": "고정 Holdout · Precision · Recall · 임곗값",
+  "summary": "가상 문서의 정답 조건 10개와 오답 후보 10개를 그대로 두고 임곗값만 바꾼다. 카드와 본문에 나오는 숫자는 이 예제에서 계산한 값이며 운영 성능은 아니다.",
+  "level": "intermediate",
+  "minutes": 8,
+  "tags": [
+    "evaluation",
+    "f1",
+    "precision",
+    "recall"
+  ],
+  "source": {
+    "title": "LLM 서비스 설계 한 장 지도",
+    "url": "https://kdkrkwhr.github.io/ai/2026/12/01/llm-service-field-guide.html#eval"
+  },
+  "stage": {
+    "width": 1240,
+    "height": 570,
+    "nodes": [
+      {
+        "id": "gold",
+        "label": "평가셋",
+        "sub": "양성 10 · 음성 10",
+        "icon": "database",
+        "x": 40,
+        "y": 125
+      },
+      {
+        "id": "scores",
+        "label": "모델 점수",
+        "sub": "후보별 확신도",
+        "icon": "chip",
+        "x": 272,
+        "y": 125
+      },
+      {
+        "id": "cutoff",
+        "label": "임곗값",
+        "sub": "추출 여부 결정",
+        "icon": "lock",
+        "x": 504,
+        "y": 125
+      },
+      {
+        "id": "match",
+        "label": "정답 비교",
+        "sub": "일치 규칙 고정",
+        "icon": "shield",
+        "x": 736,
+        "y": 125
+      },
+      {
+        "id": "counts",
+        "label": "혼동 집계",
+        "sub": "TP · FP · FN · TN",
+        "icon": "table",
+        "x": 968,
+        "y": 125
+      },
+      {
+        "id": "precision",
+        "label": "Precision",
+        "sub": "양성 예측의 정확도",
+        "icon": "tray",
+        "x": 40,
+        "y": 355
+      },
+      {
+        "id": "recall",
+        "label": "Recall",
+        "sub": "정답을 놓치지 않는 정도",
+        "icon": "tray",
+        "x": 272,
+        "y": 355
+      },
+      {
+        "id": "f1",
+        "label": "F1",
+        "sub": "조화평균",
+        "icon": "chip",
+        "x": 504,
+        "y": 355
+      },
+      {
+        "id": "group",
+        "label": "유형별 비교",
+        "sub": "Micro vs Macro",
+        "icon": "server",
+        "x": 736,
+        "y": 355
+      },
+      {
+        "id": "test",
+        "label": "최종 평가",
+        "sub": "튜닝과 독립",
+        "icon": "database",
+        "x": 968,
+        "y": 355
+      }
+    ],
+    "edges": [
+      {
+        "id": "gold-scores",
+        "from": "gold",
+        "to": "scores",
+        "kind": "data"
+      },
+      {
+        "id": "scores-cutoff",
+        "from": "scores",
+        "to": "cutoff",
+        "kind": "data"
+      },
+      {
+        "id": "cutoff-counts",
+        "from": "cutoff",
+        "to": "counts",
+        "kind": "data"
+      },
+      {
+        "id": "counts-precision",
+        "from": "counts",
+        "to": "precision",
+        "kind": "data"
+      },
+      {
+        "id": "counts-recall",
+        "from": "counts",
+        "to": "recall",
+        "kind": "data"
+      },
+      {
+        "id": "precision-f1",
+        "from": "precision",
+        "to": "f1",
+        "kind": "data"
+      },
+      {
+        "id": "recall-f1",
+        "from": "recall",
+        "to": "f1",
+        "kind": "data"
+      },
+      {
+        "id": "cutoff-match",
+        "from": "cutoff",
+        "to": "match",
+        "kind": "data"
+      },
+      {
+        "id": "match-counts",
+        "from": "match",
+        "to": "counts",
+        "kind": "data"
+      },
+      {
+        "id": "counts-group",
+        "from": "counts",
+        "to": "group",
+        "kind": "data"
+      },
+      {
+        "id": "group-f1",
+        "from": "group",
+        "to": "f1",
+        "kind": "data"
+      },
+      {
+        "id": "cutoff-test",
+        "from": "cutoff",
+        "to": "test",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "f1",
+      "label": "F1 · 예시",
+      "unit": "%",
+      "max": 100,
+      "format": "float1",
+      "betterWhen": "higher"
+    },
+    {
+      "id": "pred",
+      "label": "양성 예측",
+      "unit": "개",
+      "format": "int",
+      "max": 20,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "fp",
+      "label": "오탐 FP · 예시",
+      "unit": "개",
+      "max": 10,
+      "format": "int",
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "같은 문제로 비교할 평가셋부터 만든다",
+      "subtitle": "가상 Holdout: 정답 10개 · 오답 후보 10개",
+      "narrative": "문서에서 조건을 추출하는 가상 태스크다. 정답 후보 10개와 오답 후보 10개, 그리고 문서·조건·근거의 일치 규칙을 미리 고정한다. 카드의 0개는 아직 양성을 결정하지 않은 초기 상태다. 표시 편의를 위해 예측이 없는 초기 F1은 0으로 둡니다. 아직 모델 성능을 측정한 값은 아닙니다.",
+      "keyIdea": "평가 데이터와 일치 규칙을 바꾸면 수치 비교가 깨진다.",
+      "learn": [
+        "학습에 쓰지 않고 별도로 떼어 둔 데이터."
+      ],
+      "nodes": {
+        "gold": "ok",
+        "scores": "active",
+        "cutoff": "idle",
+        "match": "idle",
+        "counts": "idle",
+        "precision": "idle",
+        "recall": "idle",
+        "f1": "idle",
+        "group": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "gold-scores": "active",
+        "scores-cutoff": "idle",
+        "cutoff-counts": "idle",
+        "counts-precision": "idle",
+        "counts-recall": "idle",
+        "precision-f1": "idle",
+        "recall-f1": "idle",
+        "cutoff-match": "idle",
+        "match-counts": "idle",
+        "counts-group": "idle",
+        "group-f1": "idle",
+        "cutoff-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "gold-scores",
+          "label": "후보 20개",
+          "duration": 1400,
+          "count": 1,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "pred": 0,
+        "f1": 0,
+        "fp": 0
+      },
+      "highlights": [
+        "scores"
+      ],
+      "dwell": 8800,
+      "shortTitle": "평가셋 고정"
+    },
+    {
+      "n": 2,
+      "title": "더 엄격한 기준의 예측을 센다",
+      "subtitle": "높은 임곗값: TP 6 · FP 1 · FN 4 · TN 9",
+      "narrative": "높은 임곗값에서 후보 7개가 양성으로 분류된다. 그중 정답 6개는 TP, 오답 1개는 FP다. 반대로 놓친 정답은 4개(FN), 걸러낸 오답은 9개(TN)다.",
+      "keyIdea": "네 가지 수의 합은 같은 평가 후보 20개다.",
+      "learn": [
+        "예측과 실제 라벨을 비교해 TP·FP·FN·TN을 세는 표."
+      ],
+      "nodes": {
+        "gold": "idle",
+        "scores": "ok",
+        "cutoff": "ok",
+        "match": "idle",
+        "counts": "active",
+        "precision": "idle",
+        "recall": "idle",
+        "f1": "idle",
+        "group": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "gold-scores": "idle",
+        "scores-cutoff": "active",
+        "cutoff-counts": "active",
+        "counts-precision": "idle",
+        "counts-recall": "idle",
+        "precision-f1": "idle",
+        "recall-f1": "idle",
+        "cutoff-match": "idle",
+        "match-counts": "idle",
+        "counts-group": "idle",
+        "group-f1": "idle",
+        "cutoff-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "scores-cutoff",
+          "label": "점수 비교",
+          "duration": 1280,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "cutoff-counts",
+          "label": "양성 7개",
+          "duration": 1590,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "pred": 7,
+        "f1": 70.6,
+        "fp": 1
+      },
+      "highlights": [
+        "counts"
+      ],
+      "dwell": 8800,
+      "shortTitle": "혼동 집계"
+    },
+    {
+      "n": 3,
+      "title": "Precision과 Recall의 분모를 나눈다",
+      "subtitle": "높은 임곗값: Precision 85.7% · Recall 60.0%",
+      "narrative": "Precision은 선택한 7개 중 정답 6개이므로 6/7이다. Recall은 전체 정답 10개 중 찾은 6개이므로 6/10이다. 분자가 같아도 분모가 다르다.",
+      "keyIdea": "Precision은 잘못 추가한 답, Recall은 놓친 답에 민감하다.",
+      "learn": [
+        "예측에 포함한 항목의 정확도와, 찾아낸 실제 정답 비율."
+      ],
+      "nodes": {
+        "gold": "idle",
+        "scores": "idle",
+        "cutoff": "idle",
+        "match": "idle",
+        "counts": "ok",
+        "precision": "ok",
+        "recall": "active",
+        "f1": "idle",
+        "group": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "gold-scores": "idle",
+        "scores-cutoff": "idle",
+        "cutoff-counts": "idle",
+        "counts-precision": "active",
+        "counts-recall": "active",
+        "precision-f1": "idle",
+        "recall-f1": "idle",
+        "cutoff-match": "idle",
+        "match-counts": "idle",
+        "counts-group": "idle",
+        "group-f1": "idle",
+        "cutoff-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "counts-precision",
+          "label": "6/7",
+          "duration": 1300,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "counts-recall",
+          "label": "6/10",
+          "duration": 1560,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "pred": 7,
+        "f1": 70.6,
+        "fp": 1
+      },
+      "highlights": [
+        "recall"
+      ],
+      "dwell": 8800,
+      "shortTitle": "정밀도 · 재현율"
+    },
+    {
+      "n": 4,
+      "title": "두 비율을 F1 하나로 요약한다",
+      "subtitle": "높은 임곗값: F1 70.6%",
+      "narrative": "F1은 Precision과 Recall의 조화평균이다. 이 사례는 2TP/(2TP+FP+FN)=12/17이라 70.6%다. TN은 F1에 직접 포함되지 않아, 두 모델의 음성 판정 차이는 혼동 행렬도 함께 봐야 한다.",
+      "keyIdea": "F1은 오탐과 누락을 요약하지만 음성 판정 전체를 보여주지 않는다.",
+      "learn": [
+        "Precision과 Recall을 조화평균한 값."
+      ],
+      "nodes": {
+        "gold": "idle",
+        "scores": "idle",
+        "cutoff": "idle",
+        "match": "idle",
+        "counts": "idle",
+        "precision": "ok",
+        "recall": "ok",
+        "f1": "active",
+        "group": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "gold-scores": "idle",
+        "scores-cutoff": "idle",
+        "cutoff-counts": "idle",
+        "counts-precision": "idle",
+        "counts-recall": "idle",
+        "precision-f1": "active",
+        "recall-f1": "active",
+        "cutoff-match": "idle",
+        "match-counts": "idle",
+        "counts-group": "idle",
+        "group-f1": "idle",
+        "cutoff-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "precision-f1",
+          "label": "85.7%",
+          "duration": 1300,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "recall-f1",
+          "label": "60.0%",
+          "duration": 1510,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "pred": 7,
+        "f1": 70.6,
+        "fp": 1
+      },
+      "highlights": [
+        "f1"
+      ],
+      "dwell": 8800,
+      "shortTitle": "F1 계산"
+    },
+    {
+      "n": 5,
+      "title": "임곗값을 낮추면 네 후보가 더 들어온다",
+      "subtitle": "낮은 임곗값: TP 8 · FP 3 · FN 2 · TN 7",
+      "narrative": "같은 20개 후보에서 임곗값만 낮춰 정답 2개와 오답 2개가 양성에 추가됐다. Precision은 8/11로 72.7%, Recall은 8/10으로 80.0%다. F1은 16/21로 76.2%가 됐다.",
+      "keyIdea": "F1이 올라가도 오탐 비용까지 줄었다고 해석하면 안 된다.",
+      "learn": [
+        "모델 점수를 실제 양성·음성 판단으로 바꾸는 기준선."
+      ],
+      "nodes": {
+        "gold": "idle",
+        "scores": "idle",
+        "cutoff": "ok",
+        "match": "ok",
+        "counts": "active",
+        "precision": "idle",
+        "recall": "idle",
+        "f1": "idle",
+        "group": "idle",
+        "test": "idle"
+      },
+      "edges": {
+        "gold-scores": "idle",
+        "scores-cutoff": "idle",
+        "cutoff-counts": "idle",
+        "counts-precision": "idle",
+        "counts-recall": "idle",
+        "precision-f1": "idle",
+        "recall-f1": "idle",
+        "cutoff-match": "active",
+        "match-counts": "active",
+        "counts-group": "idle",
+        "group-f1": "idle",
+        "cutoff-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "cutoff-match",
+          "label": "추가 양성 4개",
+          "duration": 1280,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "match-counts",
+          "label": "집계 다시 계산",
+          "duration": 1570,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "pred": 11,
+        "f1": 76.2,
+        "fp": 3
+      },
+      "highlights": [
+        "counts"
+      ],
+      "dwell": 8800,
+      "shortTitle": "임곗값 비교"
+    },
+    {
+      "n": 6,
+      "title": "유형이 많으면 집계 방식도 고른다",
+      "subtitle": "Micro와 Macro는 다른 질문에 답한다",
+      "narrative": "한 유형만 있는 이진 예제에서는 바꿔 계산할 유형이 없다. 실제로 조건 종류가 여러 개라면 Micro는 모든 유형의 TP·FP·FN을 합친 뒤 F1을 계산하고, Macro는 유형별 F1을 같게 가중해 평균한다. 보기 드문 유형과 0분모 정책도 따로 확인한다.",
+      "keyIdea": "빈도 높은 유형과 드문 유형을 같은 비중으로 볼지 먼저 정한다.",
+      "learn": [
+        "전체 사례를 먼저 합쳐 점수로 내는 방식과 유형별 점수를 평균하는 방식."
+      ],
+      "nodes": {
+        "gold": "idle",
+        "scores": "idle",
+        "cutoff": "idle",
+        "match": "idle",
+        "counts": "ok",
+        "precision": "idle",
+        "recall": "idle",
+        "f1": "active",
+        "group": "ok",
+        "test": "idle"
+      },
+      "edges": {
+        "gold-scores": "idle",
+        "scores-cutoff": "idle",
+        "cutoff-counts": "idle",
+        "counts-precision": "idle",
+        "counts-recall": "idle",
+        "precision-f1": "idle",
+        "recall-f1": "idle",
+        "cutoff-match": "idle",
+        "match-counts": "idle",
+        "counts-group": "active",
+        "group-f1": "active",
+        "cutoff-test": "idle"
+      },
+      "packets": [
+        {
+          "edge": "counts-group",
+          "label": "유형별 집계",
+          "duration": 1400,
+          "count": 1,
+          "color": "accent"
+        },
+        {
+          "edge": "group-f1",
+          "label": "집계 방식 적용",
+          "duration": 1530,
+          "count": 2,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "pred": 11,
+        "f1": 76.2,
+        "fp": 3
+      },
+      "highlights": [
+        "f1"
+      ],
+      "dwell": 8800,
+      "shortTitle": "집계 방식"
+    },
+    {
+      "n": 7,
+      "title": "임곗값 선택과 최종 보고를 분리한다",
+      "subtitle": "실서비스 목표: 더 비싼 오류를 먼저 파악",
+      "narrative": "오탐이 비싼 경우 최소 Precision, 누락이 더 위험한 경우 최소 Recall을 별도로 정할 수 있다. 개발용 데이터에서 임곗값을 고르고 별도로 잠가 둔 평가셋에서 한 번 검증한다. 유일한 목표를 F1로 두지 않고 실패 사례도 확인한다. 위 수치는 임곗값 설명에 쓴 예시 세트 값이며 별도 최종 평가 결과가 아닙니다.",
+      "keyIdea": "같은 평가셋을 반복해서 최적화하면 독립적인 검증이 아니다.",
+      "learn": [
+        "최종 평가 데이터를 보고 기준을 고르면서 성능이 과대평가되는 현상."
+      ],
+      "nodes": {
+        "gold": "idle",
+        "scores": "idle",
+        "cutoff": "ok",
+        "match": "idle",
+        "counts": "idle",
+        "precision": "idle",
+        "recall": "idle",
+        "f1": "idle",
+        "group": "idle",
+        "test": "active"
+      },
+      "edges": {
+        "gold-scores": "idle",
+        "scores-cutoff": "idle",
+        "cutoff-counts": "idle",
+        "counts-precision": "idle",
+        "counts-recall": "idle",
+        "precision-f1": "idle",
+        "recall-f1": "idle",
+        "cutoff-match": "idle",
+        "match-counts": "idle",
+        "counts-group": "idle",
+        "group-f1": "idle",
+        "cutoff-test": "active"
+      },
+      "packets": [
+        {
+          "edge": "cutoff-test",
+          "label": "기준 고정",
+          "duration": 1680,
+          "count": 1,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "pred": 11,
+        "f1": 76.2,
+        "fp": 3
+      },
+      "highlights": [
+        "test"
+      ],
+      "dwell": 8800,
+      "shortTitle": "독립 평가"
+    }
+  ]
+}

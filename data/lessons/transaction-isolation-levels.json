@@ -1,0 +1,625 @@
+{
+  "id": "transaction-isolation-levels",
+  "title": "트랜잭션 격리 수준",
+  "subtitle": "PostgreSQL에서 스냅샷·갱신·직렬화 실패 비교",
+  "summary": "가상 좌석과 당직표를 예로 SQL 표준의 허용 범위와 PostgreSQL 구현을 구분합니다. 수치는 재현 시나리오의 예시이며 벤치마크가 아닙니다.",
+  "level": "intermediate",
+  "minutes": 10,
+  "stage": {
+    "width": 900,
+    "height": 560,
+    "nodes": [
+      {
+        "id": "ta",
+        "label": "트랜잭션 A",
+        "icon": "user",
+        "x": 35,
+        "y": 60
+      },
+      {
+        "id": "tb",
+        "label": "트랜잭션 B",
+        "icon": "user",
+        "x": 250,
+        "y": 60
+      },
+      {
+        "id": "row",
+        "label": "좌석 행",
+        "icon": "database",
+        "x": 465,
+        "y": 60
+      },
+      {
+        "id": "view",
+        "label": "스냅샷",
+        "icon": "table",
+        "x": 680,
+        "y": 60
+      },
+      {
+        "id": "sql",
+        "label": "원자적 갱신",
+        "icon": "lock",
+        "x": 35,
+        "y": 225
+      },
+      {
+        "id": "duty",
+        "label": "당직표",
+        "icon": "table",
+        "x": 250,
+        "y": 225
+      },
+      {
+        "id": "ssi",
+        "label": "직렬화 검사",
+        "icon": "shield",
+        "x": 465,
+        "y": 225
+      },
+      {
+        "id": "retry",
+        "label": "재시도",
+        "icon": "refresh",
+        "x": 680,
+        "y": 225
+      }
+    ],
+    "edges": [
+      {
+        "id": "ta-row",
+        "from": "ta",
+        "to": "row",
+        "kind": "data"
+      },
+      {
+        "id": "row-tb",
+        "from": "row",
+        "to": "tb",
+        "kind": "data"
+      },
+      {
+        "id": "tb-row",
+        "from": "tb",
+        "to": "row",
+        "kind": "data"
+      },
+      {
+        "id": "row-view",
+        "from": "row",
+        "to": "view",
+        "kind": "data"
+      },
+      {
+        "id": "view-ta",
+        "from": "view",
+        "to": "ta",
+        "kind": "data"
+      },
+      {
+        "id": "ta-sql",
+        "from": "ta",
+        "to": "sql",
+        "kind": "data"
+      },
+      {
+        "id": "tb-sql",
+        "from": "tb",
+        "to": "sql",
+        "kind": "data"
+      },
+      {
+        "id": "sql-row",
+        "from": "sql",
+        "to": "row",
+        "kind": "data"
+      },
+      {
+        "id": "ta-duty",
+        "from": "ta",
+        "to": "duty",
+        "kind": "data"
+      },
+      {
+        "id": "tb-duty",
+        "from": "tb",
+        "to": "duty",
+        "kind": "data"
+      },
+      {
+        "id": "ta-ssi",
+        "from": "ta",
+        "to": "ssi",
+        "kind": "data"
+      },
+      {
+        "id": "ssi-duty",
+        "from": "ssi",
+        "to": "duty",
+        "kind": "data"
+      },
+      {
+        "id": "tb-retry",
+        "from": "tb",
+        "to": "retry",
+        "kind": "data"
+      },
+      {
+        "id": "retry-duty",
+        "from": "retry",
+        "to": "duty",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "drift",
+      "label": "이전 읽기와 차이 예시",
+      "unit": "건",
+      "max": 6,
+      "betterWhen": "lower",
+      "format": "int"
+    },
+    {
+      "id": "bad",
+      "label": "규칙 위반 결과 예시",
+      "unit": "건",
+      "max": 4,
+      "betterWhen": "lower",
+      "format": "int"
+    },
+    {
+      "id": "retries",
+      "label": "재실행 예시",
+      "unit": "회",
+      "max": 4,
+      "betterWhen": "lower",
+      "format": "int"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "RU 요청",
+      "title": "Read Uncommitted",
+      "subtitle": "요청한 레벨과 실제 동작 확인",
+      "narrative": "A가 아직 커밋하지 않은 좌석 값을 쓴다. PostgreSQL에서 B가 Read Uncommitted를 요청해도 읽을 때는 A의 미커밋 값이 보이지 않는다.",
+      "keyIdea": "표준이 현상을 허용해도 특정 DB가 허용해야 하는 것은 아니다.",
+      "learn": [
+        "SQL 표준이 미커밋 값 읽기를 허용하는 가장 낮은 격리 수준이다."
+      ],
+      "nodes": {
+        "ta": "ok",
+        "tb": "active",
+        "row": "warn",
+        "view": "idle",
+        "sql": "idle",
+        "duty": "idle",
+        "ssi": "idle",
+        "retry": "idle"
+      },
+      "packets": [
+        {
+          "edge": "ta-row",
+          "count": 1,
+          "duration": 1400,
+          "label": "미커밋 좌석 9",
+          "color": "warn"
+        },
+        {
+          "edge": "row-tb",
+          "count": 1,
+          "duration": 1400,
+          "label": "커밋된 좌석 10",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "drift": 0,
+        "bad": 0,
+        "retries": 0
+      },
+      "dwell": 8500,
+      "edges": {
+        "ta-row": "active",
+        "row-tb": "active",
+        "tb-row": "idle",
+        "row-view": "idle",
+        "view-ta": "idle",
+        "ta-sql": "idle",
+        "tb-sql": "idle",
+        "sql-row": "idle",
+        "ta-duty": "idle",
+        "tb-duty": "idle",
+        "ta-ssi": "idle",
+        "ssi-duty": "idle",
+        "tb-retry": "idle",
+        "retry-duty": "idle"
+      }
+    },
+    {
+      "n": 2,
+      "shortTitle": "RC 읽기",
+      "title": "Read Committed",
+      "subtitle": "SELECT마다 스냅샷이 갱신",
+      "narrative": "A가 첫 조회에서 좌석 10을 본 뒤 B가 9로 바꿔 커밋한다. A의 두 번째 SELECT는 같은 트랜잭션 안에서도 9를 볼 수 있다.",
+      "keyIdea": "Read Committed의 읽기 기준은 이 예에서 트랜잭션이 아닌 SQL 문이다.",
+      "learn": [
+        "각 SQL 문 시작 시점의 커밋된 상태로 읽는 PostgreSQL 기본 격리 수준이다."
+      ],
+      "nodes": {
+        "ta": "active",
+        "tb": "ok",
+        "row": "active",
+        "view": "active",
+        "sql": "idle",
+        "duty": "idle",
+        "ssi": "idle",
+        "retry": "idle"
+      },
+      "packets": [
+        {
+          "edge": "tb-row",
+          "count": 1,
+          "duration": 1400,
+          "label": "좌석 9 커밋",
+          "color": "accent"
+        },
+        {
+          "edge": "row-view",
+          "count": 1,
+          "duration": 1400,
+          "label": "다음 문 시작",
+          "color": "accent"
+        },
+        {
+          "edge": "view-ta",
+          "count": 1,
+          "duration": 1400,
+          "label": "두 번째 읽기 9",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "drift": 1,
+        "bad": 0,
+        "retries": 0
+      },
+      "dwell": 8500,
+      "edges": {
+        "ta-row": "idle",
+        "row-tb": "idle",
+        "tb-row": "active",
+        "row-view": "active",
+        "view-ta": "active",
+        "ta-sql": "idle",
+        "tb-sql": "idle",
+        "sql-row": "idle",
+        "ta-duty": "idle",
+        "tb-duty": "idle",
+        "ta-ssi": "idle",
+        "ssi-duty": "idle",
+        "tb-retry": "idle",
+        "retry-duty": "idle"
+      }
+    },
+    {
+      "n": 3,
+      "shortTitle": "Lost Update",
+      "title": "Lost Update",
+      "subtitle": "10을 본 두 요청이 모두 9를 쓴다",
+      "narrative": "두 요청이 10을 읽고 애플리케이션에서 9를 계산한다. A와 B가 각각 SET seats = 9를 실행하면 두 예약 뒤에도 8이 아니라 9가 남는다.",
+      "keyIdea": "행 쓰기가 직렬화되어도 애플리케이션의 오래된 계산은 남을 수 있다.",
+      "learn": [
+        "여러 요청이 옛 값을 읽고 덮어쓸 때 한 변경이 사라지는 현상이다."
+      ],
+      "nodes": {
+        "ta": "ok",
+        "tb": "ok",
+        "row": "error",
+        "view": "idle",
+        "sql": "idle",
+        "duty": "idle",
+        "ssi": "idle",
+        "retry": "idle"
+      },
+      "packets": [
+        {
+          "edge": "ta-row",
+          "count": 1,
+          "duration": 1400,
+          "label": "SET seats = 9",
+          "color": "accent"
+        },
+        {
+          "edge": "tb-row",
+          "count": 1,
+          "duration": 1400,
+          "label": "SET seats = 9",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "drift": 1,
+        "bad": 1,
+        "retries": 0
+      },
+      "dwell": 8500,
+      "edges": {
+        "ta-row": "active",
+        "row-tb": "idle",
+        "tb-row": "active",
+        "row-view": "idle",
+        "view-ta": "idle",
+        "ta-sql": "idle",
+        "tb-sql": "idle",
+        "sql-row": "idle",
+        "ta-duty": "idle",
+        "tb-duty": "idle",
+        "ta-ssi": "idle",
+        "ssi-duty": "idle",
+        "tb-retry": "idle",
+        "retry-duty": "idle"
+      }
+    },
+    {
+      "n": 4,
+      "shortTitle": "조건부 갱신",
+      "title": "원자적 조건 갱신",
+      "subtitle": "현재 행 기준 차감, 결과 행 수 확인",
+      "narrative": "두 요청이 UPDATE에서 seats = seats - 1과 WHERE seats > 0을 함께 사용한다. PostgreSQL Read Committed에서 동시 수정이 생기면 후행 UPDATE는 대기 후 현재 행에 조건을 다시 평가한다.",
+      "keyIdea": "단일 행 조건은 원자적 UPDATE와 변경 행 수로 검사한다.",
+      "learn": [
+        "조건 검사와 변경을 UPDATE 한 문장에 묶는다."
+      ],
+      "nodes": {
+        "ta": "ok",
+        "tb": "ok",
+        "row": "active",
+        "view": "idle",
+        "sql": "active",
+        "duty": "idle",
+        "ssi": "idle",
+        "retry": "idle"
+      },
+      "packets": [
+        {
+          "edge": "ta-sql",
+          "count": 1,
+          "duration": 1400,
+          "label": "좌석 차감",
+          "color": "accent"
+        },
+        {
+          "edge": "tb-sql",
+          "count": 1,
+          "duration": 1400,
+          "label": "현재 값 재평가",
+          "color": "accent"
+        },
+        {
+          "edge": "sql-row",
+          "count": 1,
+          "duration": 1400,
+          "label": "최종 좌석 8",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "drift": 2,
+        "bad": 0,
+        "retries": 0
+      },
+      "dwell": 8500,
+      "edges": {
+        "ta-row": "idle",
+        "row-tb": "idle",
+        "tb-row": "idle",
+        "row-view": "idle",
+        "view-ta": "idle",
+        "ta-sql": "active",
+        "tb-sql": "active",
+        "sql-row": "active",
+        "ta-duty": "idle",
+        "tb-duty": "idle",
+        "ta-ssi": "idle",
+        "ssi-duty": "idle",
+        "tb-retry": "idle",
+        "retry-duty": "idle"
+      }
+    },
+    {
+      "n": 5,
+      "shortTitle": "RR 스냅샷",
+      "title": "Repeatable Read",
+      "subtitle": "A의 두 조회는 같은 스냅샷",
+      "narrative": "A의 첫 조회 이후 B가 행을 추가해도 A의 같은 범위 조회에는 새 행이 나타나지 않는다. PostgreSQL은 SQL 표준의 Repeatable Read 최소 요구보다 강하지만, 동시에 바뀐 행을 수정하면 실패할 수 있다.",
+      "keyIdea": "고정된 읽기 화면과 직렬 실행과 같은 결과는 별개다.",
+      "learn": [
+        "트랜잭션의 첫 비제어문에서 잡은 스냅샷으로 계속 읽는다."
+      ],
+      "nodes": {
+        "ta": "active",
+        "tb": "ok",
+        "row": "active",
+        "view": "ok",
+        "sql": "idle",
+        "duty": "idle",
+        "ssi": "idle",
+        "retry": "idle"
+      },
+      "packets": [
+        {
+          "edge": "tb-row",
+          "count": 1,
+          "duration": 1400,
+          "label": "범위에 행 추가",
+          "color": "accent"
+        },
+        {
+          "edge": "view-ta",
+          "count": 1,
+          "duration": 1400,
+          "label": "같은 스냅샷",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "drift": 0,
+        "bad": 0,
+        "retries": 0
+      },
+      "dwell": 8500,
+      "edges": {
+        "ta-row": "idle",
+        "row-tb": "idle",
+        "tb-row": "active",
+        "row-view": "idle",
+        "view-ta": "active",
+        "ta-sql": "idle",
+        "tb-sql": "idle",
+        "sql-row": "idle",
+        "ta-duty": "idle",
+        "tb-duty": "idle",
+        "ta-ssi": "idle",
+        "ssi-duty": "idle",
+        "tb-retry": "idle",
+        "retry-duty": "idle"
+      }
+    },
+    {
+      "n": 6,
+      "shortTitle": "Write Skew",
+      "title": "Write Skew",
+      "subtitle": "다른 행을 바꿔도 공통 제약은 깨진다",
+      "narrative": "당직자가 최소 한 명 남아야 한다고 하자. Repeatable Read에서 두 사람이 각자 상대가 당직임을 읽고 자신의 행만 비활성화하면, 둘 다 커밋해 당직자가 0명이 될 수 있다.",
+      "keyIdea": "스냅샷이 안정적이라고 여러 행의 불변식이 자동 보존되지는 않는다.",
+      "learn": [
+        "서로 다른 행을 쓰더라도 공통 조건을 서로 깨뜨리는 현상이다."
+      ],
+      "nodes": {
+        "ta": "ok",
+        "tb": "ok",
+        "row": "idle",
+        "view": "idle",
+        "sql": "idle",
+        "duty": "error",
+        "ssi": "idle",
+        "retry": "idle"
+      },
+      "packets": [
+        {
+          "edge": "ta-duty",
+          "count": 1,
+          "duration": 1400,
+          "label": "A 당직 해제",
+          "color": "accent"
+        },
+        {
+          "edge": "tb-duty",
+          "count": 1,
+          "duration": 1400,
+          "label": "B 당직 해제",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "drift": 0,
+        "bad": 1,
+        "retries": 0
+      },
+      "dwell": 8500,
+      "edges": {
+        "ta-row": "idle",
+        "row-tb": "idle",
+        "tb-row": "idle",
+        "row-view": "idle",
+        "view-ta": "idle",
+        "ta-sql": "idle",
+        "tb-sql": "idle",
+        "sql-row": "idle",
+        "ta-duty": "active",
+        "tb-duty": "active",
+        "ta-ssi": "idle",
+        "ssi-duty": "idle",
+        "tb-retry": "idle",
+        "retry-duty": "idle"
+      }
+    },
+    {
+      "n": 7,
+      "shortTitle": "SSI 재시도",
+      "title": "Serializable 재시도",
+      "subtitle": "한쪽 중단, 새 스냅샷에서 재판단",
+      "narrative": "두 트랜잭션을 Serializable로 실행하면 충돌하는 실행에서 한쪽이 40001로 실패할 수 있다. 실패한 SQL 하나가 아니라 읽기와 업무 판단을 포함한 트랜잭션 전체를 제한적으로 재시도한다. 당직표를 다시 읽으면 마지막 인원 해제를 거절할 수 있다.",
+      "keyIdea": "직렬화 오류는 숨기지 말고 새 트랜잭션에서 전체 판단을 반복한다.",
+      "learn": [
+        "직렬 실행으로 설명될 수 없는 트랜잭션을 실패시키고 처음부터 다시 실행한다."
+      ],
+      "nodes": {
+        "ta": "ok",
+        "tb": "ok",
+        "row": "idle",
+        "view": "idle",
+        "sql": "idle",
+        "duty": "active",
+        "ssi": "active",
+        "retry": "error"
+      },
+      "packets": [
+        {
+          "edge": "ta-ssi",
+          "count": 1,
+          "duration": 1400,
+          "label": "A의 변경 검사",
+          "color": "accent"
+        },
+        {
+          "edge": "ssi-duty",
+          "count": 1,
+          "duration": 1400,
+          "label": "허용된 변경",
+          "color": "ok"
+        },
+        {
+          "edge": "tb-retry",
+          "count": 1,
+          "duration": 1400,
+          "label": "40001",
+          "color": "error"
+        },
+        {
+          "edge": "retry-duty",
+          "count": 1,
+          "duration": 1400,
+          "label": "새 스냅샷 조회",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "drift": 1,
+        "bad": 0,
+        "retries": 1
+      },
+      "dwell": 8500,
+      "edges": {
+        "ta-row": "idle",
+        "row-tb": "idle",
+        "tb-row": "idle",
+        "row-view": "idle",
+        "view-ta": "idle",
+        "ta-sql": "idle",
+        "tb-sql": "idle",
+        "sql-row": "idle",
+        "ta-duty": "idle",
+        "tb-duty": "idle",
+        "ta-ssi": "active",
+        "ssi-duty": "active",
+        "tb-retry": "active",
+        "retry-duty": "active"
+      }
+    }
+  ]
+}

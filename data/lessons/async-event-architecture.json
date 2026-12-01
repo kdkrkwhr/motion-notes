@@ -1,0 +1,545 @@
+{
+  "id": "async-event-architecture",
+  "title": "비동기와 이벤트 기반 아키텍처",
+  "subtitle": "작업 큐에서 시작해 구독별 완료까지 추적한다",
+  "summary": "주문 시 알림을 보내는 가상 시스템입니다. 비동기 실행, 작업 큐, 도메인 이벤트가 각각 해결하는 문제를 구분합니다. 수치는 장면별 가상 관측값입니다.",
+  "level": "intermediate",
+  "minutes": 10,
+  "stage": {
+    "width": 900,
+    "height": 560,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "고객",
+        "icon": "user",
+        "x": 35,
+        "y": 60
+      },
+      {
+        "id": "order",
+        "label": "주문 API",
+        "icon": "server",
+        "x": 250,
+        "y": 60
+      },
+      {
+        "id": "worker",
+        "label": "알림 처리",
+        "icon": "bell",
+        "x": 465,
+        "y": 60
+      },
+      {
+        "id": "queue",
+        "label": "작업 큐",
+        "icon": "queue",
+        "x": 680,
+        "y": 60
+      },
+      {
+        "id": "topic",
+        "label": "이벤트 채널",
+        "icon": "cloud",
+        "x": 35,
+        "y": 225
+      },
+      {
+        "id": "report",
+        "label": "통계 구독",
+        "icon": "table",
+        "x": 250,
+        "y": 225
+      },
+      {
+        "id": "status",
+        "label": "처리 로그",
+        "icon": "database",
+        "x": 465,
+        "y": 225
+      },
+      {
+        "id": "dead",
+        "label": "격리 큐",
+        "icon": "tray",
+        "x": 680,
+        "y": 225
+      }
+    ],
+    "edges": [
+      {
+        "id": "client-order",
+        "from": "client",
+        "to": "order",
+        "kind": "data"
+      },
+      {
+        "id": "order-worker",
+        "from": "order",
+        "to": "worker",
+        "kind": "data"
+      },
+      {
+        "id": "order-client",
+        "from": "order",
+        "to": "client",
+        "kind": "data"
+      },
+      {
+        "id": "order-queue",
+        "from": "order",
+        "to": "queue",
+        "kind": "data"
+      },
+      {
+        "id": "queue-worker",
+        "from": "queue",
+        "to": "worker",
+        "kind": "data"
+      },
+      {
+        "id": "order-topic",
+        "from": "order",
+        "to": "topic",
+        "kind": "data"
+      },
+      {
+        "id": "topic-report",
+        "from": "topic",
+        "to": "report",
+        "kind": "data"
+      },
+      {
+        "id": "topic-worker",
+        "from": "topic",
+        "to": "worker",
+        "kind": "data"
+      },
+      {
+        "id": "worker-status",
+        "from": "worker",
+        "to": "status",
+        "kind": "data"
+      },
+      {
+        "id": "worker-dead",
+        "from": "worker",
+        "to": "dead",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "reply",
+      "label": "응답 지연 예시",
+      "unit": "ms",
+      "max": 600,
+      "betterWhen": "lower",
+      "format": "int"
+    },
+    {
+      "id": "pending",
+      "label": "대기 작업 예시",
+      "unit": "건",
+      "max": 15,
+      "betterWhen": "lower",
+      "format": "int"
+    },
+    {
+      "id": "done",
+      "label": "관측된 완료 예시",
+      "unit": "건",
+      "max": 6,
+      "betterWhen": "higher",
+      "format": "int"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "동기 호출",
+      "title": "동기 호출",
+      "subtitle": "알림이 끝나야 주문 응답",
+      "narrative": "주문 API가 알림을 직접 호출하고 결과까지 기다린다. 알림이 느리면 고객 응답도 느려진다.",
+      "keyIdea": "응답하기 전에 끝내야 하는 일만 동기 경로에 둔다.",
+      "learn": [
+        "호출자가 원격 작업의 응답을 기다린다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "order": "active",
+        "worker": "active",
+        "queue": "idle",
+        "topic": "idle",
+        "report": "idle",
+        "status": "idle",
+        "dead": "idle"
+      },
+      "packets": [
+        {
+          "edge": "client-order",
+          "count": 1,
+          "duration": 1400,
+          "label": "주문 요청",
+          "color": "accent"
+        },
+        {
+          "edge": "order-worker",
+          "count": 1,
+          "duration": 1400,
+          "label": "알림 보내기",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "reply": 450,
+        "pending": 0,
+        "done": 1
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-order": "active",
+        "order-worker": "active",
+        "order-client": "idle",
+        "order-queue": "idle",
+        "queue-worker": "idle",
+        "order-topic": "idle",
+        "topic-report": "idle",
+        "topic-worker": "idle",
+        "worker-status": "idle",
+        "worker-dead": "idle"
+      }
+    },
+    {
+      "n": 2,
+      "shortTitle": "비동기 실행",
+      "title": "비동기 실행",
+      "subtitle": "응답과 실행의 시점을 분리",
+      "narrative": "API가 완료를 기다리지 않고 먼저 응답한다. 이 장면은 프로세스 내부 작업이고, 재시작 전 끝나지 않은 일은 잃을 수 있다.",
+      "keyIdea": "비동기는 기다림의 문제를 풀지 내구성을 약속하지 않는다.",
+      "learn": [
+        "호출자는 작업의 최종 완료를 기다리지 않는다."
+      ],
+      "nodes": {
+        "client": "active",
+        "order": "ok",
+        "worker": "warn",
+        "queue": "idle",
+        "topic": "idle",
+        "report": "idle",
+        "status": "idle",
+        "dead": "idle"
+      },
+      "packets": [
+        {
+          "edge": "order-client",
+          "count": 1,
+          "duration": 1400,
+          "label": "주문 접수",
+          "color": "accent"
+        },
+        {
+          "edge": "order-worker",
+          "count": 1,
+          "duration": 1400,
+          "label": "메모리 작업",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "reply": 35,
+        "pending": 1,
+        "done": 0
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-order": "idle",
+        "order-worker": "active",
+        "order-client": "active",
+        "order-queue": "idle",
+        "queue-worker": "idle",
+        "order-topic": "idle",
+        "topic-report": "idle",
+        "topic-worker": "idle",
+        "worker-status": "idle",
+        "worker-dead": "idle"
+      }
+    },
+    {
+      "n": 3,
+      "shortTitle": "작업 큐",
+      "title": "작업 큐",
+      "subtitle": "알림 보내기 명령을 큐에",
+      "narrative": "알림 보내기 명령을 내구성 있는 큐에 넣고 워커가 가져간다. 워커 장애면 대기 건수가 늘고 재전달될 수 있다.",
+      "keyIdea": "큐는 누가 일을 처리할지 뒤로 미루지만 명령의 대상은 정해져 있다.",
+      "learn": [
+        "해야 할 일을 보관하고 가용 워커에게 분배한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "order": "ok",
+        "worker": "active",
+        "queue": "active",
+        "topic": "idle",
+        "report": "idle",
+        "status": "idle",
+        "dead": "idle"
+      },
+      "packets": [
+        {
+          "edge": "order-queue",
+          "count": 1,
+          "duration": 1400,
+          "label": "SendReceipt",
+          "color": "accent"
+        },
+        {
+          "edge": "queue-worker",
+          "count": 1,
+          "duration": 1400,
+          "label": "작업 할당",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "reply": 49,
+        "pending": 4,
+        "done": 1
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-order": "idle",
+        "order-worker": "idle",
+        "order-client": "idle",
+        "order-queue": "active",
+        "queue-worker": "active",
+        "order-topic": "idle",
+        "topic-report": "idle",
+        "topic-worker": "idle",
+        "worker-status": "idle",
+        "worker-dead": "idle"
+      }
+    },
+    {
+      "n": 4,
+      "shortTitle": "도메인 이벤트",
+      "title": "도메인 이벤트",
+      "subtitle": "누가 쓸지보다 무슨 일이 있었는지",
+      "narrative": "같은 주문에서 주문이 확정되었다는 사실을 발행한다. 이 예시에서는 우선 통계 구독자만 그 사실을 받는다.",
+      "keyIdea": "명령은 하라는 요청, 이벤트는 일어났다는 사실이다.",
+      "learn": [
+        "업무에서 이미 발생한 사실을 표현한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "order": "ok",
+        "worker": "idle",
+        "queue": "idle",
+        "topic": "active",
+        "report": "active",
+        "status": "idle",
+        "dead": "idle"
+      },
+      "packets": [
+        {
+          "edge": "order-topic",
+          "count": 1,
+          "duration": 1400,
+          "label": "OrderConfirmed",
+          "color": "accent"
+        },
+        {
+          "edge": "topic-report",
+          "count": 1,
+          "duration": 1400,
+          "label": "주문 확정",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "reply": 51,
+        "pending": 3,
+        "done": 2
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-order": "idle",
+        "order-worker": "idle",
+        "order-client": "idle",
+        "order-queue": "idle",
+        "queue-worker": "idle",
+        "order-topic": "active",
+        "topic-report": "active",
+        "topic-worker": "idle",
+        "worker-status": "idle",
+        "worker-dead": "idle"
+      }
+    },
+    {
+      "n": 5,
+      "shortTitle": "구독별 팬아웃",
+      "title": "구독별 팬아웃",
+      "subtitle": "알림과 통계가 각자 받는다",
+      "narrative": "알림 구독을 추가해도 주문 API는 알림 호출 순서를 직접 지휘하지 않는다. 통계가 완료돼도 알림 소비가 끝났다는 뜻은 아니다.",
+      "keyIdea": "팬아웃 이후 성공 여부는 구독별로 나뉜다.",
+      "learn": [
+        "한 이벤트를 관심 있는 구독마다 전달한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "order": "idle",
+        "worker": "active",
+        "queue": "idle",
+        "topic": "ok",
+        "report": "active",
+        "status": "idle",
+        "dead": "idle"
+      },
+      "packets": [
+        {
+          "edge": "topic-worker",
+          "count": 1,
+          "duration": 1400,
+          "label": "알림 구독",
+          "color": "accent"
+        },
+        {
+          "edge": "topic-report",
+          "count": 1,
+          "duration": 1400,
+          "label": "통계 구독",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "reply": 51,
+        "pending": 4,
+        "done": 3
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-order": "idle",
+        "order-worker": "idle",
+        "order-client": "idle",
+        "order-queue": "idle",
+        "queue-worker": "idle",
+        "order-topic": "idle",
+        "topic-report": "active",
+        "topic-worker": "active",
+        "worker-status": "idle",
+        "worker-dead": "idle"
+      }
+    },
+    {
+      "n": 6,
+      "shortTitle": "수신 측 멱등 처리",
+      "title": "수신 측 멱등 처리",
+      "subtitle": "ACK 유실 뒤 같은 ID 재배달",
+      "narrative": "알림 결과를 저장했지만 ACK가 끊겨 같은 이벤트가 다시 들어온다. 수신 기록으로 중복을 걸러낸다. 외부 발송과 기록이 원자적이지 않다면 발송처 멱등 키도 필요하다.",
+      "keyIdea": "전달 시도 횟수와 고객에게 발생한 효과 횟수는 다르다.",
+      "learn": [
+        "같은 메시지를 다시 받아도 업무 부작용을 한 번만 반영한다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "order": "idle",
+        "worker": "warn",
+        "queue": "idle",
+        "topic": "ok",
+        "report": "idle",
+        "status": "active",
+        "dead": "idle"
+      },
+      "packets": [
+        {
+          "edge": "topic-worker",
+          "count": 1,
+          "duration": 1400,
+          "label": "같은 이벤트 ID",
+          "color": "warn"
+        },
+        {
+          "edge": "worker-status",
+          "count": 1,
+          "duration": 1400,
+          "label": "기존 완료 확인",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "reply": 51,
+        "pending": 2,
+        "done": 3
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-order": "idle",
+        "order-worker": "idle",
+        "order-client": "idle",
+        "order-queue": "idle",
+        "queue-worker": "idle",
+        "order-topic": "idle",
+        "topic-report": "idle",
+        "topic-worker": "active",
+        "worker-status": "active",
+        "worker-dead": "idle"
+      }
+    },
+    {
+      "n": 7,
+      "shortTitle": "구독 완료 관측",
+      "title": "구독 완료 관측",
+      "subtitle": "접수·처리 완료·격리를 따로",
+      "narrative": "로그에 수신과 처리 완료를 구독별로 남긴다. 재시도 한도를 넘긴 1건을 격리해 경보에 연결하고, 발송 성공과 사용자의 열람은 구분한다.",
+      "keyIdea": "브로커가 받았다는 사실로 업무가 끝났다고 판단하지 않는다.",
+      "learn": [
+        "접수 다음의 실제 처리 완료와 실패를 구독별로 센다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "order": "idle",
+        "worker": "ok",
+        "queue": "idle",
+        "topic": "idle",
+        "report": "idle",
+        "status": "active",
+        "dead": "error"
+      },
+      "packets": [
+        {
+          "edge": "worker-status",
+          "count": 1,
+          "duration": 1400,
+          "label": "처리 완료",
+          "color": "ok"
+        },
+        {
+          "edge": "worker-dead",
+          "count": 1,
+          "duration": 1400,
+          "label": "재시도 소진",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "reply": 51,
+        "pending": 1,
+        "done": 4
+      },
+      "dwell": 8500,
+      "edges": {
+        "client-order": "idle",
+        "order-worker": "idle",
+        "order-client": "idle",
+        "order-queue": "idle",
+        "queue-worker": "idle",
+        "order-topic": "idle",
+        "topic-report": "idle",
+        "topic-worker": "idle",
+        "worker-status": "active",
+        "worker-dead": "active"
+      }
+    }
+  ]
+}

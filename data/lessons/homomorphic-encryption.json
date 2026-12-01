@@ -1,0 +1,511 @@
+{
+  "id": "homomorphic-encryption",
+  "title": "데이터 암호화와 동형암호",
+  "subtitle": "평문을 열지 않고 합계를 계산할 수 있을까?",
+  "summary": "두 입력의 가상 합계 7+5를 따라갑니다. 보호하는 구간, 정수 연산과 근사 연산, 그리고 합계 공개가 남기는 위험을 구분합니다.",
+  "level": "intermediate",
+  "minutes": 8,
+  "tags": [
+    "데이터 암호화",
+    "동형암호",
+    "BFV",
+    "CKKS"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "a",
+        "label": "입력 A",
+        "sub": "가상 정수 7",
+        "icon": "user",
+        "x": 40,
+        "y": 100
+      },
+      {
+        "id": "b",
+        "label": "입력 B",
+        "sub": "가상 정수 5",
+        "icon": "user",
+        "x": 270,
+        "y": 100
+      },
+      {
+        "id": "key",
+        "label": "키 보유자",
+        "sub": "복호화 권한",
+        "icon": "lock",
+        "x": 500,
+        "y": 100
+      },
+      {
+        "id": "host",
+        "label": "계산 서버",
+        "sub": "키 없이 연산",
+        "icon": "server",
+        "x": 730,
+        "y": 100
+      },
+      {
+        "id": "out",
+        "label": "결과 수신",
+        "sub": "승인된 출력",
+        "icon": "table",
+        "x": 960,
+        "y": 100
+      },
+      {
+        "id": "gate",
+        "label": "공개 정책",
+        "sub": "질의·권한 제한",
+        "icon": "shield",
+        "x": 1190,
+        "y": 100
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-a-host",
+        "from": "a",
+        "to": "host",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-b-host",
+        "from": "b",
+        "to": "host",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-key-a",
+        "from": "key",
+        "to": "a",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-key-b",
+        "from": "key",
+        "to": "b",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-host-key",
+        "from": "host",
+        "to": "key",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-key-out",
+        "from": "key",
+        "to": "out",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-out-gate",
+        "from": "out",
+        "to": "gate",
+        "label": "",
+        "kind": "data"
+      },
+      {
+        "id": "e-gate-key",
+        "from": "gate",
+        "to": "key",
+        "label": "",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "plain",
+      "label": "계산서버 평문",
+      "unit": "개",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "encrypted",
+      "label": "집계 암호문",
+      "unit": "개",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "released",
+      "label": "공개 결과",
+      "unit": "개",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "복호화 후 계산",
+      "title": "보관 암호화와 계산 중 보호는 다르다",
+      "subtitle": "기준 비교: 서버가 평문 두 개를 본다",
+      "narrative": "일반적인 저장 암호화 예에서는 처리 시점에 서버가 복호화 권한을 갖습니다. 합을 구하는 서버에도 입력 내용을 주고 싶지 않다면 이 구조로는 부족합니다.",
+      "keyIdea": "저장·전송 암호화가 계산 중 평문까지 숨기는 것은 아니다.",
+      "learn": [
+        "저장 암호화의 역할 구분"
+      ],
+      "nodes": {
+        "a": "active",
+        "b": "active",
+        "key": "idle",
+        "host": "active",
+        "out": "idle",
+        "gate": "idle"
+      },
+      "edges": {
+        "e-a-host": "active",
+        "e-b-host": "active",
+        "e-key-a": "idle",
+        "e-key-b": "idle",
+        "e-host-key": "idle",
+        "e-key-out": "idle",
+        "e-out-gate": "idle",
+        "e-gate-key": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-a-host",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "평문 7"
+        },
+        {
+          "edge": "e-b-host",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "평문 5"
+        }
+      ],
+      "metrics": {
+        "plain": 2,
+        "encrypted": 0,
+        "released": 0
+      },
+      "highlights": [
+        "host"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 2,
+      "shortTitle": "키를 나눈다",
+      "title": "암호화 권한과 복호화 권한을 구분한다",
+      "subtitle": "입력 제공자는 암호화, 키 보유자는 복호화",
+      "narrative": "이 예에서는 키 보유자가 공개키를 입력 제공자에게 배포합니다. 비밀키는 별도 신뢰 경계에 남겨 두며 계산 서버에는 전달하지 않습니다.",
+      "keyIdea": "평문을 숨길 상대에게 복호화 키를 주지 않는다.",
+      "learn": [
+        "공개키와 비밀키의 역할 구분"
+      ],
+      "nodes": {
+        "a": "active",
+        "b": "active",
+        "key": "active",
+        "host": "active",
+        "out": "idle",
+        "gate": "idle"
+      },
+      "edges": {
+        "e-a-host": "idle",
+        "e-b-host": "idle",
+        "e-key-a": "active",
+        "e-key-b": "active",
+        "e-host-key": "idle",
+        "e-key-out": "idle",
+        "e-out-gate": "idle",
+        "e-gate-key": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-key-a",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "공개키"
+        },
+        {
+          "edge": "e-key-b",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "공개키"
+        }
+      ],
+      "metrics": {
+        "plain": 0,
+        "encrypted": 0,
+        "released": 0
+      },
+      "highlights": [
+        "b"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 3,
+      "shortTitle": "암호문만 전달",
+      "title": "7과 5가 각각 암호문으로 들어온다",
+      "subtitle": "신뢰 경계를 넘는 것은 암호문 두 개",
+      "narrative": "입력 제공자는 값을 로컬에서 암호화하고 암호문만 넘깁니다. 이 장면의 Enc 표기는 개념을 보여 주는 기호일 뿐, 구현 방법이나 사용 가능한 코드가 아닙니다.",
+      "keyIdea": "계산 서버의 입력은 값이 아니라 암호문이다.",
+      "learn": [
+        "동형암호의 역할 구분"
+      ],
+      "nodes": {
+        "a": "active",
+        "b": "active",
+        "key": "idle",
+        "host": "active",
+        "out": "idle",
+        "gate": "idle"
+      },
+      "edges": {
+        "e-a-host": "active",
+        "e-b-host": "active",
+        "e-key-a": "idle",
+        "e-key-b": "idle",
+        "e-host-key": "idle",
+        "e-key-out": "idle",
+        "e-out-gate": "idle",
+        "e-gate-key": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-a-host",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "Enc(7)"
+        },
+        {
+          "edge": "e-b-host",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "Enc(5)"
+        }
+      ],
+      "metrics": {
+        "plain": 0,
+        "encrypted": 2,
+        "released": 0
+      },
+      "highlights": [
+        "host"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 4,
+      "shortTitle": "암호문 합산",
+      "title": "BFV식 예시로 합의 암호문을 만든다",
+      "subtitle": "중간 서버는 12도 평문으로 읽지 않는다",
+      "narrative": "서버는 두 암호문에 동형 덧셈을 적용해 합의 암호문 하나를 얻습니다. 정수 연산은 평문 모듈러 공간에서 정확하며, 예시 12가 넘치지 않는 표현 범위와 유효한 암호문을 가정합니다.",
+      "keyIdea": "정수형 동형암호는 범위 안에서 정확한 합을 표현한다.",
+      "learn": [
+        "BFV의 역할 구분"
+      ],
+      "nodes": {
+        "a": "active",
+        "b": "active",
+        "key": "active",
+        "host": "active",
+        "out": "idle",
+        "gate": "idle"
+      },
+      "edges": {
+        "e-a-host": "idle",
+        "e-b-host": "idle",
+        "e-key-a": "idle",
+        "e-key-b": "idle",
+        "e-host-key": "active",
+        "e-key-out": "idle",
+        "e-out-gate": "idle",
+        "e-gate-key": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-host-key",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "Enc(12)"
+        }
+      ],
+      "metrics": {
+        "plain": 0,
+        "encrypted": 1,
+        "released": 0
+      },
+      "highlights": [
+        "key"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 5,
+      "shortTitle": "결과만 공개",
+      "title": "키 보유자가 합계 하나만 되돌려준다",
+      "subtitle": "복호화 권한은 계산 서버에 없다",
+      "narrative": "키 보유자가 승인된 결과 암호문을 복호화해 정수 12를 돌려줍니다. 키를 가진 주체가 개별 암호문도 받거나 공모하면 개별 값을 숨긴다는 보장은 사라지므로 복호화 경로를 제한합니다.",
+      "keyIdea": "계산의 기밀성과 키 보유자의 신뢰는 별개다.",
+      "learn": [
+        "복호화 경계의 역할 구분"
+      ],
+      "nodes": {
+        "a": "idle",
+        "b": "idle",
+        "key": "active",
+        "host": "active",
+        "out": "active",
+        "gate": "idle"
+      },
+      "edges": {
+        "e-a-host": "idle",
+        "e-b-host": "idle",
+        "e-key-a": "idle",
+        "e-key-b": "idle",
+        "e-host-key": "idle",
+        "e-key-out": "active",
+        "e-out-gate": "idle",
+        "e-gate-key": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-key-out",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "합계 12"
+        }
+      ],
+      "metrics": {
+        "plain": 0,
+        "encrypted": 1,
+        "released": 1
+      },
+      "highlights": [
+        "out"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 6,
+      "shortTitle": "정수와 근사",
+      "title": "CKKS에서는 결과가 근삿값이다",
+      "subtitle": "정수 합계와 근사 실수 계산을 구분한다",
+      "narrative": "이제 별도 예시로 7과 5를 실수로 인코딩해 CKKS로 합산합니다. 복호화값은 12에 가깝지만 정수 12와 정확히 같다는 보장은 없으며, 여기서는 비교할 근사 결과 암호문만 만듭니다.",
+      "keyIdea": "정확한 정수 계산과 근사 실수 계산은 다른 계약이다.",
+      "learn": [
+        "BFV 정수 합계와 CKKS 근삿값의 차이"
+      ],
+      "nodes": {
+        "a": "active",
+        "b": "active",
+        "key": "active",
+        "host": "active",
+        "out": "idle",
+        "gate": "idle"
+      },
+      "edges": {
+        "e-a-host": "idle",
+        "e-b-host": "idle",
+        "e-key-a": "idle",
+        "e-key-b": "idle",
+        "e-host-key": "active",
+        "e-key-out": "idle",
+        "e-out-gate": "idle",
+        "e-gate-key": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-host-key",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "Enc(≈12)"
+        }
+      ],
+      "metrics": {
+        "plain": 0,
+        "encrypted": 1,
+        "released": 0
+      },
+      "highlights": [
+        "key"
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 7,
+      "shortTitle": "출력 위험",
+      "title": "개별 값은 결과만으로도 새어 나올 수 있다",
+      "subtitle": "출력 노출까지 자동으로 막지는 못한다",
+      "narrative": "별도 예시로 돌아가 승인된 정수 합계 12 하나만 공개했다고 합시다. 작은 집단에 조건을 바꿔 반복 질의하면 결과 차이로 개별 값을 추론할 수 있어 추가 공개를 보류합니다.",
+      "keyIdea": "동형암호는 임의 출력 공개나 계산 무결성까지 보장하지 않는다.",
+      "learn": [
+        "소그룹 반복 질의 노출을 별도로 막는 이유"
+      ],
+      "nodes": {
+        "a": "idle",
+        "b": "idle",
+        "key": "active",
+        "host": "idle",
+        "out": "active",
+        "gate": "active"
+      },
+      "edges": {
+        "e-a-host": "idle",
+        "e-b-host": "idle",
+        "e-key-a": "idle",
+        "e-key-b": "idle",
+        "e-host-key": "idle",
+        "e-key-out": "idle",
+        "e-out-gate": "active",
+        "e-gate-key": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-out-gate",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "소그룹 재요청"
+        },
+        {
+          "edge": "e-gate-key",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 390,
+          "label": "추가 공개 보류"
+        }
+      ],
+      "metrics": {
+        "plain": 0,
+        "encrypted": 0,
+        "released": 1
+      },
+      "highlights": [
+        "key"
+      ],
+      "dwell": 7800
+    }
+  ]
+}
