@@ -887,7 +887,7 @@ function layoutShot(shot, compact){
  });
  const byId=Object.create(null);
  rows.forEach((row,r)=>{
-   const y=rows.length===1?height*.53:height*.29+r*(height*.47/(rows.length-1));
+   const y=rows.length===1?height*.53:height*.26+r*(height*.44/(rows.length-1));
    const space=Math.min(compact?171:176,(width-(compact?84:100))/row.length);
    row.forEach((id,i)=>{byId[id]=[width/2+(i-(row.length-1)/2)*space,y+(i%2)*12]});
  });
