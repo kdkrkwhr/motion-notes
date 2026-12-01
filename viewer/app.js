@@ -11,6 +11,7 @@
   var STORE_KEY = "ils.progress.v1";
   var THEME_KEY = "ils.theme.v1";
   var DEFAULT_DWELL = 7500;
+  var DATA_VERSION = "3"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -204,7 +205,7 @@
     var lesson = entry.embeddedLesson;
     if (lesson) return Promise.resolve(lesson);
     if (state.cache[entry.id]) return Promise.resolve(state.cache[entry.id]);
-    return fetch(entry.path, { cache: "no-cache" }).then(function (res) {
+    return fetch(entry.path + "?v=" + DATA_VERSION, { cache: "no-cache" }).then(function (res) {
       if (!res.ok) throw new Error(entry.path + " (" + res.status + ")");
       return res.json();
     }).then(function (json) {
@@ -986,7 +987,7 @@
       return;
     }
 
-    fetch("data/catalog.json", { cache: "no-cache" })
+    fetch("data/catalog.json?v=" + DATA_VERSION, { cache: "no-cache" })
       .then(function (res) {
         if (!res.ok) throw new Error("data/catalog.json (" + res.status + ")");
         return res.json();
