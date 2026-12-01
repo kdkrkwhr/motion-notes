@@ -175,24 +175,24 @@ function cubeAt(x, y, w, d, h, o) {
 /* soft shadow + warm contact glow under the object */
 function ground(c, rx, ry, cy) {
   return '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1(rx || 24) + '" ry="' + r1(ry || 9) + '" fill="#070d16" opacity=".55"/>' +
-    '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1((rx || 24) * 1.5) + '" ry="' + r1((ry || 9) * 2.1) + '" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+    '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1((rx || 24) * 1.5) + '" ry="' + r1((ry || 9) * 2.1) + '" fill="' + c + '" opacity=".12" filter="url(#isoGlow)"/>';
 }
 
 function platform(c) {
-  const R = 54, D = 27, T = 8;
-  return '<ellipse cy="12" rx="58" ry="17" fill="#060b13" opacity=".6"/>' +
-    pg("0," + (-D) + " " + R + ",0 0," + D + " " + (-R) + ",0", "url(#isoPlate)", st("#b6d2f2", .32, 1)) +
-    pg((-R) + ",0 0," + D + " 0," + (D + T) + " " + (-R) + "," + T, "url(#isoPlateSide)", st("#b6d2f2", .18, 1)) +
-    pg("0," + D + " " + R + ",0 " + R + "," + T + " 0," + (D + T), "#0e1a28", st("#b6d2f2", .12, 1)) +
-    '<path d="M' + (-R + 12) + " 3 L0 " + (-D + 5) + " L" + (R - 12) + " 3\" " + sr(c, .35, 1.1) + "/>" +
-    '<ellipse cy="0" rx="26" ry="11" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  const R = 50, D = 25, T = 7;
+  return '<ellipse cy="11" rx="54" ry="16" fill="#060b13" opacity=".6"/>' +
+    pg("0," + (-D) + " " + R + ",0 0," + D + " " + (-R) + ",0", "url(#isoPlate)", st("#b6d2f2", .34, 1)) +
+    pg((-R) + ",0 0," + D + " 0," + (D + T) + " " + (-R) + "," + T, "url(#isoPlateSide)", st("#b6d2f2", .2, 1)) +
+    pg("0," + D + " " + R + ",0 " + R + "," + T + " 0," + (D + T), "#0e1a28", st("#b6d2f2", .13, 1)) +
+    '<path d="M' + (-R + 11) + " 3 L0 " + (-D + 4) + " L" + (R - 11) + " 3\" " + sr(c, .32, 1.1) + "/>" +
+    '<ellipse cy="0" rx="20" ry="8" fill="' + c + '" opacity=".16" filter="url(#isoGlow)"/>';
 }
 
 /* --- object illustrations --------------------------------------------- */
 
 function artServer(c) {
   const w = 31, d = 13, h = 54, y = BASE - d - h;
-  let s = '<ellipse cx="0" cy="-30" rx="34" ry="28" fill="' + c + '" opacity=".08" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 26, 8);
   s += bx(w, d, y, h);
   s += rim(w, d, y, .55);
@@ -212,7 +212,7 @@ function artServer(c) {
 
 function artDatabase(c) {
   const rx = 25, ry = 10, h = 17, ys = [-13, -34, -55];
-  let s = '<ellipse cx="0" cy="-30" rx="32" ry="26" fill="' + c + '" opacity=".09" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 26, 9);
   ys.forEach(function (y) {
     s += '<path d="M' + (-rx) + " " + y + " L" + (-rx) + " " + (y + h) + " A" + rx + " " + ry + " 0 0 0 " + rx + " " + (y + h) + " L" + rx + " " + y + ' Z" fill="url(#isoLeft)" ' + st(AC.edge, .45) + "/>";
@@ -227,7 +227,7 @@ function artDatabase(c) {
 }
 
 function artCache(c) {
-  let s = '<ellipse cx="0" cy="-28" rx="30" ry="24" fill="' + c + '" opacity=".14" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 27, 9);
   const w = 30, d = 15, h = 6, y = BASE - d - h;
   s += bx(w, d, y, h, { top: "url(#isoDeep)", so: .4 });
@@ -251,7 +251,7 @@ function artCache(c) {
 }
 
 function artChip(c) {
-  let s = '<ellipse cx="0" cy="-32" rx="28" ry="22" fill="' + c + '" opacity=".13" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 25, 8);
   const w = 27, d = 14, h = 6, y = BASE - d - h;
   s += bx(w, d, y, h, { top: "url(#isoDeep)", so: .4 });         // board
@@ -278,7 +278,7 @@ function artChip(c) {
 }
 
 function artTable(c) {
-  let s = '<ellipse cx="0" cy="-26" rx="30" ry="16" fill="' + c + '" opacity=".09" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 28, 9);
   const layers = [[4, 30], [-3, 27], [-10, 24]];   // [bottom, half width]
   const d = 13, th = 6;
@@ -298,7 +298,7 @@ function artTable(c) {
 
 function artQueue(c) {
   const w = 34, d = 11, h = 7, y = BASE - d - h;
-  let s = '<ellipse cx="0" cy="-16" rx="36" ry="14" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 34, 8);
   s += bx(w, d, y, h, { top: "url(#isoDeep)" });
   for (let i = -3; i <= 3; i++) s += topLine(w, d, y, i * 8.5, "#cfe4ff", .2, 3);
@@ -317,7 +317,7 @@ function artQueue(c) {
 }
 
 function artGlobe(c) {
-  let s = '<ellipse cx="0" cy="-38" rx="28" ry="24" fill="' + c + '" opacity=".13" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 20, 7);
   s += bxg(15, 8, 5, BASE, { top: "url(#isoDeep)" });
   s += '<path d="M-4 -9 L-4 -19 L4 -19 L4 -9" fill="url(#isoMetal)" ' + st(AC.edge, .3) + "/>";
@@ -333,7 +333,7 @@ function artGlobe(c) {
 }
 
 function artCloud(c) {
-  let s = '<ellipse cx="0" cy="-40" rx="32" ry="22" fill="' + c + '" opacity=".09" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 26, 8);
   const w = 29, d = 15, h = 6, y = BASE - d - h;
   s += bx(w, d, y, h);
@@ -355,7 +355,7 @@ function artCloud(c) {
 }
 
 function artShield(c) {
-  let s = '<ellipse cx="0" cy="-28" rx="30" ry="22" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 28, 9);
   const w = 30, d = 16, h = 12, y = BASE - d - h;
   s += bx(w, d, y, h);
@@ -376,7 +376,7 @@ function artShield(c) {
 }
 
 function artLock(c) {
-  let s = '<ellipse cx="0" cy="-26" rx="24" ry="18" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 22, 8);
   s += bxg(19, 10, 5, BASE);
   const w = 14, d = 8.5, h = 24, y = -38;
@@ -393,7 +393,7 @@ function artLock(c) {
 }
 
 function artBell(c) {
-  let s = '<ellipse cx="0" cy="-24" rx="26" ry="18" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 20, 7);
   s += bxg(20, 11, 5, BASE);
   s += '<path d="M-17 -15 C-17 -35 -9 -49 0 -49 C9 -49 17 -35 17 -15 Z" fill="url(#isoDome)" ' + st("#d5e8ff", .5) + "/>";
@@ -408,7 +408,7 @@ function artBell(c) {
 }
 
 function artTray(c) {
-  let s = '<ellipse cx="0" cy="-22" rx="28" ry="16" fill="' + c + '" opacity=".1" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 26, 8);
   const w = 29, d = 15, h = 9, y = BASE - d - h;
   s += bx(w, d, y, h);
@@ -423,7 +423,7 @@ function artTray(c) {
 }
 
 function artRefresh(c) {
-  let s = '<ellipse cx="0" cy="-34" rx="26" ry="20" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 20, 7);
   s += bxg(17, 10, 7, BASE, { top: "url(#isoDeep)" });
   s += '<path d="M-5 -14 L-5 -25 L5 -25 L5 -14" fill="url(#isoMetal)" ' + st(AC.edge, .35) + "/>";
@@ -439,7 +439,7 @@ function artRefresh(c) {
 }
 
 function artUser(c) {
-  let s = '<ellipse cx="0" cy="-38" rx="22" ry="26" fill="' + c + '" opacity=".14" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 18, 7);
   s += bxg(17, 9, 5, BASE);
   s += '<path d="M-14 -11 C-14 -23 -7 -30 0 -30 C7 -30 14 -23 14 -11 Z" fill="url(#isoLeft)" ' + st(AC.edge, .45) + "/>";
@@ -452,7 +452,7 @@ function artUser(c) {
 }
 
 function artPhone(c) {
-  let s = '<ellipse cx="0" cy="-34" rx="24" ry="22" fill="' + c + '" opacity=".14" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 20, 7);
   const dy = BASE - 11 - 5;
   s += bx(19, 11, dy, 5);
@@ -469,7 +469,7 @@ function artPhone(c) {
 }
 
 function artBrowser(c) {
-  let s = '<ellipse cx="0" cy="-32" rx="32" ry="24" fill="' + c + '" opacity=".12" filter="url(#isoGlowL)"/>';
+  let s = '';
   s += ground(c, 30, 9);
   const dy = BASE - 18 - 5;
   s += bx(37, 18, dy, 5);
@@ -510,7 +510,7 @@ function kindOf(id, icon, custom) {
 
 function node3(id, c, icon, custom) {
   const kind = kindOf(id, icon, custom);
-  return platform(c) + ART[kind](c);
+  return platform(c) + '<g transform="translate(0,3) scale(1.26)">' + ART[kind](c) + '</g>';
 }
 
 function supports(lesson){
@@ -679,7 +679,7 @@ function render(lesson, step, idx, playTransition){
    const lines=custom?[n.label]:helpers.labelLines(n.label);
    return '<g data-node="'+esc(n.id)+'">'+
    node3(n.id,c,n.icon,custom)+
-   '<text x="0" y="48" text-anchor="middle" font-size="'+(custom?(compact?19:15):18)+'" font-weight="720" fill="'+(st==='idle'?'#d0daea':c)+'" stroke="#172130" stroke-width="5" paint-order="stroke">'+
+   '<text x="0" y="54" text-anchor="middle" font-size="'+(custom?(compact?19:15):18)+'" font-weight="720" fill="'+(st==='idle'?'#d0daea':c)+'" stroke="#172130" stroke-width="5" paint-order="stroke">'+
    lines.map((label,i)=>'<tspan x="0" dy="'+(i?19:0)+'">'+esc(label)+'</tspan>').join('')+'</text></g>';
  }).join('');
  svg.innerHTML=out+'<g id="packets"></g>';
