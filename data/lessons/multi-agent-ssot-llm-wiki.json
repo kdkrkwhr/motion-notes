@@ -1,0 +1,724 @@
+{
+  "id": "multi-agent-ssot-llm-wiki",
+  "title": "멀티 AI 에이전트 오케스트레이션과 Git SSoT",
+  "subtitle": "도구별 컨텍스트 파편화에서 명세-구현 추적성까지 7장면",
+  "summary": "같은 규칙을 여러 AI 코딩 도구에 복사해 쓰다가 규칙이 갈라지는 과정을 따라간다. 공용 에이전트 허브로 지시문을 한 벌로 모으고, 명세를 Git 단일 진실 공급원에 두고 CI로 검증하고, 문서를 자동 생성해 명세·구현·검증의 추적성을 확보한다.",
+  "level": "intermediate",
+  "minutes": 13,
+  "tags": [
+    "agent",
+    "harness",
+    "ssot",
+    "ci",
+    "documentation"
+  ],
+  "stage": {
+    "width": 1440,
+    "height": 720,
+    "nodes": [
+      {
+        "id": "dev",
+        "label": "개발자",
+        "icon": "user",
+        "x": 40,
+        "y": 300,
+        "sub": "에이전트 사용자"
+      },
+      {
+        "id": "toola",
+        "label": "도구 A",
+        "icon": "chip",
+        "x": 280,
+        "y": 100,
+        "sub": "규칙 파일 복사"
+      },
+      {
+        "id": "toolb",
+        "label": "도구 B",
+        "icon": "chip",
+        "x": 280,
+        "y": 300,
+        "sub": "규칙 파일 복사"
+      },
+      {
+        "id": "toolc",
+        "label": "도구 C",
+        "icon": "chip",
+        "x": 280,
+        "y": 500,
+        "sub": "규칙 파일 복사"
+      },
+      {
+        "id": "hub",
+        "label": "에이전트 허브",
+        "icon": "server",
+        "x": 520,
+        "y": 300,
+        "sub": "지시문 · 스킬 1벌"
+      },
+      {
+        "id": "git",
+        "label": "Git SSoT",
+        "icon": "cloud",
+        "x": 760,
+        "y": 300,
+        "sub": "명세 · 상태"
+      },
+      {
+        "id": "ci",
+        "label": "검증 CI",
+        "icon": "shield",
+        "x": 1000,
+        "y": 100,
+        "sub": "명세 → 구현 확인"
+      },
+      {
+        "id": "wiki",
+        "label": "LLM 위키",
+        "icon": "globe",
+        "x": 1000,
+        "y": 500,
+        "sub": "자동 생성 페이지"
+      },
+      {
+        "id": "code",
+        "label": "구현 저장소",
+        "icon": "server",
+        "x": 1240,
+        "y": 300,
+        "sub": "서비스 코드"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-dev-a",
+        "from": "dev",
+        "to": "toola",
+        "label": "요청",
+        "kind": "sync"
+      },
+      {
+        "id": "e-dev-b",
+        "from": "dev",
+        "to": "toolb",
+        "label": "요청",
+        "kind": "sync"
+      },
+      {
+        "id": "e-dev-c",
+        "from": "dev",
+        "to": "toolc",
+        "label": "요청",
+        "kind": "sync"
+      },
+      {
+        "id": "e-a-hub",
+        "from": "toola",
+        "to": "hub",
+        "label": "규칙 조회",
+        "kind": "data"
+      },
+      {
+        "id": "e-b-hub",
+        "from": "toolb",
+        "to": "hub",
+        "label": "규칙 조회",
+        "kind": "data"
+      },
+      {
+        "id": "e-c-hub",
+        "from": "toolc",
+        "to": "hub",
+        "label": "규칙 조회",
+        "kind": "data"
+      },
+      {
+        "id": "e-hub-git",
+        "from": "hub",
+        "to": "git",
+        "label": "명세 조회",
+        "kind": "data"
+      },
+      {
+        "id": "e-git-code",
+        "from": "git",
+        "to": "code",
+        "label": "구현",
+        "kind": "data"
+      },
+      {
+        "id": "e-git-ci",
+        "from": "git",
+        "to": "ci",
+        "label": "상태 검증",
+        "kind": "data"
+      },
+      {
+        "id": "e-ci-code",
+        "from": "ci",
+        "to": "code",
+        "label": "매핑 확인",
+        "kind": "sync"
+      },
+      {
+        "id": "e-git-wiki",
+        "from": "git",
+        "to": "wiki",
+        "label": "문서 동기화",
+        "kind": "async"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "drift",
+      "label": "규칙 불일치",
+      "unit": "건",
+      "format": "int",
+      "max": 30,
+      "betterWhen": "lower",
+      "hint": "도구 간 지시문이 어긋난 항목"
+    },
+    {
+      "id": "coverage",
+      "label": "스펙 추적률",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "명세 ID가 구현에 연결된 비율"
+    },
+    {
+      "id": "onboard",
+      "label": "온보딩 시간",
+      "unit": "h",
+      "format": "float1",
+      "max": 12,
+      "betterWhen": "lower",
+      "hint": "새 도구·새 사람이 규칙을 익히는 시간"
+    },
+    {
+      "id": "sync",
+      "label": "문서 동기화 지연",
+      "unit": "분",
+      "format": "int",
+      "max": 1440,
+      "betterWhen": "lower",
+      "hint": "코드 변경이 문서에 반영되기까지"
+    }
+  ],
+  "steps": [
+    {
+      "title": "도구마다 규칙 파일을 복사해 둔다",
+      "subtitle": "세 벌의 같은 문서",
+      "narrative": "Claude Code, Codex, 다른 도구마다 읽는 규칙 파일 이름이 다릅니다. 그래서 같은 내용을 세 곳에 복사해 둡니다. 처음에는 완벽히 같지만, 어느 순간부터 '원본이 어디인가'를 아무도 대답하지 못하게 됩니다.",
+      "keyIdea": "복사본은 처음엔 같고, 첫 수정에서 갈라진다.",
+      "learn": [
+        "도구별로 규칙 파일 이름이 다른 이유",
+        "복사 방식이 만드는 단일 진실 공급원 부재"
+      ],
+      "nodes": {
+        "dev": "active",
+        "toola": "active",
+        "toolb": "active",
+        "toolc": "active",
+        "hub": "idle",
+        "git": "idle",
+        "ci": "idle",
+        "wiki": "idle",
+        "code": "idle"
+      },
+      "edges": {
+        "e-dev-a": "active",
+        "e-dev-b": "active",
+        "e-dev-c": "active",
+        "e-a-hub": "idle",
+        "e-b-hub": "idle",
+        "e-c-hub": "idle",
+        "e-hub-git": "idle",
+        "e-git-code": "idle",
+        "e-git-ci": "idle",
+        "e-ci-code": "idle",
+        "e-git-wiki": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-dev-a",
+          "count": 1,
+          "duration": 900,
+          "stagger": 0,
+          "label": "배포 명령"
+        },
+        {
+          "edge": "e-dev-b",
+          "count": 1,
+          "duration": 900,
+          "stagger": 300,
+          "label": "배포 명령"
+        },
+        {
+          "edge": "e-dev-c",
+          "count": 1,
+          "duration": 900,
+          "stagger": 600,
+          "label": "배포 명령"
+        }
+      ],
+      "metrics": {
+        "drift": 0,
+        "coverage": 15,
+        "onboard": 9.5,
+        "sync": 1440
+      },
+      "highlights": [
+        "toolb"
+      ],
+      "callouts": [
+        {
+          "node": "toolc",
+          "text": "같은 내용 3벌",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8000,
+      "n": 1
+    },
+    {
+      "title": "한 곳만 고치자 규칙이 갈라진다",
+      "subtitle": "옛 경로로 배포하는 도구",
+      "narrative": "빌드 경로가 바뀌어 규칙 파일 하나를 고쳤습니다. 나머지 두 도구는 옛 경로를 계속 가리키고, 그중 하나가 옛 스크립트를 실행해 배포가 실패합니다. 사람은 도구가 틀렸다고 생각하지만, 실제로는 규칙이 세 갈래로 갈라진 것입니다.",
+      "keyIdea": "규칙의 드리프트는 조용히 쌓이고, 장애로만 드러난다.",
+      "learn": [
+        "복사된 규칙이 갈라질 때 생기는 장애",
+        "드리프트를 지표로 세는 방법"
+      ],
+      "nodes": {
+        "dev": "warn",
+        "toola": "warn",
+        "toolb": "warn",
+        "toolc": "error",
+        "hub": "idle",
+        "git": "idle",
+        "ci": "idle",
+        "wiki": "idle",
+        "code": "idle"
+      },
+      "edges": {
+        "e-dev-a": "warn",
+        "e-dev-b": "active",
+        "e-dev-c": "error",
+        "e-a-hub": "idle",
+        "e-b-hub": "idle",
+        "e-c-hub": "idle",
+        "e-hub-git": "idle",
+        "e-git-code": "idle",
+        "e-git-ci": "idle",
+        "e-ci-code": "idle",
+        "e-git-wiki": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-dev-c",
+          "count": 2,
+          "duration": 1000,
+          "stagger": 300,
+          "label": "옛 배포 스크립트",
+          "color": "error"
+        },
+        {
+          "edge": "e-dev-a",
+          "count": 1,
+          "duration": 900,
+          "label": "새 경로",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "drift": 7,
+        "coverage": 14,
+        "onboard": 9.5,
+        "sync": 1440
+      },
+      "highlights": [
+        "toolc"
+      ],
+      "callouts": [
+        {
+          "node": "toolc",
+          "text": "규칙 3벌이 3갈래로",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9000,
+      "n": 2
+    },
+    {
+      "title": "규칙을 한 벌로 모은다 (에이전트 허브)",
+      "subtitle": "각 도구는 포인터만 갖는다",
+      "narrative": "지시문과 스킬을 한 저장소에 모으고, 각 도구는 그 파일을 가리키는 짧은 포인터만 갖게 합니다. 규칙을 고칠 곳이 하나로 줄면서 불일치가 7건에서 5건으로 내려갑니다. 온보딩도 6시간으로 줄지만, 이제 허브가 모든 도구의 공통 실패 지점이 됩니다.",
+      "keyIdea": "공통 허브는 결합을 늘리는 대신 규칙의 원본을 하나로 만든다.",
+      "learn": [
+        "포인터·심볼릭 링크로 규칙을 공유하는 방식",
+        "허브가 새 단일 실패 지점이 되는 문제"
+      ],
+      "nodes": {
+        "dev": "ok",
+        "toola": "ok",
+        "toolb": "ok",
+        "toolc": "ok",
+        "hub": "active",
+        "git": "idle",
+        "ci": "idle",
+        "wiki": "idle",
+        "code": "idle"
+      },
+      "edges": {
+        "e-dev-a": "ok",
+        "e-dev-b": "active",
+        "e-dev-c": "ok",
+        "e-a-hub": "active",
+        "e-b-hub": "active",
+        "e-c-hub": "active",
+        "e-hub-git": "idle",
+        "e-git-code": "idle",
+        "e-git-ci": "idle",
+        "e-ci-code": "idle",
+        "e-git-wiki": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-a-hub",
+          "count": 1,
+          "duration": 800,
+          "stagger": 0,
+          "label": "규칙 조회"
+        },
+        {
+          "edge": "e-b-hub",
+          "count": 1,
+          "duration": 800,
+          "stagger": 300,
+          "label": "규칙 조회"
+        },
+        {
+          "edge": "e-c-hub",
+          "count": 1,
+          "duration": 800,
+          "stagger": 600,
+          "label": "규칙 조회"
+        }
+      ],
+      "metrics": {
+        "drift": 5,
+        "coverage": 22,
+        "onboard": 6.0,
+        "sync": 1440
+      },
+      "highlights": [
+        "hub"
+      ],
+      "callouts": [
+        {
+          "node": "hub",
+          "text": "원본은 여기 하나",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 3
+    },
+    {
+      "title": "명세를 Git에 두고 상태를 검증한다 (SSoT)",
+      "subtitle": "결정은 문서가 아니라 저장소에",
+      "narrative": "아키텍처 결정과 명세를 위키 페이지가 아니라 Git의 파일로 옮깁니다. 변경 이력이 남고 리뷰가 붙고, 에이전트도 같은 파일을 읽습니다. 명세마다 ID를 붙이자 구현과 연결할 수 있는 단위가 생겼고, 추적률이 22%에서 58%로 올라갑니다.",
+      "keyIdea": "단일 진실 공급원은 읽기 편한 곳이 아니라, 변경이 리뷰되는 곳에 있다.",
+      "learn": [
+        "명세에 ID를 부여해 구현과 연결하는 법",
+        "Git을 SSoT로 쓸 때의 리뷰 흐름"
+      ],
+      "nodes": {
+        "dev": "ok",
+        "toola": "ok",
+        "toolb": "ok",
+        "toolc": "ok",
+        "hub": "ok",
+        "git": "active",
+        "ci": "idle",
+        "wiki": "idle",
+        "code": "idle"
+      },
+      "edges": {
+        "e-dev-a": "ok",
+        "e-dev-b": "active",
+        "e-dev-c": "ok",
+        "e-a-hub": "active",
+        "e-b-hub": "active",
+        "e-c-hub": "active",
+        "e-hub-git": "active",
+        "e-git-code": "ok",
+        "e-git-ci": "idle",
+        "e-ci-code": "idle",
+        "e-git-wiki": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-hub-git",
+          "count": 1,
+          "duration": 900,
+          "label": "명세 조회"
+        },
+        {
+          "edge": "e-git-code",
+          "count": 1,
+          "duration": 1000,
+          "stagger": 500,
+          "label": "구현 참조",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "drift": 3,
+        "coverage": 58,
+        "onboard": 5.5,
+        "sync": 1440
+      },
+      "highlights": [
+        "git"
+      ],
+      "callouts": [
+        {
+          "node": "git",
+          "text": "명세 ID = 리뷰 단위",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 4
+    },
+    {
+      "title": "CI가 명세와 구현의 매핑을 확인한다",
+      "subtitle": "선언과 실제를 대조한다",
+      "narrative": "명세에는 상태 필드가 있고, 구현에는 그 명세를 참조하는 코드가 있습니다. CI가 둘을 대조해 명세는 완료인데 구현이 없는 경우, 구현만 바뀌고 명세가 낡은 경우를 표시합니다. 사람이 기억하지 않아도 어긋남이 PR에서 드러납니다.",
+      "keyIdea": "SSoT는 파일을 한 곳에 두는 것으로 끝나지 않고, 대조가 자동화되어야 유지된다.",
+      "learn": [
+        "명세 상태와 구현을 대조하는 CI 규칙",
+        "드리프트를 PR 단계에서 잡는 이점"
+      ],
+      "nodes": {
+        "dev": "ok",
+        "toola": "ok",
+        "toolb": "ok",
+        "toolc": "ok",
+        "hub": "ok",
+        "git": "ok",
+        "ci": "active",
+        "wiki": "idle",
+        "code": "active"
+      },
+      "edges": {
+        "e-dev-a": "ok",
+        "e-dev-b": "active",
+        "e-dev-c": "ok",
+        "e-a-hub": "active",
+        "e-b-hub": "active",
+        "e-c-hub": "active",
+        "e-hub-git": "active",
+        "e-git-code": "ok",
+        "e-git-ci": "active",
+        "e-ci-code": "active",
+        "e-git-wiki": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-git-ci",
+          "count": 1,
+          "duration": 900,
+          "label": "명세 상태"
+        },
+        {
+          "edge": "e-ci-code",
+          "count": 1,
+          "duration": 900,
+          "stagger": 400,
+          "label": "구현 확인",
+          "color": "ok"
+        },
+        {
+          "edge": "e-ci-code",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 900,
+          "stagger": 900,
+          "label": "누락 2건",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "drift": 2,
+        "coverage": 76,
+        "onboard": 4.5,
+        "sync": 1440
+      },
+      "highlights": [
+        "ci"
+      ],
+      "callouts": [
+        {
+          "node": "ci",
+          "text": "완료인데 구현 없음",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 5
+    },
+    {
+      "title": "LLM 위키로 문서를 자동 동기화한다",
+      "subtitle": "사람이 쓰지 않는 문서",
+      "narrative": "명세와 코드 변경을 읽어 위키 페이지를 자동으로 만들고, 인덱스를 갱신합니다. 사람이 손으로 쓰던 요약은 이제 생성되고, 문서가 코드보다 뒤처지는 시간이 24시간에서 35분으로 줄어듭니다. 대신 잘못된 요약이 그럴듯하게 남을 수 있어 근거 링크를 함께 남깁니다.",
+      "keyIdea": "자동 문서화는 최신성을 사고, 검증 책임을 사람에게 남긴다.",
+      "learn": [
+        "커밋 훅·배치로 문서를 생성하는 구조",
+        "생성 문서에 근거 링크를 남기는 이유"
+      ],
+      "nodes": {
+        "dev": "ok",
+        "toola": "ok",
+        "toolb": "ok",
+        "toolc": "ok",
+        "hub": "ok",
+        "git": "ok",
+        "ci": "ok",
+        "wiki": "active",
+        "code": "active"
+      },
+      "edges": {
+        "e-dev-a": "ok",
+        "e-dev-b": "active",
+        "e-dev-c": "ok",
+        "e-a-hub": "active",
+        "e-b-hub": "active",
+        "e-c-hub": "active",
+        "e-hub-git": "active",
+        "e-git-code": "ok",
+        "e-git-ci": "ok",
+        "e-ci-code": "active",
+        "e-git-wiki": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-git-wiki",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 400,
+          "label": "변경분"
+        },
+        {
+          "edge": "e-git-wiki",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 1100,
+          "stagger": 1200,
+          "label": "페이지 갱신",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "drift": 1,
+        "coverage": 88,
+        "onboard": 2.5,
+        "sync": 35
+      },
+      "highlights": [
+        "wiki"
+      ],
+      "callouts": [
+        {
+          "node": "wiki",
+          "text": "24시간 → 35분",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 6
+    },
+    {
+      "title": "남은 것은 문서의 노후화다",
+      "subtitle": "TTL과 소유자",
+      "narrative": "자동 생성으로 어긋남은 거의 사라졌지만, 어떤 명세는 더 이상 유효하지 않은데도 '완료'로 남아 있습니다. 명세마다 소유자와 검토 기한을 붙이고, 지난 명세를 CI가 목록으로 올립니다. 추적률 96%에서 멈추는 이유는 이 마지막 사람의 판단입니다.",
+      "keyIdea": "추적성의 마지막 구간은 자동화가 아니라 소유자의 갱신이다.",
+      "learn": [
+        "명세 TTL과 소유자 필드 설계",
+        "오래된 명세를 드러내는 CI 리포트"
+      ],
+      "nodes": {
+        "dev": "ok",
+        "toola": "ok",
+        "toolb": "ok",
+        "toolc": "ok",
+        "hub": "active",
+        "git": "ok",
+        "ci": "ok",
+        "wiki": "ok",
+        "code": "active"
+      },
+      "edges": {
+        "e-dev-a": "ok",
+        "e-dev-b": "active",
+        "e-dev-c": "ok",
+        "e-a-hub": "active",
+        "e-b-hub": "ok",
+        "e-c-hub": "active",
+        "e-hub-git": "active",
+        "e-git-code": "active",
+        "e-git-ci": "ok",
+        "e-ci-code": "ok",
+        "e-git-wiki": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-git-code",
+          "count": 1,
+          "duration": 1000,
+          "label": "명세 ID 참조"
+        },
+        {
+          "edge": "e-ci-code",
+          "count": 1,
+          "duration": 900,
+          "stagger": 500,
+          "label": "노후 명세 4건",
+          "color": "warn"
+        },
+        {
+          "edge": "e-b-hub",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 800,
+          "stagger": 900,
+          "label": "규칙 갱신",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "drift": 0,
+        "coverage": 96,
+        "onboard": 2.0,
+        "sync": 12
+      },
+      "highlights": [
+        "ci",
+        "code"
+      ],
+      "callouts": [
+        {
+          "node": "ci",
+          "text": "TTL 지난 명세 목록",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500,
+      "n": 7
+    }
+  ]
+}

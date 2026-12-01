@@ -1,0 +1,827 @@
+{
+  "id": "llm-lora-vllm-gpu-serving",
+  "title": "도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙",
+  "subtitle": "프롬프트의 한계에서 vLLM 연속 배칭 · 동적 어댑터까지 8장면",
+  "summary": "프롬프트만으로 도메인 형식을 지키려던 시도가 어디서 무너지는지, LoRA 학습이 무엇을 바꾸는지, vLLM이 처리량을 어떻게 끌어올리는지 따라간다. VRAM 사이징, 어댑터 키 검증, Thinking 토큰 분리, 독립 평가까지 한 줄씩 붙여 간다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": [
+    "lora",
+    "vllm",
+    "fine-tuning",
+    "gpu",
+    "serving"
+  ],
+  "stage": {
+    "width": 1240,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "base",
+        "label": "베이스 모델",
+        "icon": "chip",
+        "x": 280,
+        "y": 60,
+        "sub": "BF16 · 8B"
+      },
+      {
+        "id": "client",
+        "label": "서비스",
+        "icon": "phone",
+        "x": 40,
+        "y": 260,
+        "sub": "사용자 앱"
+      },
+      {
+        "id": "api",
+        "label": "추론 API",
+        "icon": "server",
+        "x": 280,
+        "y": 260,
+        "sub": "Spring AI"
+      },
+      {
+        "id": "vllm",
+        "label": "vLLM 서버",
+        "icon": "server",
+        "x": 520,
+        "y": 260,
+        "sub": "연속 배칭"
+      },
+      {
+        "id": "registry",
+        "label": "어댑터 저장소",
+        "icon": "table",
+        "x": 760,
+        "y": 260,
+        "sub": "이름 → 경로"
+      },
+      {
+        "id": "adapter",
+        "label": "LoRA 어댑터",
+        "icon": "chip",
+        "x": 280,
+        "y": 460,
+        "sub": "rank 16 · 210MB"
+      },
+      {
+        "id": "parser",
+        "label": "응답 파서",
+        "icon": "refresh",
+        "x": 520,
+        "y": 460,
+        "sub": "reasoning 분리"
+      },
+      {
+        "id": "eval",
+        "label": "평가 세트",
+        "icon": "shield",
+        "x": 760,
+        "y": 460,
+        "sub": "형식 · 사실"
+      },
+      {
+        "id": "dataset",
+        "label": "학습 데이터",
+        "icon": "table",
+        "x": 40,
+        "y": 620,
+        "sub": "승인 12k 건"
+      },
+      {
+        "id": "trainer",
+        "label": "LoRA 학습",
+        "icon": "chip",
+        "x": 280,
+        "y": 620,
+        "sub": "1×80GB · 4시간"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-client-api",
+        "from": "client",
+        "to": "api",
+        "label": "질의",
+        "kind": "sync"
+      },
+      {
+        "id": "e-api-vllm",
+        "from": "api",
+        "to": "vllm",
+        "label": "chat",
+        "kind": "sync"
+      },
+      {
+        "id": "e-base-vllm",
+        "from": "base",
+        "to": "vllm",
+        "label": "가중치",
+        "kind": "data"
+      },
+      {
+        "id": "e-adapter-vllm",
+        "from": "adapter",
+        "to": "vllm",
+        "label": "어댑터 적용",
+        "kind": "data"
+      },
+      {
+        "id": "e-registry-vllm",
+        "from": "registry",
+        "to": "vllm",
+        "label": "동적 로드",
+        "kind": "data"
+      },
+      {
+        "id": "e-vllm-parser",
+        "from": "vllm",
+        "to": "parser",
+        "label": "raw 응답",
+        "kind": "sync"
+      },
+      {
+        "id": "e-parser-api",
+        "from": "parser",
+        "to": "api",
+        "label": "정제된 응답",
+        "kind": "sync"
+      },
+      {
+        "id": "e-parser-eval",
+        "from": "parser",
+        "to": "eval",
+        "label": "응답 로그",
+        "kind": "data"
+      },
+      {
+        "id": "e-dataset-trainer",
+        "from": "dataset",
+        "to": "trainer",
+        "label": "샘플",
+        "kind": "data"
+      },
+      {
+        "id": "e-trainer-adapter",
+        "from": "trainer",
+        "to": "adapter",
+        "label": "어댑터 산출",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "format",
+      "label": "형식 준수율",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "요구 스키마를 지킨 응답"
+    },
+    {
+      "id": "p95",
+      "label": "응답 p95",
+      "unit": "ms",
+      "format": "int",
+      "max": 3000,
+      "betterWhen": "lower",
+      "hint": "토큰 스트리밍 완료까지"
+    },
+    {
+      "id": "tps",
+      "label": "처리량",
+      "unit": "tok/s",
+      "format": "int",
+      "max": 2400,
+      "betterWhen": "higher",
+      "hint": "GPU 한 장이 초당 내보내는 토큰"
+    },
+    {
+      "id": "vram",
+      "label": "VRAM 사용률",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "lower",
+      "hint": "학습 · 서빙 중 최대 사용률"
+    }
+  ],
+  "steps": [
+    {
+      "title": "프롬프트로 형식을 붙잡아 본다",
+      "subtitle": "가장 싼 시도",
+      "narrative": "외부 모델에 지시문을 길게 붙여 도메인 형식을 요구합니다. 처음에는 그럴듯하게 나오지만 스키마 준수율은 76%에 머뭅니다. 지시를 늘릴수록 답이 길어지고, 파싱 실패는 사람이 손으로 고쳐야 합니다.",
+      "keyIdea": "프롬프트는 확률을 조정하지, 모델이 모르는 형식을 가르치지 않는다.",
+      "learn": [
+        "프롬프트 엔지니어링으로 얻을 수 있는 한계",
+        "형식 준수율을 측정하는 방법"
+      ],
+      "nodes": {
+        "base": "ok",
+        "client": "active",
+        "api": "active",
+        "vllm": "active",
+        "registry": "idle",
+        "adapter": "idle",
+        "parser": "active",
+        "eval": "idle",
+        "dataset": "idle",
+        "trainer": "idle"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "active",
+        "e-base-vllm": "ok",
+        "e-adapter-vllm": "idle",
+        "e-registry-vllm": "idle",
+        "e-vllm-parser": "active",
+        "e-parser-api": "active",
+        "e-parser-eval": "idle",
+        "e-dataset-trainer": "idle",
+        "e-trainer-adapter": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 1,
+          "duration": 1100,
+          "label": "요약 요청"
+        },
+        {
+          "edge": "e-api-vllm",
+          "count": 1,
+          "duration": 900,
+          "label": "chat"
+        },
+        {
+          "edge": "e-vllm-parser",
+          "count": 1,
+          "duration": 1600,
+          "label": "markdown 응답",
+          "color": "muted"
+        },
+        {
+          "edge": "e-parser-api",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 900,
+          "stagger": 500,
+          "label": "파싱 실패",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "format": 76,
+        "p95": 1200,
+        "tps": 380,
+        "vram": 0
+      },
+      "highlights": [
+        "api"
+      ],
+      "callouts": [
+        {
+          "node": "parser",
+          "text": "24%가 스키마 이탈",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500,
+      "n": 1
+    },
+    {
+      "title": "지시를 더해도 22%가 형식을 어긴다",
+      "subtitle": "프롬프트가 길어질수록 흔들린다",
+      "narrative": "예시를 넣고 금지 규칙을 더했더니 준수율이 오히려 71%로 떨어집니다. 예시가 길어지면서 모델이 앞부분을 잊고, 뒤에 붙인 규칙과 충돌합니다. 재시도가 늘어 p95가 1.45초로 올라가고, 사람이 검수하는 시간이 병목이 됩니다.",
+      "keyIdea": "지시를 쌓는 해법은 어느 지점에서 스스로 한계를 드러낸다.",
+      "learn": [
+        "긴 지시문에서 규칙이 무시되는 현상",
+        "재시도가 지연·비용에 미치는 영향"
+      ],
+      "nodes": {
+        "base": "ok",
+        "client": "active",
+        "api": "warn",
+        "vllm": "ok",
+        "registry": "idle",
+        "adapter": "idle",
+        "parser": "warn",
+        "eval": "idle",
+        "dataset": "idle",
+        "trainer": "idle"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "warn",
+        "e-base-vllm": "ok",
+        "e-adapter-vllm": "idle",
+        "e-registry-vllm": "idle",
+        "e-vllm-parser": "warn",
+        "e-parser-api": "active",
+        "e-parser-eval": "idle",
+        "e-dataset-trainer": "idle",
+        "e-trainer-adapter": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 2,
+          "duration": 1100,
+          "label": "재시도 요청",
+          "color": "warn"
+        },
+        {
+          "edge": "e-api-vllm",
+          "count": 2,
+          "duration": 1000,
+          "stagger": 300,
+          "label": "긴 지시문",
+          "color": "warn"
+        },
+        {
+          "edge": "e-vllm-parser",
+          "count": 2,
+          "duration": 1600,
+          "stagger": 400,
+          "label": "형식 위반",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "format": 71,
+        "p95": 1450,
+        "tps": 310,
+        "vram": 0
+      },
+      "highlights": [
+        "parser"
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "재시도 → 지연 · 비용",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 2
+    },
+    {
+      "title": "학습 데이터를 형식에 맞춰 고정한다",
+      "subtitle": "무엇을 가르칠지 먼저 정한다",
+      "narrative": "도메인 담당자가 승인한 1만 2천 건의 질의·정답 쌍을 모읍니다. 정답에는 코드와 근거 문장을 함께 넣어, 모델이 형식과 함께 '무엇을 봐야 하는지'도 배우게 합니다. 데이터를 고정하지 않으면 이후의 모든 수치는 비교할 수 없습니다.",
+      "keyIdea": "파인튜닝의 품질은 모델이 아니라 데이터 계약에서 결정된다.",
+      "learn": [
+        "학습 데이터에 근거를 함께 넣는 이유",
+        "평가 세트를 학습에서 분리하는 원칙"
+      ],
+      "nodes": {
+        "base": "ok",
+        "client": "active",
+        "api": "ok",
+        "vllm": "ok",
+        "registry": "idle",
+        "adapter": "idle",
+        "parser": "warn",
+        "eval": "idle",
+        "dataset": "active",
+        "trainer": "idle"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "warn",
+        "e-base-vllm": "ok",
+        "e-adapter-vllm": "idle",
+        "e-registry-vllm": "idle",
+        "e-vllm-parser": "warn",
+        "e-parser-api": "active",
+        "e-parser-eval": "idle",
+        "e-dataset-trainer": "active",
+        "e-trainer-adapter": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-dataset-trainer",
+          "count": 3,
+          "duration": 1000,
+          "stagger": 400,
+          "label": "승인 샘플"
+        },
+        {
+          "edge": "e-client-api",
+          "count": 1,
+          "duration": 1100,
+          "label": "요약 요청"
+        }
+      ],
+      "metrics": {
+        "format": 74,
+        "p95": 1450,
+        "tps": 310,
+        "vram": 0
+      },
+      "highlights": [
+        "dataset"
+      ],
+      "callouts": [
+        {
+          "node": "dataset",
+          "text": "평가 세트는 따로 뺀다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500,
+      "n": 3
+    },
+    {
+      "title": "BF16 LoRA로 학습하고 VRAM을 계산한다",
+      "subtitle": "80GB 한 장에 들어가게 만들기",
+      "narrative": "전체 파라미터를 학습하면 8B 모델도 수백 GB가 필요합니다. LoRA는 가중치를 고정하고 저차원 어댑터만 학습해 VRAM을 78%로 묶습니다. 이때 배치·시퀀스 길이를 키우면 다시 OOM이 나므로, 사이징을 먼저 계산하고 학습을 시작합니다.",
+      "keyIdea": "학습은 '무엇을 학습하나'보다 '무엇이 메모리에 남나'에서 먼저 결정된다.",
+      "learn": [
+        "LoRA가 줄이는 파라미터와 절약되는 메모리",
+        "배치·시퀀스 길이로 VRAM을 사이징하는 법"
+      ],
+      "nodes": {
+        "base": "active",
+        "client": "active",
+        "api": "ok",
+        "vllm": "ok",
+        "registry": "idle",
+        "adapter": "active",
+        "parser": "warn",
+        "eval": "idle",
+        "dataset": "ok",
+        "trainer": "active"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "warn",
+        "e-base-vllm": "ok",
+        "e-adapter-vllm": "ok",
+        "e-registry-vllm": "idle",
+        "e-vllm-parser": "warn",
+        "e-parser-api": "active",
+        "e-parser-eval": "idle",
+        "e-dataset-trainer": "ok",
+        "e-trainer-adapter": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-dataset-trainer",
+          "count": 2,
+          "duration": 900,
+          "stagger": 300,
+          "label": "배치 8"
+        },
+        {
+          "edge": "e-trainer-adapter",
+          "count": 1,
+          "duration": 1400,
+          "label": "어댑터 210MB",
+          "color": "ok"
+        },
+        {
+          "edge": "e-adapter-vllm",
+          "count": 1,
+          "duration": 1200,
+          "stagger": 600,
+          "label": "업로드",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "format": 75,
+        "p95": 1450,
+        "tps": 310,
+        "vram": 78
+      },
+      "highlights": [
+        "trainer",
+        "adapter"
+      ],
+      "callouts": [
+        {
+          "node": "trainer",
+          "text": "1×80GB · 4시간",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 4
+    },
+    {
+      "title": "vLLM 연속 배칭으로 서빙한다",
+      "subtitle": "GPU를 놀리지 않는다",
+      "narrative": "요청을 하나씩 처리하면 GPU가 대부분의 시간을 기다립니다. vLLM은 도착하는 대로 토큰 단위로 배치에 끼워 넣어 처리량을 380에서 2,100 tok/s로 끌어올립니다. 대신 긴 요청이 짧은 요청 뒤에 붙으면서 p95는 1.6초로 조금 늘어납니다.",
+      "keyIdea": "배칭은 처리량을 사고 꼬리 지연을 지불하는 거래다.",
+      "learn": [
+        "연속 배칭과 정적 배칭의 차이",
+        "PagedAttention이 KV 캐시 낭비를 줄이는 방식"
+      ],
+      "nodes": {
+        "base": "ok",
+        "client": "active",
+        "api": "ok",
+        "vllm": "active",
+        "registry": "idle",
+        "adapter": "active",
+        "parser": "ok",
+        "eval": "idle",
+        "dataset": "ok",
+        "trainer": "active"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "active",
+        "e-base-vllm": "active",
+        "e-adapter-vllm": "active",
+        "e-registry-vllm": "idle",
+        "e-vllm-parser": "warn",
+        "e-parser-api": "active",
+        "e-parser-eval": "idle",
+        "e-dataset-trainer": "ok",
+        "e-trainer-adapter": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-api-vllm",
+          "count": 4,
+          "duration": 900,
+          "stagger": 250,
+          "label": "동시 요청"
+        },
+        {
+          "edge": "e-vllm-parser",
+          "count": 3,
+          "duration": 1300,
+          "stagger": 300,
+          "label": "스트리밍",
+          "color": "ok"
+        },
+        {
+          "edge": "e-parser-api",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 900,
+          "stagger": 700,
+          "label": "스키마 OK",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "format": 81,
+        "p95": 1600,
+        "tps": 2100,
+        "vram": 88
+      },
+      "highlights": [
+        "vllm"
+      ],
+      "callouts": [
+        {
+          "node": "vllm",
+          "text": "tok/s 380 → 2,100",
+          "tone": "accent"
+        },
+        {
+          "node": "parser",
+          "text": "p95는 1.6초로 증가",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 5
+    },
+    {
+      "title": "어댑터를 이름으로 불러 쓰고 키를 검증한다",
+      "subtitle": "한 GPU에 여러 도메인",
+      "narrative": "도메인마다 어댑터를 따로 두고 요청에 실린 어댑터 이름으로 골라 붙입니다. 문제는 오타입니다. 없는 이름이 조용히 베이스 모델로 떨어지면 다른 도메인의 답이 나갑니다. 허용 목록에 있는 키만 통과시키고, 로드 실패는 요청 오류로 되돌립니다.",
+      "keyIdea": "동적 로딩의 위험은 성능이 아니라, 틀린 어댑터가 조용히 붙는 것이다.",
+      "learn": [
+        "멀티 LoRA 서빙에서 어댑터를 고르는 기준",
+        "키 화이트리스트와 폴백 정책"
+      ],
+      "nodes": {
+        "base": "ok",
+        "client": "active",
+        "api": "ok",
+        "vllm": "ok",
+        "registry": "active",
+        "adapter": "ok",
+        "parser": "ok",
+        "eval": "idle",
+        "dataset": "ok",
+        "trainer": "active"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "ok",
+        "e-base-vllm": "active",
+        "e-adapter-vllm": "ok",
+        "e-registry-vllm": "active",
+        "e-vllm-parser": "warn",
+        "e-parser-api": "active",
+        "e-parser-eval": "idle",
+        "e-dataset-trainer": "ok",
+        "e-trainer-adapter": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-registry-vllm",
+          "count": 2,
+          "duration": 800,
+          "stagger": 300,
+          "label": "load: cardio-v3"
+        },
+        {
+          "edge": "e-api-vllm",
+          "count": 2,
+          "duration": 900,
+          "stagger": 300,
+          "label": "adapter=cardio-v3"
+        },
+        {
+          "edge": "e-adapter-vllm",
+          "count": 1,
+          "duration": 1000,
+          "stagger": 600,
+          "label": "적용",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "format": 88,
+        "p95": 1500,
+        "tps": 1950,
+        "vram": 91
+      },
+      "highlights": [
+        "registry"
+      ],
+      "callouts": [
+        {
+          "node": "registry",
+          "text": "허용 키만 로드",
+          "tone": "ok"
+        },
+        {
+          "node": "vllm",
+          "text": "실패는 4xx로",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 6
+    },
+    {
+      "title": "Thinking 토큰을 응답에서 분리한다",
+      "subtitle": "추론과 답변을 다른 채널로",
+      "narrative": "추론형 모델은 답을 쓰기 전에 긴 생각을 출력합니다. 그 토큰이 JSON 앞에 섞이면 파서가 통째로 실패합니다. 추론 필드를 따로 받아 스트리밍에서 분리하고, 사용자에게는 답변만 흘려보냅니다. 준수율이 97%가 되고 파싱 실패가 사라집니다.",
+      "keyIdea": "모델이 내는 토큰을 전부 사용자에게 보낼 필요는 없다.",
+      "learn": [
+        "reasoning 필드와 content 필드를 분리하는 파싱",
+        "스트리밍 중 형식 검증 위치"
+      ],
+      "nodes": {
+        "base": "ok",
+        "client": "active",
+        "api": "ok",
+        "vllm": "ok",
+        "registry": "active",
+        "adapter": "ok",
+        "parser": "active",
+        "eval": "idle",
+        "dataset": "ok",
+        "trainer": "active"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "ok",
+        "e-base-vllm": "active",
+        "e-adapter-vllm": "ok",
+        "e-registry-vllm": "active",
+        "e-vllm-parser": "active",
+        "e-parser-api": "active",
+        "e-parser-eval": "idle",
+        "e-dataset-trainer": "ok",
+        "e-trainer-adapter": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-vllm-parser",
+          "count": 2,
+          "duration": 1400,
+          "stagger": 400,
+          "label": "reasoning + content"
+        },
+        {
+          "edge": "e-parser-api",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 900,
+          "stagger": 600,
+          "label": "답변만",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "format": 97,
+        "p95": 1400,
+        "tps": 1820,
+        "vram": 90
+      },
+      "highlights": [
+        "parser"
+      ],
+      "callouts": [
+        {
+          "node": "parser",
+          "text": "reasoning은 버리고 답만",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 7
+    },
+    {
+      "title": "독립 평가로 회귀를 막는다",
+      "subtitle": "좋아졌다는 말을 숫자로 바꾼다",
+      "narrative": "학습에 쓰지 않은 평가 세트로 형식 준수와 사실 오류를 따로 채점합니다. 어댑터를 새로 올릴 때마다 같은 세트로 다시 재고, 이전 점수보다 나빠지면 배포하지 않습니다. 마지막 숫자는 준수율 99%, p95 1.38초입니다.",
+      "keyIdea": "파인튜닝은 한 번의 성공이 아니라, 배포마다 반복되는 비교다.",
+      "learn": [
+        "형식 평가와 사실 평가를 분리하는 이유",
+        "어댑터 교체 시 회귀를 막는 게이트"
+      ],
+      "nodes": {
+        "base": "ok",
+        "client": "active",
+        "api": "ok",
+        "vllm": "ok",
+        "registry": "active",
+        "adapter": "ok",
+        "parser": "ok",
+        "eval": "active",
+        "dataset": "ok",
+        "trainer": "ok"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-vllm": "ok",
+        "e-base-vllm": "active",
+        "e-adapter-vllm": "ok",
+        "e-registry-vllm": "active",
+        "e-vllm-parser": "active",
+        "e-parser-api": "active",
+        "e-parser-eval": "active",
+        "e-dataset-trainer": "ok",
+        "e-trainer-adapter": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-parser-eval",
+          "count": 2,
+          "duration": 900,
+          "stagger": 300,
+          "label": "평가 샘플"
+        },
+        {
+          "edge": "e-trainer-adapter",
+          "count": 1,
+          "duration": 1400,
+          "label": "어댑터 v4",
+          "color": "ok"
+        },
+        {
+          "edge": "e-parser-api",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 900,
+          "stagger": 800,
+          "label": "배포 판정",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "format": 99,
+        "p95": 1380,
+        "tps": 1790,
+        "vram": 89
+      },
+      "highlights": [
+        "eval"
+      ],
+      "callouts": [
+        {
+          "node": "eval",
+          "text": "이전 점수보다 나쁘면 배포 금지",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500,
+      "n": 8
+    }
+  ]
+}

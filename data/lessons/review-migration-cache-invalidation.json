@@ -1,0 +1,796 @@
+{
+  "id": "review-migration-cache-invalidation",
+  "title": "통합 리뷰 플랫폼 무중단 마이그레이션과 캐시 무효화",
+  "subtitle": "레거시 단일 DB에서 이벤트 동기화 · 카나리 · 스탬피드 방어까지 8장면",
+  "summary": "리뷰 하나를 읽는 요청이 언제 느려지고, 언제 낡은 값을 보여주는지 따라간다. 단일 레거시 DB에서 읽기를 떼어 내 새 저장소로 옮기면서 Kafka 이벤트로 두 저장소를 맞추고, 10%에서 100%까지 카나리로 넓히고, Redis 캐시의 스탬피드와 무효화 순서를 다룬 뒤 이중 읽기를 걷어낸다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": [
+    "migration",
+    "kafka",
+    "redis",
+    "cache",
+    "canary"
+  ],
+  "stage": {
+    "width": 1240,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "사용자 앱",
+        "icon": "phone",
+        "x": 40,
+        "y": 300,
+        "sub": "리뷰 목록"
+      },
+      {
+        "id": "api",
+        "label": "리뷰 API",
+        "icon": "server",
+        "x": 280,
+        "y": 300,
+        "sub": "Spring Boot"
+      },
+      {
+        "id": "legacy",
+        "label": "레거시 DB",
+        "icon": "database",
+        "x": 280,
+        "y": 60,
+        "sub": "단일 인스턴스"
+      },
+      {
+        "id": "redis",
+        "label": "Redis 캐시",
+        "icon": "table",
+        "x": 520,
+        "y": 300,
+        "sub": "리뷰 상세"
+      },
+      {
+        "id": "reviews",
+        "label": "신규 저장소",
+        "icon": "database",
+        "x": 760,
+        "y": 300,
+        "sub": "샤딩된 리뷰 DB"
+      },
+      {
+        "id": "bus",
+        "label": "이벤트 버스",
+        "icon": "queue",
+        "x": 1000,
+        "y": 540,
+        "sub": "Kafka 토픽"
+      },
+      {
+        "id": "projector",
+        "label": "동기화 컨슈머",
+        "icon": "refresh",
+        "x": 1000,
+        "y": 60,
+        "sub": "멱등 프로젝션"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-client-api",
+        "from": "client",
+        "to": "api",
+        "label": "리뷰 요청",
+        "kind": "sync"
+      },
+      {
+        "id": "e-api-legacy",
+        "from": "api",
+        "to": "legacy",
+        "label": "SELECT",
+        "kind": "data"
+      },
+      {
+        "id": "e-api-redis",
+        "from": "api",
+        "to": "redis",
+        "label": "캐시 조회",
+        "kind": "sync"
+      },
+      {
+        "id": "e-redis-reviews",
+        "from": "redis",
+        "to": "reviews",
+        "label": "미스 시 조회",
+        "kind": "data"
+      },
+      {
+        "id": "e-api-reviews",
+        "from": "api",
+        "to": "reviews",
+        "label": "쓰기 · 읽기",
+        "kind": "sync",
+        "curve": {
+          "c1": [
+            500,
+            560
+          ],
+          "c2": [
+            700,
+            560
+          ]
+        }
+      },
+      {
+        "id": "e-reviews-bus",
+        "from": "reviews",
+        "to": "bus",
+        "label": "변경 이벤트",
+        "kind": "async"
+      },
+      {
+        "id": "e-bus-projector",
+        "from": "bus",
+        "to": "projector",
+        "label": "consume",
+        "kind": "async"
+      },
+      {
+        "id": "e-projector-legacy",
+        "from": "projector",
+        "to": "legacy",
+        "label": "역방향 반영",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "latency",
+      "label": "읽기 p99",
+      "unit": "ms",
+      "format": "int",
+      "max": 2000,
+      "betterWhen": "lower",
+      "hint": "리뷰 상세 조회의 p99"
+    },
+    {
+      "id": "hit",
+      "label": "캐시 적중률",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "DB까지 가지 않고 끝난 비율"
+    },
+    {
+      "id": "lag",
+      "label": "반영 지연",
+      "unit": "s",
+      "format": "float1",
+      "max": 10,
+      "betterWhen": "lower",
+      "hint": "수정한 리뷰가 읽기 경로에 보이기까지"
+    },
+    {
+      "id": "errors",
+      "label": "오류율",
+      "unit": "%",
+      "format": "float1",
+      "max": 5,
+      "betterWhen": "lower",
+      "hint": "5xx 비율"
+    }
+  ],
+  "steps": [
+    {
+      "title": "모든 리뷰 읽기가 DB 한 대로 간다",
+      "subtitle": "가장 단순한 구조",
+      "narrative": "리뷰 API는 읽기도 쓰기도 레거시 DB 한 대에서 처리합니다. 코드는 짧고 정합성은 완벽합니다. 문제는 이 한 대가 감당할 수 있는 동시 읽기의 양이 정해져 있다는 점이고, 그 선은 트래픽이 아니라 커넥션 풀 크기로 정해집니다.",
+      "keyIdea": "단일 DB는 정합성을 가장 쉽게 보장하지만, 읽기 확장의 상한도 함께 고정한다.",
+      "learn": [
+        "읽기와 쓰기가 같은 인스턴스를 쓰는 구조의 한계",
+        "커넥션 풀이 실제 동시성 상한이 되는 이유"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "active",
+        "legacy": "active",
+        "redis": "idle",
+        "reviews": "idle",
+        "bus": "idle",
+        "projector": "idle"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "active",
+        "e-api-redis": "idle",
+        "e-redis-reviews": "idle",
+        "e-api-reviews": "idle",
+        "e-reviews-bus": "idle",
+        "e-bus-projector": "idle",
+        "e-projector-legacy": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 1,
+          "duration": 1200,
+          "label": "GET 리뷰"
+        },
+        {
+          "edge": "e-api-legacy",
+          "count": 1,
+          "duration": 1500,
+          "label": "SELECT",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-legacy",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 1500,
+          "stagger": 1700,
+          "label": "42 rows",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 340,
+        "hit": 0,
+        "lag": 0,
+        "errors": 0.1
+      },
+      "highlights": [
+        "api"
+      ],
+      "callouts": [
+        {
+          "node": "legacy",
+          "text": "읽기·쓰기가 한 대에",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8000,
+      "n": 1
+    },
+    {
+      "title": "리뷰 트래픽이 커넥션 풀을 먹는다",
+      "subtitle": "읽기 폭주가 쓰기를 죽인다",
+      "narrative": "리뷰 상세를 여는 요청이 몰리자 레거시 DB의 커넥션 풀이 바닥납니다. 대기 큐에 쌓인 조회가 타임아웃으로 끝나고, 그 사이에 들어온 리뷰 작성 요청도 커넥션을 얻지 못해 함께 실패합니다. 사용자에게는 '리뷰가 안 보인다'와 '리뷰가 안 써진다'가 동시에 나타납니다.",
+      "keyIdea": "읽기 병목은 읽기만 느리게 만들지 않는다. 같은 풀을 쓰는 쓰기까지 끌고 간다.",
+      "learn": [
+        "커넥션 대기가 타임아웃으로 바뀌는 지점",
+        "읽기 장애가 쓰기 실패로 보이는 경로"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "warn",
+        "legacy": "error",
+        "redis": "idle",
+        "reviews": "idle",
+        "bus": "idle",
+        "projector": "idle"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "error",
+        "e-api-redis": "idle",
+        "e-redis-reviews": "idle",
+        "e-api-reviews": "idle",
+        "e-reviews-bus": "idle",
+        "e-bus-projector": "idle",
+        "e-projector-legacy": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 2,
+          "duration": 1400,
+          "label": "조회 폭주",
+          "color": "warn"
+        },
+        {
+          "edge": "e-api-legacy",
+          "count": 6,
+          "duration": 2400,
+          "label": "커넥션 대기",
+          "color": "warn"
+        },
+        {
+          "edge": "e-api-legacy",
+          "direction": "reverse",
+          "count": 3,
+          "duration": 2400,
+          "stagger": 1200,
+          "label": "timeout",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "latency": 1900,
+        "hit": 0,
+        "lag": 0,
+        "errors": 3.4
+      },
+      "highlights": [
+        "legacy"
+      ],
+      "callouts": [
+        {
+          "node": "legacy",
+          "text": "풀 고갈 → 조회 타임아웃",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9000,
+      "n": 2
+    },
+    {
+      "title": "새 저장소를 붙이고 쓰기를 그쪽으로 옮긴다",
+      "subtitle": "이중 쓰기 대신 이벤트",
+      "narrative": "리뷰 저장소를 새로 두고 쓰기를 그쪽으로 옮깁니다. 두 곳에 동시에 쓰면 한쪽만 실패했을 때 어긋나므로, 새 저장소의 변경을 이벤트로 발행해 레거시가 따라오게 합니다. 쓰기는 빨라졌지만 이제 두 저장소 사이에 시간차가 생겼고, 그 시간차가 곧 낡은 리뷰입니다.",
+      "keyIdea": "이중 쓰기를 이벤트로 바꾸면 원자성 대신 지연을 얻는다.",
+      "learn": [
+        "이중 쓰기와 이벤트 기반 동기화의 차이",
+        "at-least-once 발행이 만드는 반영 지연"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "warn",
+        "legacy": "warn",
+        "redis": "idle",
+        "reviews": "active",
+        "bus": "active",
+        "projector": "active"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "warn",
+        "e-api-redis": "idle",
+        "e-redis-reviews": "idle",
+        "e-api-reviews": "active",
+        "e-reviews-bus": "active",
+        "e-bus-projector": "active",
+        "e-projector-legacy": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 1,
+          "duration": 1200,
+          "label": "리뷰 작성"
+        },
+        {
+          "edge": "e-api-reviews",
+          "count": 1,
+          "duration": 900,
+          "label": "INSERT",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-reviews",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 900,
+          "stagger": 1100,
+          "label": "201 Created",
+          "color": "ok"
+        },
+        {
+          "edge": "e-reviews-bus",
+          "count": 2,
+          "duration": 800,
+          "stagger": 400,
+          "label": "변경 이벤트",
+          "color": "ok"
+        },
+        {
+          "edge": "e-bus-projector",
+          "count": 2,
+          "duration": 900,
+          "stagger": 400,
+          "label": "consume"
+        },
+        {
+          "edge": "e-projector-legacy",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 600,
+          "label": "UPDATE",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 380,
+        "hit": 0,
+        "lag": 2.4,
+        "errors": 0.4
+      },
+      "highlights": [
+        "reviews",
+        "bus"
+      ],
+      "callouts": [
+        {
+          "node": "bus",
+          "text": "적어도 한 번 발행",
+          "tone": "accent"
+        },
+        {
+          "node": "legacy",
+          "text": "따라오는 데 2.4초",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 3
+    },
+    {
+      "title": "읽기 10%만 새 저장소로 보낸다",
+      "subtitle": "카나리 전환의 첫 걸음",
+      "narrative": "읽기 경로에 가중치를 두고 10%만 새 저장소로 보냅니다. 나머지 90%는 레거시가 계속 처리하므로, 새 저장소가 잘못돼도 영향은 전체의 10%입니다. 이 단계의 목적은 성능이 아니라 '무엇을 지켜볼지'를 정하는 것입니다.",
+      "keyIdea": "카나리는 트래픽을 나누는 일이 아니라 실패의 반경을 정하는 일이다.",
+      "learn": [
+        "가중치 라우팅으로 실패 반경을 줄이는 방법",
+        "전환 전에 정해야 하는 관찰 지표"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "warn",
+        "legacy": "ok",
+        "redis": "idle",
+        "reviews": "active",
+        "bus": "ok",
+        "projector": "ok"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "ok",
+        "e-api-redis": "idle",
+        "e-redis-reviews": "idle",
+        "e-api-reviews": "active",
+        "e-reviews-bus": "ok",
+        "e-bus-projector": "active",
+        "e-projector-legacy": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 2,
+          "duration": 1100,
+          "label": "조회"
+        },
+        {
+          "edge": "e-api-legacy",
+          "count": 9,
+          "duration": 1300,
+          "label": "90%",
+          "color": "muted"
+        },
+        {
+          "edge": "e-api-reviews",
+          "count": 1,
+          "duration": 700,
+          "label": "10%",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "latency": 320,
+        "hit": 0,
+        "lag": 2.4,
+        "errors": 0.3
+      },
+      "highlights": [
+        "reviews"
+      ],
+      "callouts": [
+        {
+          "node": "reviews",
+          "text": "10%만 받아 본다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500,
+      "n": 4
+    },
+    {
+      "title": "50%로 넓히자 같은 리뷰에 요청이 몰린다",
+      "subtitle": "캐시가 없는 상태의 스탬피드",
+      "narrative": "가중치를 50%로 올리자 인기 리뷰 하나에 동시 요청이 몰립니다. 캐시가 아직 없으니 같은 키를 조회하는 요청이 전부 새 저장소로 직행하고, 결과를 기다리는 동안 커넥션이 다시 쌓입니다. 레거시에서 겪은 장애가 저장소만 바꿔서 재현된 셈입니다.",
+      "keyIdea": "캐시 없는 읽기 확장은 저장소를 바꿔도 같은 병목을 다시 만든다.",
+      "learn": [
+        "같은 키에 동시 요청이 몰릴 때 생기는 부하",
+        "Cache Stampede가 발생하는 조건"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "warn",
+        "legacy": "warn",
+        "redis": "idle",
+        "reviews": "warn",
+        "bus": "ok",
+        "projector": "ok"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "warn",
+        "e-api-redis": "idle",
+        "e-redis-reviews": "idle",
+        "e-api-reviews": "warn",
+        "e-reviews-bus": "ok",
+        "e-bus-projector": "active",
+        "e-projector-legacy": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 2,
+          "duration": 1000,
+          "label": "조회"
+        },
+        {
+          "edge": "e-api-reviews",
+          "count": 5,
+          "duration": 800,
+          "label": "50%",
+          "color": "warn"
+        },
+        {
+          "edge": "e-api-legacy",
+          "count": 5,
+          "duration": 1200,
+          "label": "50%",
+          "color": "warn"
+        },
+        {
+          "edge": "e-api-reviews",
+          "direction": "reverse",
+          "count": 4,
+          "duration": 800,
+          "stagger": 300,
+          "label": "MISS 폭주",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "latency": 1200,
+        "hit": 0,
+        "lag": 2.3,
+        "errors": 1.2
+      },
+      "highlights": [
+        "reviews"
+      ],
+      "callouts": [
+        {
+          "node": "reviews",
+          "text": "같은 키 → DB 직행",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 5
+    },
+    {
+      "title": "Redis 캐시와 single-flight로 막는다",
+      "subtitle": "미스는 한 번만 통과시킨다",
+      "narrative": "리뷰 상세를 Redis에 캐시하고, 같은 키의 미스가 동시에 들어오면 한 요청만 저장소로 보내고 나머지는 그 결과를 기다리게 합니다. TTL에는 지터를 섞어 만료가 한꺼번에 몰리지 않게 합니다. 적중률이 오르면서 p99가 180ms까지 내려갑니다.",
+      "keyIdea": "스탬피드는 캐시를 더 크게 만들어서가 아니라, 미스를 한 번만 통과시켜서 막는다.",
+      "learn": [
+        "single-flight(뮤텍스)로 미스 중복 제거",
+        "TTL 지터로 만료 시각 흩뜨리기"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "legacy": "ok",
+        "redis": "active",
+        "reviews": "ok",
+        "bus": "ok",
+        "projector": "ok"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "warn",
+        "e-api-redis": "active",
+        "e-redis-reviews": "active",
+        "e-api-reviews": "idle",
+        "e-reviews-bus": "ok",
+        "e-bus-projector": "active",
+        "e-projector-legacy": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 1,
+          "duration": 1000,
+          "label": "조회"
+        },
+        {
+          "edge": "e-api-redis",
+          "count": 2,
+          "duration": 600,
+          "label": "GET 리뷰:42",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-redis",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 600,
+          "stagger": 500,
+          "label": "MISS",
+          "color": "warn"
+        },
+        {
+          "edge": "e-redis-reviews",
+          "count": 1,
+          "duration": 900,
+          "label": "1회만 조회",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 180,
+        "hit": 64,
+        "lag": 2.3,
+        "errors": 0.2
+      },
+      "highlights": [
+        "redis"
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "single-flight + TTL 지터",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 6
+    },
+    {
+      "title": "무효화 순서가 틀리면 낡은 리뷰가 남는다",
+      "subtitle": "커밋 전에 지우면 다시 채워진다",
+      "narrative": "리뷰를 수정했을 때 커밋 전에 캐시를 지우면, 그 사이에 들어온 조회가 옛 값을 다시 캐시에 채웁니다. 그러면 다음 만료까지 낡은 리뷰가 남습니다. 커밋 이후에 무효화하고, 캐시 키에 리뷰 버전을 넣어 늦게 도착한 채우기가 새 값을 덮지 못하게 합니다.",
+      "keyIdea": "무효화는 '언제 지우는가'보다 '누가 다시 채울 수 있는가'의 문제다.",
+      "learn": [
+        "커밋 전 무효화가 만드는 stale 재채움",
+        "버전 키로 늦은 쓰기를 무력화하기"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "legacy": "ok",
+        "redis": "warn",
+        "reviews": "ok",
+        "bus": "active",
+        "projector": "active"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "warn",
+        "e-api-redis": "warn",
+        "e-redis-reviews": "active",
+        "e-api-reviews": "idle",
+        "e-reviews-bus": "active",
+        "e-bus-projector": "ok",
+        "e-projector-legacy": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-reviews-bus",
+          "count": 2,
+          "duration": 700,
+          "stagger": 300,
+          "label": "수정 이벤트",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-redis",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 600,
+          "stagger": 400,
+          "label": "EVICT v+1",
+          "color": "warn"
+        },
+        {
+          "edge": "e-client-api",
+          "count": 1,
+          "duration": 1000,
+          "label": "조회"
+        }
+      ],
+      "metrics": {
+        "latency": 200,
+        "hit": 58,
+        "lag": 1.1,
+        "errors": 0.3
+      },
+      "highlights": [
+        "redis",
+        "bus"
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "커밋 후 EVICT · 버전 키",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 7
+    },
+    {
+      "title": "100% 전환, 이중 읽기를 걷어낸다",
+      "subtitle": "레거시는 읽기 경로에서 빠진다",
+      "narrative": "읽기를 전부 새 저장소로 돌리고 레거시 읽기 경로와 역방향 반영을 제거합니다. 정합성은 이벤트 하나로만 유지되므로, 남은 일은 그 이벤트의 지연과 실패를 지켜보는 것입니다. 적중률 91%, p99 150ms에서 지표가 평평해집니다.",
+      "keyIdea": "마이그레이션의 끝은 새 시스템이 아니라, 옛 경로를 지워도 되는 상태다.",
+      "learn": [
+        "이중 읽기를 제거하는 판단 기준",
+        "전환 후 남는 단일 실패 지점 확인"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "ok",
+        "legacy": "idle",
+        "redis": "ok",
+        "reviews": "ok",
+        "bus": "ok",
+        "projector": "idle"
+      },
+      "edges": {
+        "e-client-api": "active",
+        "e-api-legacy": "idle",
+        "e-api-redis": "ok",
+        "e-redis-reviews": "ok",
+        "e-api-reviews": "active",
+        "e-reviews-bus": "active",
+        "e-bus-projector": "ok",
+        "e-projector-legacy": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-client-api",
+          "count": 2,
+          "duration": 1000,
+          "label": "조회"
+        },
+        {
+          "edge": "e-api-redis",
+          "count": 2,
+          "duration": 600,
+          "label": "HIT",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-reviews",
+          "count": 1,
+          "duration": 900,
+          "stagger": 400,
+          "label": "miss 시"
+        }
+      ],
+      "metrics": {
+        "latency": 150,
+        "hit": 91,
+        "lag": 0.4,
+        "errors": 0.05
+      },
+      "highlights": [
+        "api",
+        "redis"
+      ],
+      "callouts": [
+        {
+          "node": "legacy",
+          "text": "읽기 경로에서 제거",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 8
+    }
+  ]
+}

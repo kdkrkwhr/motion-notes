@@ -11,7 +11,7 @@
         {
           "id": "outbox-distributed-lock",
           "title": "Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기",
-          "subtitle": "여기어때 통합 사용자 알림 시스템을 8단계로 다시 짓는다",
+          "subtitle": "대규모 플랫폼의 통합 알림 시스템을 8단계로 다시 짓는다",
           "level": "intermediate",
           "minutes": 14,
           "path": "data/lessons/outbox-distributed-lock.json"
@@ -23,6 +23,14 @@
           "level": "intermediate",
           "minutes": 10,
           "path": "data/lessons/s3-upload-stuck.json"
+        },
+        {
+          "id": "review-migration-cache-invalidation",
+          "title": "통합 리뷰 플랫폼 무중단 마이그레이션과 캐시 무효화",
+          "subtitle": "레거시 단일 DB에서 이벤트 동기화 · 카나리 · 스탬피드 방어까지 8장면",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/review-migration-cache-invalidation.json"
         }
       ]
     },
@@ -43,8 +51,8 @@
     },
     {
       "id": "llm-engineering",
-      "title": "LLM 엔지니어링",
-      "description": "검색 품질과 추론 지연이 달라지는 지점을 단계별로 따라간다.",
+      "title": "AI · LLM 서빙",
+      "description": "검색하고, 학습하고, 서빙한다. RAG의 품질·지연 트레이드오프와 GPU 처리량을 같은 다이어그램에서 본다.",
       "lessons": [
         {
           "id": "rag-quality-vs-latency",
@@ -53,6 +61,37 @@
           "level": "intermediate",
           "minutes": 9,
           "path": "data/lessons/rag-quality-vs-latency.json"
+        },
+        {
+          "id": "domain-hybrid-rag-mapping",
+          "title": "도메인 하이브리드 RAG와 표준 코드 매핑",
+          "subtitle": "키워드 검색의 한계에서 Rerank · 코드 화이트리스트까지 8장면",
+          "level": "advanced",
+          "minutes": 16,
+          "path": "data/lessons/domain-hybrid-rag-mapping.json"
+        },
+        {
+          "id": "llm-lora-vllm-gpu-serving",
+          "title": "도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙",
+          "subtitle": "프롬프트의 한계에서 vLLM 연속 배칭 · 동적 어댑터까지 8장면",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/llm-lora-vllm-gpu-serving.json"
+        }
+      ]
+    },
+    {
+      "id": "ai-agent-harness",
+      "title": "AI 에이전트 · 하네스",
+      "description": "여러 AI 도구가 같은 규칙으로 일하게 만드는 구조를 따라간다.",
+      "lessons": [
+        {
+          "id": "multi-agent-ssot-llm-wiki",
+          "title": "멀티 AI 에이전트 오케스트레이션과 Git SSoT",
+          "subtitle": "도구별 컨텍스트 파편화에서 명세-구현 추적성까지 7장면",
+          "level": "intermediate",
+          "minutes": 13,
+          "path": "data/lessons/multi-agent-ssot-llm-wiki.json"
         }
       ]
     }

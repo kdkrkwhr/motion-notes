@@ -1,0 +1,902 @@
+{
+  "id": "domain-hybrid-rag-mapping",
+  "title": "도메인 하이브리드 RAG와 표준 코드 매핑",
+  "subtitle": "키워드 검색의 한계에서 Rerank · 코드 화이트리스트까지 8장면",
+  "summary": "도메인 문서를 색인하고 근거를 붙여 답하는 RAG가 어디서 틀리는지 따라간다. 어휘 검색만으로 놓치는 동의어를 벡터 검색으로 메우고, 두 결과를 RRF로 합치고, 표준 용어 사전을 수백만 건으로 키우고, 재순위와 코드 화이트리스트로 그럴듯한 거짓말을 줄인다.",
+  "level": "advanced",
+  "minutes": 16,
+  "tags": [
+    "rag",
+    "qdrant",
+    "hybrid-search",
+    "rerank",
+    "hallucination"
+  ],
+  "stage": {
+    "width": 1440,
+    "height": 800,
+    "nodes": [
+      {
+        "id": "docs",
+        "label": "문서 저장소",
+        "icon": "cloud",
+        "x": 40,
+        "y": 80,
+        "sub": "정책 · 매뉴얼"
+      },
+      {
+        "id": "parser",
+        "label": "문서 파서",
+        "icon": "tray",
+        "x": 280,
+        "y": 80,
+        "sub": "표 · 머리글 보존"
+      },
+      {
+        "id": "embed",
+        "label": "임베딩 모델",
+        "icon": "chip",
+        "x": 520,
+        "y": 80,
+        "sub": "1024차원"
+      },
+      {
+        "id": "vec",
+        "label": "벡터 인덱스",
+        "icon": "database",
+        "x": 760,
+        "y": 80,
+        "sub": "Dense + Sparse"
+      },
+      {
+        "id": "terms",
+        "label": "표준 용어 사전",
+        "icon": "table",
+        "x": 1000,
+        "y": 80,
+        "sub": "520만 건"
+      },
+      {
+        "id": "kw",
+        "label": "키워드 검색",
+        "icon": "globe",
+        "x": 280,
+        "y": 320,
+        "sub": "BM25"
+      },
+      {
+        "id": "user",
+        "label": "사용자",
+        "icon": "user",
+        "x": 40,
+        "y": 560,
+        "sub": "질의"
+      },
+      {
+        "id": "api",
+        "label": "질의 API",
+        "icon": "server",
+        "x": 280,
+        "y": 560,
+        "sub": "Spring AI"
+      },
+      {
+        "id": "search",
+        "label": "하이브리드 검색",
+        "icon": "refresh",
+        "x": 520,
+        "y": 560,
+        "sub": "RRF 결합"
+      },
+      {
+        "id": "rerank",
+        "label": "재순위 모델",
+        "icon": "shield",
+        "x": 760,
+        "y": 560,
+        "sub": "top 100 → 8"
+      },
+      {
+        "id": "llm",
+        "label": "생성 LLM",
+        "icon": "chip",
+        "x": 1000,
+        "y": 560,
+        "sub": "근거 조건 생성"
+      },
+      {
+        "id": "guard",
+        "label": "근거 검증",
+        "icon": "lock",
+        "x": 1240,
+        "y": 560,
+        "sub": "코드 화이트리스트"
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-docs-parser",
+        "from": "docs",
+        "to": "parser",
+        "label": "문서",
+        "kind": "data"
+      },
+      {
+        "id": "e-parser-embed",
+        "from": "parser",
+        "to": "embed",
+        "label": "청크",
+        "kind": "data"
+      },
+      {
+        "id": "e-embed-vec",
+        "from": "embed",
+        "to": "vec",
+        "label": "dense upsert",
+        "kind": "data"
+      },
+      {
+        "id": "e-parser-kw",
+        "from": "parser",
+        "to": "kw",
+        "label": "sparse 색인",
+        "kind": "data"
+      },
+      {
+        "id": "e-terms-vec",
+        "from": "terms",
+        "to": "vec",
+        "label": "표준 코드",
+        "kind": "data"
+      },
+      {
+        "id": "e-user-api",
+        "from": "user",
+        "to": "api",
+        "label": "질의",
+        "kind": "sync"
+      },
+      {
+        "id": "e-api-search",
+        "from": "api",
+        "to": "search",
+        "label": "top-k",
+        "kind": "sync"
+      },
+      {
+        "id": "e-kw-search",
+        "from": "kw",
+        "to": "search",
+        "label": "어휘 결과",
+        "kind": "data"
+      },
+      {
+        "id": "e-vec-search",
+        "from": "vec",
+        "to": "search",
+        "label": "벡터 결과",
+        "kind": "data"
+      },
+      {
+        "id": "e-search-rerank",
+        "from": "search",
+        "to": "rerank",
+        "label": "후보 100",
+        "kind": "sync"
+      },
+      {
+        "id": "e-rerank-llm",
+        "from": "rerank",
+        "to": "llm",
+        "label": "top 8",
+        "kind": "sync"
+      },
+      {
+        "id": "e-llm-guard",
+        "from": "llm",
+        "to": "guard",
+        "label": "생성문",
+        "kind": "sync"
+      },
+      {
+        "id": "e-guard-api",
+        "from": "guard",
+        "to": "api",
+        "label": "검증된 답",
+        "kind": "sync",
+        "dashed": true,
+        "curve": {
+          "c1": [
+            1100,
+            780
+          ],
+          "c2": [
+            420,
+            780
+          ]
+        }
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "recall",
+      "label": "recall@10",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "정답 근거가 상위 10개에 든 비율"
+    },
+    {
+      "id": "latency",
+      "label": "응답 p95",
+      "unit": "ms",
+      "format": "int",
+      "max": 4000,
+      "betterWhen": "lower",
+      "hint": "질의부터 답변까지"
+    },
+    {
+      "id": "halluc",
+      "label": "코드 오류율",
+      "unit": "%",
+      "format": "float1",
+      "max": 40,
+      "betterWhen": "lower",
+      "hint": "문서에 없는 표준 코드를 만든 비율"
+    },
+    {
+      "id": "grounded",
+      "label": "근거 인용률",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "답변에 출처 청크가 붙은 비율"
+    }
+  ],
+  "steps": [
+    {
+      "title": "문서를 잘라 벡터로 넣는다",
+      "subtitle": "색인이 검색 품질의 상한을 정한다",
+      "narrative": "먼저 색인입니다. 표와 머리글을 살린 채 문단 단위로 자르고, 300자 안팎의 청크로 나눠 임베딩합니다. 이때 청크에 문서명과 절 번호를 붙여 두지 않으면, 나중에 정답을 찾아도 출처를 말할 수 없습니다.",
+      "keyIdea": "검색이 못 찾는 근거는 생성 모델도 만들 수 없다. 색인이 상한이다.",
+      "learn": [
+        "표·머리글을 보존하는 청킹",
+        "출처를 남기는 메타데이터 설계"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "active",
+        "terms": "idle",
+        "kw": "idle",
+        "user": "idle",
+        "api": "idle",
+        "search": "idle",
+        "rerank": "idle",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "active",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "idle",
+        "e-user-api": "idle",
+        "e-api-search": "idle",
+        "e-kw-search": "idle",
+        "e-vec-search": "idle",
+        "e-search-rerank": "idle",
+        "e-rerank-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-guard-api": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-docs-parser",
+          "count": 2,
+          "duration": 1000,
+          "stagger": 400,
+          "label": "PDF · DOCX"
+        },
+        {
+          "edge": "e-parser-embed",
+          "count": 3,
+          "duration": 800,
+          "stagger": 300,
+          "label": "청크 300자"
+        },
+        {
+          "edge": "e-embed-vec",
+          "count": 3,
+          "duration": 900,
+          "stagger": 300,
+          "label": "upsert",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "recall": 0,
+        "latency": 0,
+        "halluc": 0,
+        "grounded": 0
+      },
+      "highlights": [
+        "parser",
+        "vec"
+      ],
+      "callouts": [
+        {
+          "node": "vec",
+          "text": "청크 + 절 번호",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500,
+      "n": 1
+    },
+    {
+      "title": "키워드 검색은 'MI'를 찾지 못한다",
+      "subtitle": "어휘가 다르면 0건",
+      "narrative": "질의가 들어오면 키워드로 문서를 찾습니다. 그런데 사용자는 'MI'라고 쓰고 문서는 '심근경색'이라고 씁니다. 단어가 겹치지 않으니 관련 문서가 아무리 많아도 상위 결과는 비어 있고, 생성 모델은 빈손으로 답을 지어냅니다.",
+      "keyIdea": "어휘 검색은 정확한 단어를 아는 사람에게만 강하다.",
+      "learn": [
+        "BM25가 동의어·약어에서 실패하는 이유",
+        "검색 실패가 곧 환각의 입력이 되는 구조"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "active",
+        "terms": "idle",
+        "kw": "active",
+        "user": "ok",
+        "api": "active",
+        "search": "active",
+        "rerank": "idle",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "active",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "idle",
+        "e-user-api": "active",
+        "e-api-search": "active",
+        "e-kw-search": "warn",
+        "e-vec-search": "idle",
+        "e-search-rerank": "idle",
+        "e-rerank-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-guard-api": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-user-api",
+          "count": 1,
+          "duration": 1100,
+          "label": "MI 부하 소견?"
+        },
+        {
+          "edge": "e-api-search",
+          "count": 1,
+          "duration": 900,
+          "label": "top-k"
+        },
+        {
+          "edge": "e-kw-search",
+          "count": 1,
+          "duration": 900,
+          "label": "0건",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "recall": 34,
+        "latency": 180,
+        "halluc": 0,
+        "grounded": 0
+      },
+      "highlights": [
+        "kw"
+      ],
+      "callouts": [
+        {
+          "node": "kw",
+          "text": "동의어 · 약어에 약함",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 2
+    },
+    {
+      "title": "의미 벡터를 더한다",
+      "subtitle": "단어가 아니라 뜻으로 찾기",
+      "narrative": "같은 문서를 임베딩해 두고 질의도 벡터로 바꿔 가까운 청크를 찾습니다. 'MI'와 '심근경색'이 같은 공간에서 가까워지면서 recall이 34%에서 68%로 올라갑니다. 대신 문서 번호나 표준 코드처럼 그 자체가 식별자인 값은 벡터가 약합니다.",
+      "keyIdea": "의미 검색은 동의어를 잇고, 식별자는 여전히 정확 매칭이 필요하다.",
+      "learn": [
+        "임베딩 유사도로 동의어를 잇는 방식",
+        "벡터 검색이 약한 값의 종류"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "active",
+        "terms": "idle",
+        "kw": "ok",
+        "user": "ok",
+        "api": "active",
+        "search": "active",
+        "rerank": "idle",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "active",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "idle",
+        "e-user-api": "active",
+        "e-api-search": "active",
+        "e-kw-search": "ok",
+        "e-vec-search": "active",
+        "e-search-rerank": "idle",
+        "e-rerank-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-guard-api": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-api-search",
+          "count": 1,
+          "duration": 900,
+          "label": "top-k"
+        },
+        {
+          "edge": "e-vec-search",
+          "count": 2,
+          "duration": 900,
+          "stagger": 300,
+          "label": "dense 10건",
+          "color": "ok"
+        },
+        {
+          "edge": "e-kw-search",
+          "count": 1,
+          "duration": 900,
+          "label": "3건",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "recall": 68,
+        "latency": 260,
+        "halluc": 0,
+        "grounded": 0
+      },
+      "highlights": [
+        "vec"
+      ],
+      "callouts": [
+        {
+          "node": "vec",
+          "text": "뜻이 가까운 청크",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 3
+    },
+    {
+      "title": "Dense와 Sparse를 RRF로 합친다",
+      "subtitle": "두 목록을 순위로 섞는다",
+      "narrative": "두 검색 결과를 점수로 더하면 스케일이 달라 한쪽이 다른 쪽을 덮습니다. RRF는 각 목록의 순위만 보고 1/(k+rank)로 합칩니다. 정확 매칭에 강한 Sparse와 의미에 강한 Dense가 서로의 빈칸을 메우면서 recall이 81%까지 오릅니다.",
+      "keyIdea": "성질이 다른 검색기는 점수가 아니라 순위로 합친다.",
+      "learn": [
+        "RRF(Reciprocal Rank Fusion) 계산 방식",
+        "하이브리드가 단일 검색기보다 나은 경우"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "ok",
+        "terms": "idle",
+        "kw": "ok",
+        "user": "ok",
+        "api": "active",
+        "search": "active",
+        "rerank": "idle",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "active",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "idle",
+        "e-user-api": "active",
+        "e-api-search": "active",
+        "e-kw-search": "active",
+        "e-vec-search": "active",
+        "e-search-rerank": "idle",
+        "e-rerank-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-guard-api": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-kw-search",
+          "count": 2,
+          "duration": 800,
+          "stagger": 300,
+          "label": "식별자 매칭"
+        },
+        {
+          "edge": "e-vec-search",
+          "count": 2,
+          "duration": 800,
+          "stagger": 300,
+          "label": "의미 매칭"
+        },
+        {
+          "edge": "e-api-search",
+          "count": 1,
+          "duration": 900,
+          "label": "top-k"
+        }
+      ],
+      "metrics": {
+        "recall": 81,
+        "latency": 300,
+        "halluc": 0,
+        "grounded": 0
+      },
+      "highlights": [
+        "search"
+      ],
+      "callouts": [
+        {
+          "node": "search",
+          "text": "RRF로 순위 합치기",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000,
+      "n": 4
+    },
+    {
+      "title": "표준 용어 사전을 520만 건으로 키운다",
+      "subtitle": "규모가 커지면 색인 설계가 바뀐다",
+      "narrative": "표준 코드와 동의어를 담은 사전을 색인에 함께 넣습니다. 40만 건일 때는 한 노드에 다 들어갔지만 520만 건이 되자 메모리와 재색인 시간이 문제가 됩니다. 코드는 payload로 두고 필터로 먼저 좁히는 방식으로 바꾸면서, 지연은 늘고 recall은 88%가 됩니다.",
+      "keyIdea": "인덱스가 커지면 검색 품질보다 먼저 운영 비용이 한계를 만든다.",
+      "learn": [
+        "대규모 어휘 인덱스의 메모리 예산",
+        "payload 필터로 후보를 먼저 줄이는 방법"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "warn",
+        "terms": "active",
+        "kw": "ok",
+        "user": "ok",
+        "api": "active",
+        "search": "ok",
+        "rerank": "idle",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "ok",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "active",
+        "e-user-api": "active",
+        "e-api-search": "active",
+        "e-kw-search": "active",
+        "e-vec-search": "active",
+        "e-search-rerank": "idle",
+        "e-rerank-llm": "idle",
+        "e-llm-guard": "idle",
+        "e-guard-api": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-terms-vec",
+          "count": 3,
+          "duration": 1200,
+          "stagger": 400,
+          "label": "동의어 · 코드"
+        },
+        {
+          "edge": "e-embed-vec",
+          "count": 2,
+          "duration": 900,
+          "stagger": 500,
+          "label": "재색인",
+          "color": "warn"
+        },
+        {
+          "edge": "e-api-search",
+          "count": 1,
+          "duration": 1000,
+          "label": "top-k"
+        }
+      ],
+      "metrics": {
+        "recall": 88,
+        "latency": 520,
+        "halluc": 0,
+        "grounded": 0
+      },
+      "highlights": [
+        "terms",
+        "vec"
+      ],
+      "callouts": [
+        {
+          "node": "terms",
+          "text": "520만 건 · payload 필터",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 5
+    },
+    {
+      "title": "재순위 모델로 상위 후보를 다시 줄 세운다",
+      "subtitle": "넓게 찾고 좁게 고른다",
+      "narrative": "검색은 후보를 넓게 모으는 데 강하고, 정답을 위로 올리는 데는 약합니다. 후보 100개를 교차 인코더로 다시 채점해 8개만 남깁니다. recall은 92%로 오르지만 모델을 한 번 더 돌리는 만큼 p95가 1.1초로 늘어납니다.",
+      "keyIdea": "재순위는 정확도를 사고 지연으로 지불하는 거래다.",
+      "learn": [
+        "bi-encoder 검색과 cross-encoder 재순위의 역할 차이",
+        "후보 수가 지연과 정확도에 미치는 영향"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "warn",
+        "terms": "active",
+        "kw": "ok",
+        "user": "ok",
+        "api": "active",
+        "search": "ok",
+        "rerank": "active",
+        "llm": "idle",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "ok",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "active",
+        "e-user-api": "active",
+        "e-api-search": "active",
+        "e-kw-search": "active",
+        "e-vec-search": "active",
+        "e-search-rerank": "active",
+        "e-rerank-llm": "active",
+        "e-llm-guard": "idle",
+        "e-guard-api": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-search-rerank",
+          "count": 2,
+          "duration": 1100,
+          "stagger": 400,
+          "label": "후보 100"
+        },
+        {
+          "edge": "e-rerank-llm",
+          "count": 1,
+          "duration": 900,
+          "label": "top 8",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-search",
+          "count": 1,
+          "duration": 900,
+          "label": "top-k"
+        }
+      ],
+      "metrics": {
+        "recall": 92,
+        "latency": 1100,
+        "halluc": 0,
+        "grounded": 0
+      },
+      "highlights": [
+        "rerank"
+      ],
+      "callouts": [
+        {
+          "node": "rerank",
+          "text": "100 → 8로 좁힌다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000,
+      "n": 6
+    },
+    {
+      "title": "근거 없이 코드를 지어내기 시작한다",
+      "subtitle": "그럴듯한 거짓말",
+      "narrative": "검색된 8개 청크로 답을 만들자, 문서에 없는 표준 코드를 만들어 붙이는 일이 생깁니다. 형식은 완벽하고 번호도 규칙에 맞습니다. 이런 답은 사람이 원문을 대조하지 않으면 알아채기 어렵고, 코드 오류율이 12.4%까지 올라갑니다.",
+      "keyIdea": "형식이 맞는 답은 틀린 답이어도 통과한다. 그래서 형식 검사로는 부족하다.",
+      "learn": [
+        "도메인 코드에서 환각이 특히 위험한 이유",
+        "인용 없는 답을 구분하는 지표"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "warn",
+        "terms": "active",
+        "kw": "ok",
+        "user": "ok",
+        "api": "active",
+        "search": "ok",
+        "rerank": "ok",
+        "llm": "warn",
+        "guard": "idle"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "ok",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "active",
+        "e-user-api": "active",
+        "e-api-search": "active",
+        "e-kw-search": "active",
+        "e-vec-search": "active",
+        "e-search-rerank": "active",
+        "e-rerank-llm": "ok",
+        "e-llm-guard": "warn",
+        "e-guard-api": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-rerank-llm",
+          "count": 1,
+          "duration": 900,
+          "label": "top 8"
+        },
+        {
+          "edge": "e-llm-guard",
+          "count": 2,
+          "duration": 1200,
+          "stagger": 400,
+          "label": "생성문",
+          "color": "warn"
+        },
+        {
+          "edge": "e-llm-guard",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 1200,
+          "stagger": 900,
+          "label": "출처 없음",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "recall": 94,
+        "latency": 1400,
+        "halluc": 12.4,
+        "grounded": 41
+      },
+      "highlights": [
+        "llm"
+      ],
+      "callouts": [
+        {
+          "node": "llm",
+          "text": "문서에 없는 코드를 만든다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "n": 7
+    },
+    {
+      "title": "후보 안의 코드만 채택하게 한다",
+      "subtitle": "화이트리스트와 근거 인용",
+      "narrative": "생성 결과에서 코드를 뽑아 검색 후보에 있는 값인지 확인합니다. 후보에 없으면 버리고 다시 묻습니다. 출처 청크가 붙지 않은 문장도 답에서 빼고, 근거가 부족하면 '확인 불가'로 끝냅니다. 코드 오류율은 2.1%, 근거 인용률은 89%가 됩니다.",
+      "keyIdea": "환각은 모델을 더 똑똑하게 만들어서가 아니라, 고를 수 있는 후보를 좁혀서 줄인다.",
+      "learn": [
+        "후보 화이트리스트로 코드 검증하기",
+        "근거 부족 시 거절하는 답변 정책"
+      ],
+      "nodes": {
+        "docs": "active",
+        "parser": "active",
+        "embed": "active",
+        "vec": "warn",
+        "terms": "active",
+        "kw": "ok",
+        "user": "ok",
+        "api": "active",
+        "search": "ok",
+        "rerank": "ok",
+        "llm": "ok",
+        "guard": "active"
+      },
+      "edges": {
+        "e-docs-parser": "active",
+        "e-parser-embed": "active",
+        "e-embed-vec": "ok",
+        "e-parser-kw": "idle",
+        "e-terms-vec": "active",
+        "e-user-api": "active",
+        "e-api-search": "active",
+        "e-kw-search": "active",
+        "e-vec-search": "active",
+        "e-search-rerank": "active",
+        "e-rerank-llm": "ok",
+        "e-llm-guard": "active",
+        "e-guard-api": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-llm-guard",
+          "count": 1,
+          "duration": 1000,
+          "label": "생성문"
+        },
+        {
+          "edge": "e-guard-api",
+          "count": 1,
+          "duration": 1400,
+          "label": "근거 붙은 답",
+          "color": "ok"
+        },
+        {
+          "edge": "e-user-api",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 1000,
+          "label": "답변",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "recall": 95,
+        "latency": 1500,
+        "halluc": 2.1,
+        "grounded": 89
+      },
+      "highlights": [
+        "guard"
+      ],
+      "callouts": [
+        {
+          "node": "guard",
+          "text": "후보 밖 코드는 거절",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500,
+      "n": 8
+    }
+  ]
+}
