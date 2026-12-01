@@ -213,7 +213,10 @@
     $all(".lesson-item", els.nav).forEach(function (btn) {
       btn.addEventListener("click", function () {
         if (btn.hasAttribute("data-report")) openReport(parseInt(btn.getAttribute("data-report"), 10));
-        else openLesson(btn.getAttribute("data-lesson"));
+        else {
+          state.reportsOpen = false;
+          openLesson(btn.getAttribute("data-lesson"));
+        }
       });
     });
   }
@@ -238,7 +241,6 @@
     if (!found) { showToast("레슨을 찾을 수 없습니다: " + id); return; }
     closeDrawer();
     leaveReport();
-    state.reportsOpen = false;
     els.loading.classList.remove("hidden");
 
     loadLessonData(found.lesson).then(function (lesson) {
@@ -307,9 +309,9 @@
       var active = state.reportDay === r.day;
       html += '<button class="lesson-item report-item' + (active ? " active" : "") + '" data-report="' + r.day + '"' +
         (active ? ' aria-current="page"' : "") + ">" +
-        '<span class="li-index">' + String(r.day).padStart(2, "0") + "</span>" +
         '<span class="li-main"><span class="li-title">' + esc(r.title || r.topic) + "</span>" +
-        '<span class="li-meta"><span>' + esc(r.date) + "</span>" +
+        '<span class="li-meta"><span class="ri-day">' + r.day + '일차</span>' +
+        '<span class="sep">·</span><span>' + esc(r.date) + "</span>" +
         (r.lessonId ? '<span class="sep">·</span><span>3D</span>' : "") +
         (r.html ? '<span class="sep">·</span><span>HTML</span>' : "") +
         "</span></span></button>";
@@ -1245,7 +1247,10 @@
     if (els.reportHtmlBtn) els.reportHtmlBtn.addEventListener("click", function () { showReportPane("html"); });
     if (els.reportLessonBtn) els.reportLessonBtn.addEventListener("click", function () {
       var report = findReport(state.reportDay);
-      if (report && report.lessonId) openLesson(report.lessonId);
+      if (report && report.lessonId) {
+        state.reportsOpen = false;
+        openLesson(report.lessonId);
+      }
     });
     if (els.glossaryBtn) els.glossaryBtn.addEventListener("click", function () { openGlossary(""); });
     if (els.glossaryClose) els.glossaryClose.addEventListener("click", closeGlossary);
