@@ -106,7 +106,7 @@
         "id": "e-client-api",
         "from": "client",
         "to": "api",
-        "label": "POST /orders",
+        "label": "POST",
         "kind": "sync"
       },
       {

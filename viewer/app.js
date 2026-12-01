@@ -382,7 +382,7 @@
       return { l: num(n.x) - pad, r: num(n.x) + s.w + pad, t: num(n.y) - pad, b: num(n.y) + s.h + pad };
     });
     var ts = [0.5, 0.44, 0.56, 0.38, 0.62, 0.3, 0.7];
-    var offs = [0, -17, 17, -28, 28];
+    var offs = [0, -17, 17, -28, 28, -34, 34, -46, 46];
     var first = null;
     for (var i = 0; i < ts.length; i++) {
       for (var j = 0; j < offs.length; j++) {
