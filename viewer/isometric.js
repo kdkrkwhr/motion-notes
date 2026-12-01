@@ -548,7 +548,7 @@ function stateColor(s){return colors[s]||colors.idle}
 // opaque pill behind an edge label so dashes and packets never cut through the text
 function placePill(o,x,ty){
   if(!o.pill) return;
-  const fs=compact?17:12,w=o.labelW||(String(o.edge.label||'').length*fs*.9),px=fs*.55,py=fs*.34;
+  const fs=mobile.matches?17:12,w=o.labelW||(String(o.edge.label||'').length*fs*.9),px=fs*.55,py=fs*.34;
   o.pill.setAttribute('x',(x-w/2-px).toFixed(1));
   o.pill.setAttribute('y',(ty-fs*.78-py).toFixed(1));
   o.pill.setAttribute('width',(w+px*2).toFixed(1));
