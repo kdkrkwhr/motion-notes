@@ -3,10 +3,88 @@
   "title": "EDA (Event Driven Architecture)",
   "subtitle": "작업 큐에서 시작해 구독별 완료까지 추적한다",
   "summary": "주문 시 알림을 보내는 가상 시스템입니다. 비동기 실행, 작업 큐, 도메인 이벤트가 각각 해결하는 문제를 구분합니다. 수치는 장면별 가상 관측값입니다.",
-  "usage": {
-    "why": "후속 처리를 응답 경로에서 분리하고 같은 사건에 여러 기능이 반응하게 해요.",
-    "when": "주문 저장 뒤 알림·통계처럼 늦게 처리되어도 되고 독립 재시도가 필요한 일이 있을 때.",
-    "alternative": "후속 작업이 성공해야 요청이 성립한다면 먼저 동기 처리나 명시적인 상태 흐름을 검토해요."
+  "opening": {
+    "signal": "저장은 끝났지만 응답 대기",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "client",
+          "label": "고객",
+          "icon": "user",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "order",
+          "label": "주문 API",
+          "icon": "server",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "mail",
+          "label": "메일 서비스",
+          "icon": "bell",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "client",
+          "to": "order",
+          "label": "주문 저장",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "order",
+          "to": "mail",
+          "label": "메일 응답 대기",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "알림 때문에 주문이 안 끝난다",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "주문은 이미 저장됐지만 응답 전에 메일 API를 호출합니다. 메일이 느려지자 결제 내역을 확인하려는 고객도 기다립니다.",
+      "keyIdea": "후속 작업이 응답의 전제조건이 아니라면 주문 완료와 알림 처리를 분리할 수 있습니다.",
+      "nodes": {
+        "client": "active",
+        "order": "warn",
+        "mail": "error"
+      },
+      "edges": {
+        "path-1": "ok",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 2,
+          "duration": 1050,
+          "stagger": 525,
+          "color": "ok"
+        },
+        {
+          "edge": "path-2",
+          "count": 3,
+          "duration": 2800,
+          "stagger": 933,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 10,

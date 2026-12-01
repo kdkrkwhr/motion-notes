@@ -33,15 +33,34 @@
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1, "maxLength": 24 }
     },
-    "usage": {
+    "opening": {
       "type": "object",
-      "description": "기술 도감 레슨의 첫 장면에 앞서 보여 주는 사용 기준.",
       "additionalProperties": false,
-      "required": ["why", "when", "alternative"],
+      "required": ["signal", "stage", "scene"],
       "properties": {
-        "why": { "type": "string", "minLength": 10, "maxLength": 100 },
-        "when": { "type": "string", "minLength": 10, "maxLength": 100 },
-        "alternative": { "type": "string", "minLength": 10, "maxLength": 100 }
+        "signal": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "stage": { "$ref": "#/$defs/stage" },
+        "scene": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "subtitle", "narrative", "keyIdea", "nodes", "edges", "packets"],
+          "properties": {
+            "title": { "type": "string", "minLength": 4, "maxLength": 24 },
+            "subtitle": { "type": "string", "minLength": 2, "maxLength": 32 },
+            "narrative": { "type": "string", "minLength": 20, "maxLength": 240 },
+            "keyIdea": { "type": "string", "minLength": 8, "maxLength": 140 },
+            "nodes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/state" } },
+            "edges": { "type": "object", "additionalProperties": { "$ref": "#/$defs/state" } },
+            "packets": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "items": { "$ref": "#/$defs/packet" }
+            },
+            "callouts": { "type": "array", "maxItems": 2, "items": { "$ref": "#/$defs/callout" } },
+            "highlights": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/nodeId" } }
+          }
+        }
       }
     },
     "source": {

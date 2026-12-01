@@ -111,7 +111,7 @@ Motion Notes의 레슨 하나를 **설계 → 작성 → 검증 → 등록 → �
 
 ### 필드 규칙
 
-**usage** (기술 도감 필수): `why`(줄이는 문제), `when`(실제 선택 상황), `alternative`(생략 기준이나 대안). 각 10~100자로 첫 장면 해설 앞에만 표시한다. 시스템 설계에는 기본적으로 생략한다.
+**opening** (기술 도감 필수, 시스템 설계에는 기본적으로 생략): 기술 도입 전에 문제를 겪는 가상의 장면. `stage`에 의미가 읽히는 노드 2~4개와 경로를 놓고, `scene`에 상태 및 패킷 움직임을 지정한다(`n`·`metrics` 제외). `signal`은 장면의 결과를 무대 위에 한 줄로 나타낸다. `#레슨-id/0`에서 시작하며 기존 단계 번호와 용어 사전은 유지한다.
 
 **nodes**
 - `icon`: `phone, server, database, table, queue, chip, lock, bell, tray, refresh, cloud, user, shield, globe` 중 하나.

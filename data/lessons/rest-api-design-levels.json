@@ -3,10 +3,88 @@
   "title": "REST API",
   "subtitle": "행동 호출에서 리소스·HTTP 의미·행동 링크까지",
   "summary": "가상 예약 API를 예로 성숙도 모델 0~3단계를 따라갑니다. REST의 아키텍처 제약과는 별개이며, 카운터는 장면의 가상 예시입니다.",
-  "usage": {
-    "why": "리소스, HTTP 메서드와 상태 코드를 일관되게 쓰면 API 동작을 예측하기 쉬워요.",
-    "when": "여러 클라이언트가 동일한 리소스를 조회·생성·수정하는 HTTP API를 만들 때.",
-    "alternative": "내부 명령 호출이나 스트리밍이 중심이라면 레벨을 올리는 것보다 RPC 같은 대안도 검토해요."
+  "opening": {
+    "signal": "같은 예약이 두 규칙으로 동작",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "booking-api",
+          "label": "예약 API",
+          "icon": "server",
+          "x": 80,
+          "y": 222,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "web",
+          "label": "웹 클라이언트",
+          "icon": "globe",
+          "x": 614,
+          "y": 141,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "app-client",
+          "label": "앱 클라이언트",
+          "icon": "phone",
+          "x": 614,
+          "y": 305,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "booking-api",
+          "to": "web",
+          "label": "취소 200",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "booking-api",
+          "to": "app-client",
+          "label": "취소 204",
+          "kind": "sync"
+        }
+      ]
+    },
+    "scene": {
+      "title": "모바일과 웹의 다른 예약 계약",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "웹과 모바일이 같은 예약을 조회·취소하지만 서로 다른 방식으로 만든 API를 씁니다. 취소 결과의 상태 코드도 달라 클라이언트마다 별도 처리가 필요해집니다.",
+      "keyIdea": "같은 리소스를 여러 클라이언트가 공유할 때 리소스 주소와 HTTP 규칙을 일관되게 설계합니다.",
+      "nodes": {
+        "booking-api": "active",
+        "web": "warn",
+        "app-client": "warn"
+      },
+      "edges": {
+        "path-1": "warn",
+        "path-2": "warn"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 2500,
+          "stagger": 2500,
+          "color": "warn"
+        },
+        {
+          "edge": "path-2",
+          "count": 1,
+          "duration": 2500,
+          "stagger": 2500,
+          "color": "warn"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 10,

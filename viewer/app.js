@@ -14,7 +14,7 @@
   var iso = null, isoOn = false, viewMode = "3d";
   var sidebarTrack = "design", chapterOpen = new Map();
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "13"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "14"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -65,6 +65,7 @@
     catalog: null,
     lesson: null,
     step: 0,
+    timeline: [],
     playing: false,
     autoplayStart: 0,
     dots: [],
@@ -229,13 +230,13 @@
       state.lessonPath = found.lesson.path;
       state.chapterTitle = found.chapter.title;
       sidebarTrack = chapterTrack(found.chapter);
-      state.step = clamp(num(startStep, 0), 0, lesson.steps.length - 1);
+      state.timeline = lesson.opening ? [Object.assign({ n: 0 }, lesson.opening.scene)].concat(lesson.steps) : lesson.steps;
+      state.step = timelineIndex(startStep);
       state.metricShown = {};
       state.metricEls = {};
       els.loading.classList.add("hidden");
       els.loading.setAttribute("aria-hidden", "true");
       renderLessonMeta();
-      renderMetricCards();
       renderSidebar(true);
       renderStep(true);
       els.infoCol.scrollTop = 0;
@@ -278,32 +279,44 @@
 
   /* ------------------------------------------------------------------ step */
 
-  function currentStep() { return state.lesson.steps[state.step]; }
+  function currentStep() { return state.timeline[state.step]; }
+
+  // Persist and resolve numbered links by original lesson steps. The optional
+  // prologue is /0; it must not shift share links or glossary references.
+  function timelineIndex(numberedIndex) {
+    if (numberedIndex == null) return 0;
+    return clamp(numberedIndex + (state.lesson.opening ? 1 : 0), 0, state.timeline.length - 1);
+  }
 
   function renderStep(rebuildMetrics) {
     var step = currentStep();
+    var wasOpening = els.metricRow.hidden;
+    els.metricRow.hidden = step.n === 0;
+    if (!els.metricRow.hidden) {
+      if (rebuildMetrics || wasOpening) renderMetricCards();
+      else updateMetrics();
+    }
     renderCurrentStage(!rebuildMetrics);
     renderInfo(step);
     renderStepTerms(step);
     renderDots();
     updateControls();
     if (state.playing) restartAutoplay();
-    recordProgress(state.lesson.id, state.step);
+    recordProgress(state.lesson.id, step.n - 1);
     updateHash();
   }
 
   function goTo(index) {
     if (!state.lesson) return;
-    var next = clamp(index, 0, state.lesson.steps.length - 1);
+    var next = clamp(index, 0, state.timeline.length - 1);
     if (next === state.step) return;
     state.step = next;
     renderStep(false);
-    updateMetrics();
   }
 
   function nextStep() {
     if (!state.lesson) return;
-    if (state.step < state.lesson.steps.length - 1) {
+    if (state.step < state.timeline.length - 1) {
       goTo(state.step + 1);
     } else {
       stopPlaying();
@@ -481,7 +494,10 @@
   }
 
   function renderCurrentStage(transition) {
-    var available = iso && window.MotionNotesIso.supports(state.lesson);
+    var step = currentStep();
+    var opening = step.n === 0 ? state.lesson.opening : null;
+    var stageLesson = opening ? Object.assign({}, state.lesson, { stage: opening.stage }) : state.lesson;
+    var available = iso && window.MotionNotesIso.supports(stageLesson);
     els.viewPicker.hidden = !available;
     $all("[data-view]", els.viewPicker).forEach(function (button) {
       button.setAttribute("aria-pressed", String(button.dataset.view === viewMode));
@@ -491,18 +507,28 @@
     if (!enable) {
       if (isoOn) iso.clear();
       isoOn = false;
-      renderStage(currentStep());
+      renderStage(stageLesson, step, opening);
       return;
     }
     state.dots = [];
     els.stageEmpty.hidden = true;
     els.stage.setAttribute("aria-label", state.lesson.title + " — " + currentStep().title + " · 3D");
-    iso.render(state.lesson, currentStep(), state.step, !!transition && isoOn);
+    iso.render(stageLesson, step, step.n - 1, !!transition && isoOn, opening);
     isoOn = true;
   }
 
-  function renderStage(step) {
-    var lesson = state.lesson;
+  function openingLabels(signal, title, w, h, isIso) {
+    var x = w / 2, bottom = h - (isIso ? 55 : 58);
+    var size = isIso ? 27 : 32;
+    var pill = Math.min(w - 36, Math.max(210, Array.from(signal).length * (isIso ? 19 : 23) + 36));
+    return '<g class="opening-labels" text-anchor="middle">' +
+      '<text class="opening-eyebrow" x="' + x + '" y="39" font-size="' + (isIso ? 13 : 17) + '">도입 · 가상 상황</text>' +
+      '<text class="opening-title" x="' + x + '" y="73" font-size="' + size + '">' + esc(title) + '</text>' +
+      '<rect class="opening-signal-box" x="' + (x - pill / 2) + '" y="' + bottom + '" width="' + pill + '" height="38" rx="10"/>' +
+      '<text class="opening-signal" x="' + x + '" y="' + (bottom + 25) + '" font-size="' + (isIso ? 18 : 22) + '">' + esc(signal) + '</text></g>';
+  }
+
+  function renderStage(lesson, step, opening) {
     var stage = lesson.stage || {};
     var nodes = stage.nodes || [];
     var edges = stage.edges || [];
@@ -571,6 +597,8 @@
       var n = byId[c.node];
       if (n) svg += calloutFor(n, c.text, c.tone);
     });
+
+    if (opening) svg += openingLabels(opening.signal, step.title, W, H, false);
 
     var doc;
     try {
@@ -735,7 +763,7 @@
     if (!state.lesson) return;
     var defs = state.lesson.metrics || [];
     var step = currentStep();
-    var prev = state.step > 0 ? state.lesson.steps[state.step - 1] : null;
+    var prev = state.step > 0 ? state.timeline[state.step - 1] : null;
 
     defs.forEach(function (m) {
       var entry = state.metricEls[m.id];
@@ -775,14 +803,7 @@
   /* ---------------------------------------------------------------- info */
 
   function renderInfo(step) {
-    var usage = state.lesson.usage;
-    els.usage.hidden = !(step.n === 1 && usage);
-    if (!els.usage.hidden) {
-      els.usageWhy.textContent = usage.why;
-      els.usageWhen.textContent = usage.when;
-      els.usageAlternative.textContent = usage.alternative;
-    }
-    els.kicker.textContent = "STEP " + step.n + " / " + state.lesson.steps.length;
+    els.kicker.textContent = step.n === 0 ? "도입 · 왜 필요할까?" : "STEP " + step.n + " / " + state.lesson.steps.length;
     els.stepTitle.textContent = step.title;
     els.stepSubtitle.textContent = step.subtitle || "";
     els.narrative.textContent = step.narrative || "";
@@ -790,17 +811,17 @@
   }
 
   function renderDots() {
-    var total = state.lesson.steps.length;
+    var total = state.timeline.length;
     var html = "";
     var focused = els.dots.contains(document.activeElement);
     for (var i = 0; i < total; i++) {
       var cls = "dot" + (i === state.step ? " active" : i < state.step ? " done" : "");
-      var step = state.lesson.steps[i];
+      var step = state.timeline[i];
       var title = step.title;
-      var label = step.shortTitle || title;
+      var label = step.n === 0 ? "도입" : step.shortTitle || title;
       html += '<button type="button" class="' + cls + '" data-step="' + i + '"' +
         (i === state.step ? ' aria-current="step"' : '') + ' title="' + esc(title) + '">' +
-        '<span class="step-index">' + (i + 1) + '</span><span class="step-label">' + esc(label) + '</span></button>';
+        '<span class="step-index">' + (step.n === 0 ? "●" : step.n) + '</span><span class="step-label">' + esc(label) + '</span></button>';
     }
     var x = els.dots.scrollLeft;
     els.dots.innerHTML = html;
@@ -815,14 +836,14 @@
     $all(".dot", els.dots).forEach(function (btn) {
       btn.addEventListener("click", function () { goTo(parseInt(btn.getAttribute("data-step"), 10)); });
     });
-    els.stepNow.textContent = String(state.step + 1);
-    els.stepTotal.textContent = String(total);
+    els.stepNow.textContent = currentStep().n === 0 ? "도입" : String(currentStep().n);
+    els.stepTotal.textContent = String(state.lesson.steps.length);
   }
 
   function updateControls() {
     if (!state.lesson) return;
     els.prevBtn.disabled = state.step === 0;
-    els.nextBtn.disabled = state.step >= state.lesson.steps.length - 1;
+    els.nextBtn.disabled = state.step >= state.timeline.length - 1;
     els.playBtn.innerHTML = state.playing ? "⏸ <span>일시정지</span>" : "▶ <span>자동 재생</span>";
     els.playBtn.setAttribute("aria-label", state.playing ? "자동 재생 일시정지" : "자동 재생");
     els.controls.classList.toggle("playing", state.playing);
@@ -833,15 +854,14 @@
 
   function startPlaying() {
     if (!state.lesson) return;
-    if (state.step >= state.lesson.steps.length - 1) {
+    if (state.step >= state.timeline.length - 1) {
       state.step = 0;
       renderStep(false);
-      updateMetrics();
     }
     state.playing = true;
     state.autoplayStart = performance.now();
     updateControls();
-    els.stepNow.textContent = String(state.step + 1);
+    els.stepNow.textContent = currentStep().n === 0 ? "도입" : String(currentStep().n);
   }
 
   function stopPlaying() {
@@ -864,10 +884,9 @@
     var p = clamp((now - state.autoplayStart) / dwell, 0, 1);
     els.autoplayBar.style.width = (p * 100).toFixed(1) + "%";
     if (p >= 1) {
-      if (state.step < state.lesson.steps.length - 1) {
+      if (state.step < state.timeline.length - 1) {
         state.step += 1;
         renderStep(false);
-        updateMetrics();
         restartAutoplay();
       } else {
         stopPlaying();
@@ -1049,7 +1068,7 @@
 
   function updateHash() {
     if (!state.lesson) return;
-    var target = "#" + state.lesson.id + "/" + (state.step + 1);
+    var target = "#" + state.lesson.id + "/" + currentStep().n;
     if (location.hash !== target) {
       try { history.replaceState(null, "", target); } catch (e) { location.hash = target; }
     }
@@ -1059,7 +1078,7 @@
     var raw = location.hash.replace(/^#\/?/, "");
     if (!raw) return null;
     var parts = raw.split("/");
-    return { id: parts[0], step: parts[1] ? parseInt(parts[1], 10) - 1 : 0 };
+    return { id: parts[0], step: /^\d+$/.test(parts[1]) ? parseInt(parts[1], 10) - 1 : undefined };
   }
 
   /* ------------------------------------------------------------------ boot */
@@ -1121,14 +1140,14 @@
       else if (e.key === "g" || e.key === "G") { e.preventDefault(); openGlossary(""); }
       else if (/^[1-9]$/.test(e.key)) {
         var idx = parseInt(e.key, 10) - 1;
-        if (state.lesson && idx < state.lesson.steps.length) { e.preventDefault(); goTo(idx); }
+        if (state.lesson && idx < state.lesson.steps.length) { e.preventDefault(); goTo(timelineIndex(idx)); }
       }
     });
 
     window.addEventListener("hashchange", function () {
       var h = parseHash();
       if (h && state.lesson && h.id === state.lesson.id) {
-        if (h.step !== state.step && h.step >= 0) goTo(h.step);
+        goTo(timelineIndex(h.step));
       } else if (h && h.id) {
         openLesson(h.id, h.step);
       }
@@ -1172,10 +1191,6 @@
       stepTitle: $("#step-title"),
       stepSubtitle: $("#step-subtitle"),
       infoCol: $("#info-col"),
-      usage: $("#lesson-usage"),
-      usageWhy: $("#usage-why"),
-      usageWhen: $("#usage-when"),
-      usageAlternative: $("#usage-alternative"),
       narrative: $("#step-narrative"),
       keyIdea: $("#step-keyidea"),
       tags: $("#lesson-tags"),
@@ -1192,7 +1207,7 @@
       stepTermList: $("#step-term-list")
     };
 
-    if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc, {icons: ICONS, nodeCenter: nodeCenter, edgeGeometry: edgeGeometry, bezierPoint: bezierPoint, placeEdgeLabel: placeEdgeLabel, labelLines: labelLines});
+    if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc, {icons: ICONS, nodeCenter: nodeCenter, edgeGeometry: edgeGeometry, bezierPoint: bezierPoint, openingLabels: openingLabels, placeEdgeLabel: placeEdgeLabel, labelLines: labelLines});
     try { if (localStorage.getItem(VIEW_KEY) === "2d") viewMode = "2d"; } catch (_) {}
     var savedTheme = null;
     try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
@@ -1214,7 +1229,8 @@
       state.catalog = buildEmbeddedCatalog(embedded);
       els.catalogTitle.textContent = "레슨";
       renderSidebar();
-      openLesson(embedded.id, 0);
+      var embeddedHash = parseHash();
+      openLesson(embedded.id, embeddedHash && embeddedHash.id === embedded.id ? embeddedHash.step : undefined);
       return;
     }
 
@@ -1240,7 +1256,7 @@
           return false;
         });
         var target = (store.lastLesson && findLessonEntry(store.lastLesson)) ? store.lastLesson : first;
-        if (target) openLesson(target, (store.lessons[target] || {}).step || 0);
+        if (target) openLesson(target, (store.lessons[target] || {}).step);
         else {
           els.loading.classList.add("hidden");
           els.stageEmpty.hidden = false;

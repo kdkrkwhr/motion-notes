@@ -3,10 +3,88 @@
   "title": "Terraform",
   "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
   "summary": "인프라를 코드로 옮기면 '지금 실제가 어떤 상태인지'를 읽는 일이 남습니다. state와 잠금, plan의 차이, apply 순서, 콘솔에서 생기는 드리프트와 복구까지 여덟 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
-  "usage": {
-    "why": "인프라 변경을 코드로 리뷰하고, 적용 전에 무엇이 바뀌는지 확인해요.",
-    "when": "개발·운영 환경을 반복해서 만들거나 여러 사람이 인프라를 관리할 때.",
-    "alternative": "곧 삭제할 일회성 실험이라면 콘솔로 시작하고, 반복이 생기면 코드화해요."
+  "opening": {
+    "signal": "검증 통과, 운영 연결 실패",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "eng",
+          "label": "운영자",
+          "icon": "user",
+          "x": 80,
+          "y": 222,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "dev-env",
+          "label": "개발 환경",
+          "icon": "cloud",
+          "x": 614,
+          "y": 141,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "prod-env",
+          "label": "운영 환경",
+          "icon": "cloud",
+          "x": 614,
+          "y": 305,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "eng",
+          "to": "dev-env",
+          "label": "접속 허용",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "eng",
+          "to": "prod-env",
+          "label": "규칙 누락",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "콘솔에서 따로 만든 환경",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "운영자가 개발과 운영의 네트워크를 콘솔에서 따로 설정합니다. 같은 앱인데 운영 환경에만 필요한 규칙 하나가 빠져 연결이 실패합니다.",
+      "keyIdea": "환경을 재현하고 변경을 리뷰해야 한다면 인프라의 선언과 변경 이력을 코드로 관리합니다.",
+      "nodes": {
+        "eng": "active",
+        "dev-env": "ok",
+        "prod-env": "error"
+      },
+      "edges": {
+        "path-1": "ok",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 1050,
+          "stagger": 1050,
+          "color": "ok"
+        },
+        {
+          "edge": "path-2",
+          "count": 1,
+          "duration": 2800,
+          "stagger": 2800,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "advanced",
   "minutes": 15,

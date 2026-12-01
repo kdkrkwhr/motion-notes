@@ -3,10 +3,88 @@
   "title": "LLM 모델",
   "subtitle": "생성 · 임베딩 · 리랭킹 · 분류 · 개체 추출",
   "summary": "출장비 영수증 제출 기한을 묻는 가상 도우미를 따라간다. 언어 모델의 다섯 역할을 입출력으로 나누고, 검색 후보가 비거나 근거에 어긋나는 답이 나올 때 무엇부터 비교할지 판단한다. 단계 카드의 숫자는 레슨 진행 및 소개한 역할 수다.",
-  "usage": {
-    "why": "분류·임베딩·리랭킹·개체 추출·생성을 나누면 필요한 출력에 맞는 모델을 고를 수 있어요.",
-    "when": "카테고리, 검색 후보, 순위, 구조화 필드, 자연어 답변 중 요구가 명확할 때.",
-    "alternative": "규칙이나 키워드 검색이 품질 기준을 충족한다면 모든 단계에 생성 모델을 붙이지 않아요."
+  "opening": {
+    "signal": "문서를 찾는 일과 답하는 일은 다르다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "task",
+          "label": "업무 요구",
+          "icon": "table",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "generate",
+          "label": "생성 모델",
+          "icon": "chip",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "draft",
+          "label": "최종 응답",
+          "icon": "tray",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "task",
+          "to": "generate",
+          "label": "분류·검색·답변",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "generate",
+          "to": "draft",
+          "label": "근거 없는 답",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "전부 모델 한 개에 맡기기",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "문의 유형을 나누고, 관련 문서를 찾고, 답까지 쓰는 일을 한 모델에 모두 맡깁니다. 후보를 따로 구하지 않아 필요한 근거 없이 문장만 완성됩니다.",
+      "keyIdea": "업무마다 필요한 출력과 실패 지점이 다르면 분류·검색·순위·추출·생성을 나눠 고릅니다.",
+      "nodes": {
+        "task": "active",
+        "generate": "warn",
+        "draft": "error"
+      },
+      "edges": {
+        "path-1": "active",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 2,
+          "duration": 1500,
+          "stagger": 750,
+          "color": "accent"
+        },
+        {
+          "edge": "path-2",
+          "count": 1,
+          "duration": 2800,
+          "stagger": 2800,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "beginner",
   "minutes": 8,

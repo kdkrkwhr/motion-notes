@@ -189,15 +189,8 @@ def check_lesson(path: pathlib.Path, where: str, report: Report, track: str | No
         if isinstance(value, str) and not value.strip():
             report.err(where, f"'{key}'가 비어 있습니다")
 
-    if track == "technology" or "usage" in data:
-        usage = data.get("usage")
-        fields = {"why", "when", "alternative"}
-        if not isinstance(usage, dict) or usage.keys() != fields:
-            report.err(where, "usage에는 why, when, alternative가 모두 필요합니다")
-        else:
-            for key, value in usage.items():
-                if not isinstance(value, str) or not 10 <= len(value.strip()) <= 100:
-                    report.err(f"{where}.usage", f"{key}는 양끝 공백을 뺀 길이가 10~100자인 문자열이어야 합니다")
+    if track == "technology" or "opening" in data:
+        check_opening(data.get("opening"), f"{where}.opening", report)
 
     tags = data.get("tags", [])
     if tags is not None:
@@ -206,93 +199,7 @@ def check_lesson(path: pathlib.Path, where: str, report: Report, track: str | No
         elif len(set(tags)) != len(tags):
             report.err(where, "tags에 중복이 있습니다")
 
-    # 2) stage: 노드와 엣지
-    stage = data.get("stage") or {}
-    width = stage.get("width")
-    height = stage.get("height")
-    if not isinstance(width, int) or isinstance(width, bool) or width <= 0:
-        report.err(f"{where}.stage", "width는 양의 정수여야 합니다")
-        width = 1400
-    if not isinstance(height, int) or isinstance(height, bool) or height <= 0:
-        report.err(f"{where}.stage", "height는 양의 정수여야 합니다")
-        height = 760
-
-    nodes = stage.get("nodes")
-    edges = stage.get("edges")
-    if not isinstance(nodes, list):
-        report.err(f"{where}.stage", "nodes 배열이 필요합니다")
-        nodes = []
-    if not isinstance(edges, list):
-        report.err(f"{where}.stage", "edges 배열이 필요합니다")
-        edges = []
-
-    node_by_id: dict[str, dict] = {}
-    for i, node in enumerate(nodes):
-        nw = f"{where}.stage.nodes[{i}]"
-        if not isinstance(node, dict):
-            report.err(nw, "노드는 객체여야 합니다")
-            continue
-        ok = True
-        for key, kind in (("id", str), ("label", str), ("icon", str), ("x", int), ("y", int)):
-            ok = report.req(node, key, nw, kind) and ok
-        if not ok:
-            continue
-        nid = node["id"]
-        if nid in node_by_id:
-            report.err(nw, f"노드 id 중복: {nid}")
-        node_by_id[nid] = node
-        if node["icon"] not in ICONS:
-            report.err(nw, f"지원하지 않는 icon: {node['icon']!r} (가능: {', '.join(sorted(ICONS))})")
-        if not str(node["label"]).strip():
-            report.err(nw, "label이 비어 있습니다")
-        w = node.get("w", 170)
-        h = node.get("h", 92)
-        if not isinstance(w, int) or isinstance(w, bool) or not 80 <= w <= 320:
-            report.err(nw, "w는 80~320 사이 정수여야 합니다")
-            w = 170
-        if not isinstance(h, int) or isinstance(h, bool) or not 52 <= h <= 160:
-            report.err(nw, "h는 52~160 사이 정수여야 합니다")
-            h = 92
-        if node["x"] < 0 or node["y"] < 0 or node["x"] + w > width or node["y"] + h > height:
-            report.err(nw, f"노드가 스테이지({width}×{height}) 밖으로 나갑니다: x={node['x']}, y={node['y']}, w={w}, h={h}")
-
-    # 노드 겹침 (경고)
-    node_list = list(node_by_id.values())
-    for i in range(len(node_list)):
-        for j in range(i + 1, len(node_list)):
-            a, b = node_list[i], node_list[j]
-            aw, ah = a.get("w", 170), a.get("h", 92)
-            bw, bh = b.get("w", 170), b.get("h", 92)
-            if a["x"] < b["x"] + bw and b["x"] < a["x"] + aw and a["y"] < b["y"] + bh and b["y"] < a["y"] + ah:
-                report.warn(where, f"노드가 겹칩니다: '{a['id']}' ↔ '{b['id']}'")
-
-    edge_by_id: dict[str, dict] = {}
-    for i, edge in enumerate(edges):
-        ew = f"{where}.stage.edges[{i}]"
-        if not isinstance(edge, dict):
-            report.err(ew, "엣지는 객체여야 합니다")
-            continue
-        ok = True
-        for key, kind in (("id", str), ("from", str), ("to", str)):
-            ok = report.req(edge, key, ew, kind) and ok
-        if not ok:
-            continue
-        eid = edge["id"]
-        if eid in edge_by_id:
-            report.err(ew, f"엣지 id 중복: {eid}")
-        edge_by_id[eid] = edge
-        for end in ("from", "to"):
-            if edge[end] not in node_by_id:
-                report.err(ew, f"{end}가 존재하지 않는 노드를 가리킵니다: {edge[end]!r}")
-        if edge["from"] == edge["to"]:
-            report.err(ew, "자기 자신을 가리키는 엣지입니다")
-        if edge.get("kind") is not None and edge["kind"] not in KINDS:
-            report.err(ew, f"kind는 {sorted(KINDS)} 중 하나여야 합니다")
-        curve = edge.get("curve")
-        if curve is not None:
-            pts = curve.get("c1"), curve.get("c2")
-            if not all(isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) for v in p) for p in pts):
-                report.err(ew, "curve.c1/c2는 [x, y] 숫자 쌍이어야 합니다")
+    node_by_id, edge_by_id = check_stage(data.get("stage"), f"{where}.stage", report)
 
     # 3) 메트릭 정의
     metric_ids: set[str] = set()
@@ -330,110 +237,7 @@ def check_lesson(path: pathlib.Path, where: str, report: Report, track: str | No
     if count and not 6 <= count <= 10:
         report.warn(f"{where}.steps", f"권장 스텝 수(6~10)를 벗어났습니다 (현재 {count}개)")
 
-    prev_states: dict[str, str] = {}
-    for i, step in enumerate(steps):
-        sw = f"{where}.steps[{i + 1}]"
-        if not isinstance(step, dict):
-            report.err(sw, "스텝은 객체여야 합니다")
-            continue
-        ok = True
-        for key, kind in (
-            ("n", int), ("title", str), ("subtitle", str), ("narrative", str),
-            ("keyIdea", str), ("nodes", dict), ("edges", dict), ("packets", list), ("metrics", dict),
-        ):
-            ok = report.req(step, key, sw, kind) and ok
-        if not ok:
-            continue
-
-        if step["n"] != i + 1:
-            report.err(sw, f"스텝 번호가 연속적이지 않습니다: n={step['n']} (기대값 {i + 1})")
-        for key in ("title", "narrative", "keyIdea"):
-            if not str(step[key]).strip():
-                report.err(sw, f"'{key}'가 비어 있습니다")
-        if "shortTitle" in step:
-            short_title = step["shortTitle"]
-            if not isinstance(short_title, str) or not 2 <= len(short_title.strip()) <= 16 or short_title.strip() != short_title or len(short_title.splitlines()) != 1:
-                report.err(sw, "shortTitle은 앞뒤 공백이나 줄바꿈 없이 2~16자여야 합니다")
-        if len(step["narrative"]) < 20:
-            report.err(sw, "narrative가 너무 짧습니다 (20자 이상)")
-
-        learn = step.get("learn", [])
-        if learn is not None:
-            if not isinstance(learn, list) or any(not isinstance(t, str) for t in learn):
-                report.err(sw, "learn은 문자열 배열이어야 합니다")
-            elif not 1 <= len(learn) <= 6:
-                report.err(sw, "learn은 1~6개 항목이어야 합니다")
-
-        seen_nodes: set[str] = set()
-        for nid, st in step["nodes"].items():
-            if nid not in node_by_id:
-                report.err(sw, f"존재하지 않는 노드 상태: {nid!r}")
-            if st not in STATES:
-                report.err(sw, f"노드 '{nid}'의 상태 {st!r}는 허용되지 않습니다 {sorted(STATES)}")
-            if nid in seen_nodes:
-                report.err(sw, f"노드 상태 중복 키: {nid}")
-            seen_nodes.add(nid)
-
-        for eid, st in step["edges"].items():
-            if eid not in edge_by_id:
-                report.err(sw, f"존재하지 않는 엣지 상태: {eid!r}")
-            if st not in STATES:
-                report.err(sw, f"엣지 '{eid}'의 상태 {st!r}는 허용되지 않습니다 {sorted(STATES)}")
-
-        missing = [nid for nid in node_by_id if nid not in step["nodes"]]
-        if missing and i == 0:
-            report.warn(sw, f"상태가 지정되지 않은 노드(이전 값 유지): {', '.join(missing[:6])}")
-
-        for j, packet in enumerate(step["packets"]):
-            pw = f"{sw}.packets[{j}]"
-            if not isinstance(packet, dict):
-                report.err(pw, "패킷은 객체여야 합니다")
-                continue
-            if packet.get("edge") not in edge_by_id:
-                report.err(pw, f"존재하지 않는 엣지를 가리킵니다: {packet.get('edge')!r}")
-            for key, lo, hi in (("count", 1, 10), ("duration", 300, 9000)):
-                value = packet.get(key)
-                if value is not None and (not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi):
-                    report.err(pw, f"{key}는 {lo}~{hi} 사이 정수여야 합니다")
-            if packet.get("direction") not in (None, "forward", "reverse"):
-                report.err(pw, "direction은 'forward' 또는 'reverse'여야 합니다")
-            if packet.get("color") not in ({None} | PACKET_COLORS):
-                report.err(pw, f"color는 {sorted(PACKET_COLORS)} 중 하나여야 합니다")
-
-        for mid, value in step["metrics"].items():
-            if mid not in metric_ids:
-                report.err(sw, f"정의되지 않은 메트릭: {mid!r}")
-            if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
-                report.err(sw, f"메트릭 '{mid}' 값은 0 이상의 숫자여야 합니다 (현재 {value!r})")
-        absent = [m for m in metric_ids if m not in step["metrics"]]
-        if absent:
-            report.warn(sw, f"값이 없는 메트릭: {', '.join(absent)}")
-
-        for nid in step.get("highlights", []) or []:
-            if nid not in node_by_id:
-                report.err(sw, f"highlight가 존재하지 않는 노드를 가리킵니다: {nid!r}")
-
-        for j, callout in enumerate(step.get("callouts", []) or []):
-            cw = f"{sw}.callouts[{j}]"
-            if not isinstance(callout, dict):
-                report.err(cw, "callout은 객체여야 합니다")
-                continue
-            if callout.get("node") not in node_by_id:
-                report.err(cw, f"존재하지 않는 노드를 가리킵니다: {callout.get('node')!r}")
-            if not isinstance(callout.get("text"), str) or not callout["text"].strip():
-                report.err(cw, "text가 비어 있습니다")
-
-        dwell = step.get("dwell")
-        if dwell is not None and (not isinstance(dwell, int) or isinstance(dwell, bool) or not 2500 <= dwell <= 30000):
-            report.err(sw, "dwell은 2500~30000 사이 정수여야 합니다")
-
-        # 1스텝 1변화 원칙 (경고)
-        if i > 0 and prev_states:
-            current = {nid: st for nid, st in step["nodes"].items() if st != "idle"}
-            if current == prev_states:
-                report.warn(sw, "이전 스텝과 노드 상태가 완전히 같습니다 (1스텝 1변화 원칙)")
-        prev_states = {nid: st for nid, st in step["nodes"].items() if st != "idle"}
-
+    check_steps(steps, f"{where}.steps", report, node_by_id, edge_by_id, metric_ids)
     report.lessons.append({"id": data.get("id"), "path": path, "steps": count})
 
 
@@ -538,6 +342,228 @@ def check_schema(report: Report, paths: list[pathlib.Path]) -> None:
         except Exception as exc:  # noqa: BLE001 - 검증 실패는 모두 보고
             report.err(str(path.relative_to(ROOT)), f"스키마 위반: {exc}")
 
+
+def check_stage(stage, where: str, report: Report) -> tuple[dict, dict]:
+    if not isinstance(stage, dict):
+        report.err(where, "stage는 객체여야 합니다")
+        return {}, {}
+    width = stage.get("width")
+    height = stage.get("height")
+    if not isinstance(width, int) or isinstance(width, bool) or width <= 0:
+        report.err(f"{where}", "width는 양의 정수여야 합니다")
+        width = 1400
+    if not isinstance(height, int) or isinstance(height, bool) or height <= 0:
+        report.err(f"{where}", "height는 양의 정수여야 합니다")
+        height = 760
+
+    nodes = stage.get("nodes")
+    edges = stage.get("edges")
+    if not isinstance(nodes, list):
+        report.err(f"{where}", "nodes 배열이 필요합니다")
+        nodes = []
+    if not isinstance(edges, list):
+        report.err(f"{where}", "edges 배열이 필요합니다")
+        edges = []
+
+    node_by_id: dict[str, dict] = {}
+    for i, node in enumerate(nodes):
+        nw = f"{where}.nodes[{i}]"
+        if not isinstance(node, dict):
+            report.err(nw, "노드는 객체여야 합니다")
+            continue
+        ok = True
+        for key, kind in (("id", str), ("label", str), ("icon", str), ("x", int), ("y", int)):
+            ok = report.req(node, key, nw, kind) and ok
+        if not ok:
+            continue
+        nid = node["id"]
+        if nid in node_by_id:
+            report.err(nw, f"노드 id 중복: {nid}")
+        node_by_id[nid] = node
+        if node["icon"] not in ICONS:
+            report.err(nw, f"지원하지 않는 icon: {node['icon']!r} (가능: {', '.join(sorted(ICONS))})")
+        if not str(node["label"]).strip():
+            report.err(nw, "label이 비어 있습니다")
+        w = node.get("w", 170)
+        h = node.get("h", 92)
+        if not isinstance(w, int) or isinstance(w, bool) or not 80 <= w <= 320:
+            report.err(nw, "w는 80~320 사이 정수여야 합니다")
+            w = 170
+        if not isinstance(h, int) or isinstance(h, bool) or not 52 <= h <= 160:
+            report.err(nw, "h는 52~160 사이 정수여야 합니다")
+            h = 92
+        if node["x"] < 0 or node["y"] < 0 or node["x"] + w > width or node["y"] + h > height:
+            report.err(nw, f"노드가 스테이지({width}×{height}) 밖으로 나갑니다: x={node['x']}, y={node['y']}, w={w}, h={h}")
+
+    # 노드 겹침 (경고)
+    node_list = list(node_by_id.values())
+    for i in range(len(node_list)):
+        for j in range(i + 1, len(node_list)):
+            a, b = node_list[i], node_list[j]
+            aw, ah = a.get("w", 170), a.get("h", 92)
+            bw, bh = b.get("w", 170), b.get("h", 92)
+            if a["x"] < b["x"] + bw and b["x"] < a["x"] + aw and a["y"] < b["y"] + bh and b["y"] < a["y"] + ah:
+                report.warn(where, f"노드가 겹칩니다: '{a['id']}' ↔ '{b['id']}'")
+
+    edge_by_id: dict[str, dict] = {}
+    for i, edge in enumerate(edges):
+        ew = f"{where}.edges[{i}]"
+        if not isinstance(edge, dict):
+            report.err(ew, "엣지는 객체여야 합니다")
+            continue
+        ok = True
+        for key, kind in (("id", str), ("from", str), ("to", str)):
+            ok = report.req(edge, key, ew, kind) and ok
+        if not ok:
+            continue
+        eid = edge["id"]
+        if eid in edge_by_id:
+            report.err(ew, f"엣지 id 중복: {eid}")
+        edge_by_id[eid] = edge
+        for end in ("from", "to"):
+            if edge[end] not in node_by_id:
+                report.err(ew, f"{end}가 존재하지 않는 노드를 가리킵니다: {edge[end]!r}")
+        if edge["from"] == edge["to"]:
+            report.err(ew, "자기 자신을 가리키는 엣지입니다")
+        if edge.get("kind") is not None and edge["kind"] not in KINDS:
+            report.err(ew, f"kind는 {sorted(KINDS)} 중 하나여야 합니다")
+        curve = edge.get("curve")
+        if curve is not None:
+            pts = curve.get("c1"), curve.get("c2")
+            if not all(isinstance(p, list) and len(p) == 2 and all(isinstance(v, (int, float)) for v in p) for p in pts):
+                report.err(ew, "curve.c1/c2는 [x, y] 숫자 쌍이어야 합니다")
+
+    return node_by_id, edge_by_id
+
+
+def check_opening(opening, where: str, report: Report) -> None:
+    if not isinstance(opening, dict):
+        report.err(where, "기술 도감에 움직이는 도입 장면이 필요합니다")
+        return
+    signal = opening.get("signal")
+    if not isinstance(signal, str) or not 4 <= len(signal.strip()) <= 32:
+        report.err(where, "signal은 무대에 표시할 4~32자의 결과여야 합니다")
+    scene = opening.get("scene")
+    if not isinstance(scene, dict):
+        report.err(where, "scene은 객체여야 합니다")
+        return
+    title = scene.get("title")
+    if not isinstance(title, str) or not 4 <= len(title.strip()) <= 24:
+        report.err(where, "scene.title은 4~24자여야 합니다")
+    nodes, edges = check_stage(opening.get("stage"), f"{where}.stage", report)
+    if not 2 <= len(nodes) <= 4 or not 1 <= len(edges) <= 4:
+        report.err(where, "도입은 노드 2~4개와 경로 1~4개로 구성합니다")
+    check_steps([{**scene, "n": 0, "metrics": {}}], f"{where}.scene", report, nodes, edges, set(), opening=True)
+
+
+def check_steps(steps: list, where: str, report: Report, node_by_id: dict, edge_by_id: dict,
+                metric_ids: set[str], opening: bool = False) -> None:
+    prev_states: dict[str, str] = {}
+    for i, step in enumerate(steps):
+        sw = where if opening else f"{where}[{i + 1}]"
+        expected = 0 if opening else i + 1
+        if not isinstance(step, dict):
+            report.err(sw, "스텝은 객체여야 합니다")
+            continue
+        ok = True
+        for key, kind in (
+            ("n", int), ("title", str), ("subtitle", str), ("narrative", str),
+            ("keyIdea", str), ("nodes", dict), ("edges", dict), ("packets", list), ("metrics", dict),
+        ):
+            ok = report.req(step, key, sw, kind) and ok
+        if not ok:
+            continue
+
+        if step["n"] != expected:
+            report.err(sw, f"스텝 번호가 연속적이지 않습니다: n={step['n']} (기대값 {expected})")
+        for key in ("title", "narrative", "keyIdea"):
+            if not str(step[key]).strip():
+                report.err(sw, f"'{key}'가 비어 있습니다")
+        if "shortTitle" in step:
+            short_title = step["shortTitle"]
+            if not isinstance(short_title, str) or not 2 <= len(short_title.strip()) <= 16 or short_title.strip() != short_title or len(short_title.splitlines()) != 1:
+                report.err(sw, "shortTitle은 앞뒤 공백이나 줄바꿈 없이 2~16자여야 합니다")
+        if len(step["narrative"]) < 20:
+            report.err(sw, "narrative가 너무 짧습니다 (20자 이상)")
+
+        learn = step.get("learn", None if opening else [])
+        if learn is not None:
+            if not isinstance(learn, list) or any(not isinstance(t, str) for t in learn):
+                report.err(sw, "learn은 문자열 배열이어야 합니다")
+            elif not 1 <= len(learn) <= 6:
+                report.err(sw, "learn은 1~6개 항목이어야 합니다")
+
+        seen_nodes: set[str] = set()
+        for nid, st in step["nodes"].items():
+            if nid not in node_by_id:
+                report.err(sw, f"존재하지 않는 노드 상태: {nid!r}")
+            if st not in STATES:
+                report.err(sw, f"노드 '{nid}'의 상태 {st!r}는 허용되지 않습니다 {sorted(STATES)}")
+            if nid in seen_nodes:
+                report.err(sw, f"노드 상태 중복 키: {nid}")
+            seen_nodes.add(nid)
+
+        for eid, st in step["edges"].items():
+            if eid not in edge_by_id:
+                report.err(sw, f"존재하지 않는 엣지 상태: {eid!r}")
+            if st not in STATES:
+                report.err(sw, f"엣지 '{eid}'의 상태 {st!r}는 허용되지 않습니다 {sorted(STATES)}")
+
+        missing = [nid for nid in node_by_id if nid not in step["nodes"]]
+        if missing and i == 0:
+            report.warn(sw, f"상태가 지정되지 않은 노드(이전 값 유지): {', '.join(missing[:6])}")
+
+        for j, packet in enumerate(step["packets"]):
+            pw = f"{sw}.packets[{j}]"
+            if not isinstance(packet, dict):
+                report.err(pw, "패킷은 객체여야 합니다")
+                continue
+            if packet.get("edge") not in edge_by_id:
+                report.err(pw, f"존재하지 않는 엣지를 가리킵니다: {packet.get('edge')!r}")
+            for key, lo, hi in (("count", 1, 10), ("duration", 300, 9000)):
+                value = packet.get(key)
+                if value is not None and (not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi):
+                    report.err(pw, f"{key}는 {lo}~{hi} 사이 정수여야 합니다")
+            if packet.get("direction") not in (None, "forward", "reverse"):
+                report.err(pw, "direction은 'forward' 또는 'reverse'여야 합니다")
+            if packet.get("color") not in ({None} | PACKET_COLORS):
+                report.err(pw, f"color는 {sorted(PACKET_COLORS)} 중 하나여야 합니다")
+
+        for mid, value in step["metrics"].items():
+            if mid not in metric_ids:
+                report.err(sw, f"정의되지 않은 메트릭: {mid!r}")
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+                report.err(sw, f"메트릭 '{mid}' 값은 0 이상의 숫자여야 합니다 (현재 {value!r})")
+        if opening and not step["packets"]:
+            report.err(sw, "도입 장면에는 움직이는 패킷이 하나 이상 필요합니다")
+        absent = [m for m in metric_ids if m not in step["metrics"]]
+        if absent:
+            report.warn(sw, f"값이 없는 메트릭: {', '.join(absent)}")
+
+        for nid in step.get("highlights", []) or []:
+            if nid not in node_by_id:
+                report.err(sw, f"highlight가 존재하지 않는 노드를 가리킵니다: {nid!r}")
+
+        for j, callout in enumerate(step.get("callouts", []) or []):
+            cw = f"{sw}.callouts[{j}]"
+            if not isinstance(callout, dict):
+                report.err(cw, "callout은 객체여야 합니다")
+                continue
+            if callout.get("node") not in node_by_id:
+                report.err(cw, f"존재하지 않는 노드를 가리킵니다: {callout.get('node')!r}")
+            if not isinstance(callout.get("text"), str) or not callout["text"].strip():
+                report.err(cw, "text가 비어 있습니다")
+
+        dwell = step.get("dwell")
+        if dwell is not None and (not isinstance(dwell, int) or isinstance(dwell, bool) or not 2500 <= dwell <= 30000):
+            report.err(sw, "dwell은 2500~30000 사이 정수여야 합니다")
+
+        # 1스텝 1변화 원칙 (경고)
+        if i > 0 and prev_states:
+            current = {nid: st for nid, st in step["nodes"].items() if st != "idle"}
+            if current == prev_states:
+                report.warn(sw, "이전 스텝과 노드 상태가 완전히 같습니다 (1스텝 1변화 원칙)")
+        prev_states = {nid: st for nid, st in step["nodes"].items() if st != "idle"}
 
 # ----------------------------------------------------------------------- main
 

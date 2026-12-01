@@ -3,10 +3,88 @@
   "title": "GHCR",
   "subtitle": "이미지 저장소 · 권한 · 태그 · Digest",
   "summary": "GHCR에 이미지를 올린 뒤 태그가 바뀔 때 두 서버가 다른 버전을 받는 상황을 따라갑니다. 숫자는 가상 예시의 이미지 수입니다.",
-  "usage": {
-    "why": "CI에서 만든 이미지를 보관해 서버마다 다시 빌드하지 않고 같은 산출물을 배포해요.",
-    "when": "GitHub에서 관리하는 프로젝트의 컨테이너 이미지를 팀이나 여러 환경에서 꺼내 쓸 때.",
-    "alternative": "이미 ECR 같은 레지스트리를 표준으로 쓰거나 로컬에서만 실행한다면 굳이 추가하지 않아요."
+  "opening": {
+    "signal": "같은 배포, 다른 이미지",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "revision",
+          "label": "같은 커밋",
+          "icon": "table",
+          "x": 80,
+          "y": 222,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "a",
+          "label": "서버 A",
+          "icon": "server",
+          "x": 614,
+          "y": 141,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "b",
+          "label": "서버 B",
+          "icon": "server",
+          "x": 614,
+          "y": 305,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "revision",
+          "to": "a",
+          "label": "이미지 A",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "revision",
+          "to": "b",
+          "label": "다른 이미지 B",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "서버마다 다시 빌드",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "두 배포 서버가 같은 커밋을 각자 빌드하지만 고정하지 않은 의존성 버전이 달라 서로 다른 이미지가 만들어집니다.",
+      "keyIdea": "서버가 여러 대라면 CI에서 한 번 만든 이미지를 레지스트리에 올려 같은 산출물을 내려받습니다.",
+      "nodes": {
+        "revision": "active",
+        "a": "ok",
+        "b": "error"
+      },
+      "edges": {
+        "path-1": "ok",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 1050,
+          "stagger": 1050,
+          "color": "ok"
+        },
+        {
+          "edge": "path-2",
+          "count": 1,
+          "duration": 2800,
+          "stagger": 2800,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 9,

@@ -3,10 +3,88 @@
   "title": "CI/CD",
   "subtitle": "Docker · GHCR · EKS 롤링 배포 · ALB 헬스체크",
   "summary": "git push 한 번이 사용자 요청을 받는 Pod까지 가는 길을 일곱 장면으로 따라갑니다. 이미지를 만들고 올리고, 준비되지 않은 Pod에 트래픽이 닿지 않게 하고, 실패한 배포를 부분에서 멈추는 순서를 봅니다. 수치는 설명을 위한 가상 예시입니다.",
-  "usage": {
-    "why": "테스트와 배포를 표준화해 누락을 줄이고 어떤 변경이 나갔는지 추적해요.",
-    "when": "변경이 자주 나가거나 여러 사람이 같은 절차로 배포해야 할 때.",
-    "alternative": "초기에는 CI로 테스트부터 자동화하고, 검증·롤백이 준비될 때까지 운영 배포는 수동으로 승인해도 돼요."
+  "opening": {
+    "signal": "검증 안 된 코드가 운영에 도착",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "dev",
+          "label": "개발자",
+          "icon": "user",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "host",
+          "label": "운영 서버",
+          "icon": "server",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "users",
+          "label": "사용자",
+          "icon": "user",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "dev",
+          "to": "host",
+          "label": "테스트 생략",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "host",
+          "to": "users",
+          "label": "오류 응답",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "수동 배포 한 번의 누락",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "개발자가 테스트와 업로드를 수동으로 진행합니다. 한 번 테스트를 건너뛴 결과를 운영 서버에 올리자 새 버전이 오류를 내기 시작합니다.",
+      "keyIdea": "변경을 자주 내보낼수록 테스트 통과와 배포를 같은 파이프라인에서 강제합니다.",
+      "nodes": {
+        "dev": "active",
+        "host": "warn",
+        "users": "error"
+      },
+      "edges": {
+        "path-1": "warn",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 2500,
+          "stagger": 2500,
+          "color": "warn"
+        },
+        {
+          "edge": "path-2",
+          "count": 3,
+          "duration": 2800,
+          "stagger": 933,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 14,

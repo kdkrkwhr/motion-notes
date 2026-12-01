@@ -1360,15 +1360,26 @@ function layoutShot(shot, compact){
  return {width,height,byId};
 }
 
-function render(lesson, step, idx, playTransition){
+function layoutOpening(stage, compact) {
+ const width=compact?560:850, height=compact?628:480;
+ const byId=Object.create(null);
+ for(const node of stage.nodes){
+   const {x,y}=helpers.nodeCenter(node);
+   byId[node.id]=[width*(.04+.92*x/stage.width),height*(.10+.80*y/stage.height)];
+ }
+ return {width,height,byId};
+}
+function render(lesson, step, idx, playTransition, opening){
  const compact=mobile.matches;
  custom=usesUrlScenes(lesson);
  const board=storyboards[lesson.id];
- const shot=board?.shots.length===lesson.steps.length?board.shots[idx]:null;
+ const shot=!opening&&board?.shots.length===lesson.steps.length?board.shots[idx]:null;
  const atlas=window.MotionNotesAtlas;
- const theme=shot&&atlas?.theme(lesson.id);
+ const theme=(shot||opening)&&atlas?.theme(lesson.id) || (opening?{
+   id:lesson.id,bg:"#18273a",colors:["#a4c8fb","#8edcd2","#ffc37c","#a3bbd3"],payload:"signal",focus:[]
+ }:null);
  atlasShot=!!theme;
- const layout=shot?(theme?atlas.layout(shot,compact,theme,idx):layoutShot(shot,compact)):null;
+ const layout=opening?layoutOpening(lesson.stage,compact):shot?(theme?atlas.layout(shot,compact,theme,idx):layoutShot(shot,compact)):null;
  directed=Boolean(layout);
  const W=layout?.width??(custom?(compact?560:850):lesson.stage.width);
  const H=layout?.height??(custom?(compact?610:432):lesson.stage.height);
@@ -1380,7 +1391,7 @@ function render(lesson, step, idx, playTransition){
  shotWidth=W;shotHeight=H;
  const old=sceneCompact===compact&&lessonId===lesson.id?projected:Object.create(null);
  projected=Object.create(null);
- const to=Object.create(null),from=Object.create(null),now=performance.now(), moving=playTransition&&!reduce.matches&&lessonId===lesson.id;
+ const to=Object.create(null),from=Object.create(null),now=performance.now(), moving=!reduce.matches&&(opening||playTransition&&lessonId===lesson.id);
  const packetEdges=new Set((step.packets||[]).map(packet=>packet.edge));
  const traffic=new Set(lesson.stage.edges.filter(e=>packetEdges.has(e.id)).flatMap(e=>[e.from,e.to]));
  anchors=Object.create(null);
@@ -1396,7 +1407,7 @@ function render(lesson, step, idx, playTransition){
    let ratio=shown?1:.82;
    if(directed){
      opacity=shown?(focus?1:.65):0;
-     ratio=shown?(shot[2]?.[n.id]??(focus?1.04:.88))*(theme?(compact?1.11:1.16):1):.80;
+     ratio=shown?(shot?.[2]?.[n.id]??(focus?1.04:.88))*(theme&&!opening?(compact?1.11:1.16):1):.80;
    }else if(!custom){
      opacity=focus?1:state==='idle'?.26:.88;
      ratio=baseScale*(focus?1.08:state==='idle'?.82:1);
@@ -1419,7 +1430,9 @@ function render(lesson, step, idx, playTransition){
  tween=moving?{from,to,start:now,duration:720}:null;
  svg.setAttribute('viewBox',(custom||directed)?'0 0 '+W+' '+H:'-30 -38 '+(W+60)+' '+(H+86));
  let out='<title>'+esc(step.title)+' · 입체 요청 흐름</title><defs>'+artDefs()+(theme?atlas.defs(theme):"")+'<pattern id="iso-grid-pattern" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M0 11L22 0 44 11 22 22Z" fill="none" stroke="#92add7" stroke-opacity=".15"/></pattern></defs>'+(theme?atlas.panel(theme,W,H):"")+'<rect class="iso-grid" x="-30" y="-38" width="'+(W+60)+'" height="'+(H+86)+'" fill="url(#iso-grid-pattern)"/>';
- if(theme){
+ if(opening){
+   out+=helpers.openingLabels(opening.signal,step.title,W,H,true);
+ }else if(theme){
    out+=atlas.heading(theme,idx,compact,esc)+atlas.details(theme,idx,W,H,compact);
    out+='<text class="iso-caption" x="'+(W/2)+'" y="'+(H-18)+'" text-anchor="middle" font-size="'+(compact?17:15)+'" font-weight="730" fill="'+theme.colors[0]+'">'+esc(shot[1])+'</text>';
  }else if(shot){
@@ -1431,7 +1444,7 @@ function render(lesson, step, idx, playTransition){
  out+=lesson.stage.edges.map(e=>{
    const st=(step.edges||{})[e.id]||'idle',active=packetEdges.has(e.id);
    // Labels live in their own layer above the nodes so a node illustration never covers them.
-   if(active && e.label) labelOut+='<g class="iso-label" data-label="'+esc(e.id)+'"><rect class="route-pill" rx="7" fill="#0e1a29" fill-opacity=".94" stroke="'+(shot&&st!=='warn'&&st!=='error'?accent:stateColor(st))+'" stroke-opacity=".5" stroke-width="1" width="0" height="0"/>'+
+   if((active||opening) && e.label) labelOut+='<g class="iso-label" data-label="'+esc(e.id)+'"><rect class="route-pill" rx="7" fill="#0e1a29" fill-opacity=".94" stroke="'+(shot&&st!=='warn'&&st!=='error'?accent:stateColor(st))+'" stroke-opacity=".5" stroke-width="1" width="0" height="0"/>'+
      '<text font-size="'+(compact?17:12)+'" text-anchor="middle" fill="#e4eeff" stroke="#0e1a29" stroke-width="4" paint-order="stroke">'+esc(e.label)+'</text></g>';
    return '<g data-route="'+esc(e.id)+'"><path class="route" fill="none" stroke="'+(shot&&active&&st!=='warn'&&st!=='error'?accent:stateColor(st))+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/></g>';
  }).join('');

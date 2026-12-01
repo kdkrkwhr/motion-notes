@@ -3,10 +3,88 @@
   "title": "DuckDB",
   "subtitle": "한 건의 주문과 한 달의 매출은 읽는 방식이 다르다",
   "summary": "가상의 주문 테이블을 하나씩 바꿔 읽습니다. 칼럼 선택, 행 그룹 건너뛰기, 묶음 연산이 각기 다른 일을 줄이는 과정을 살펴봅니다.",
-  "usage": {
-    "why": "파일이나 테이블의 많은 행을 분석용 SQL로 읽고 집계해요.",
-    "when": "Parquet·CSV를 노트북이나 배치에서 직접 조회해 리포트를 만들 때.",
-    "alternative": "주문 상태를 여러 서버에서 수정하는 운영 DB가 목적이라면 PostgreSQL 같은 OLTP DB부터 봐요."
+  "opening": {
+    "signal": "집계가 거래와 자원을 다툰다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "api",
+          "label": "주문 API",
+          "icon": "server",
+          "x": 76,
+          "y": 141,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "sql",
+          "label": "리포트 집계",
+          "icon": "table",
+          "x": 76,
+          "y": 305,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "tx",
+          "label": "거래 DB",
+          "icon": "database",
+          "x": 622,
+          "y": 222,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "api",
+          "to": "tx",
+          "label": "주문 한 건",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "sql",
+          "to": "tx",
+          "label": "기간 전체 스캔",
+          "kind": "sync"
+        }
+      ]
+    },
+    "scene": {
+      "title": "리포트와 주문이 같은 DB로",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "주문 API가 몇 행을 수정하는 동안 분석가는 오랜 기간의 주문을 한꺼번에 읽습니다. 운영 DB를 함께 쓰니 리포트가 거래 처리와 자원을 두고 경쟁합니다.",
+      "keyIdea": "파일이나 사본으로 충분한 배치 분석이라면 운영 DB를 떠나 DuckDB에서 집계해 볼 수 있습니다.",
+      "nodes": {
+        "api": "ok",
+        "sql": "active",
+        "tx": "warn"
+      },
+      "edges": {
+        "path-1": "ok",
+        "path-2": "warn"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 1050,
+          "stagger": 1050,
+          "color": "ok"
+        },
+        {
+          "edge": "path-2",
+          "count": 5,
+          "duration": 2500,
+          "stagger": 500,
+          "color": "warn"
+        }
+      ]
+    }
   },
   "level": "beginner",
   "minutes": 8,

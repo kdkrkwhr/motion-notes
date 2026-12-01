@@ -3,10 +3,88 @@
   "title": "F1 검사",
   "subtitle": "고정 Holdout · Precision · Recall · 임곗값",
   "summary": "가상 문서의 정답 조건 10개와 오답 후보 10개를 그대로 두고 임곗값만 바꾼다. 카드와 본문에 나오는 숫자는 이 예제에서 계산한 값이며 운영 성능은 아니다.",
-  "usage": {
-    "why": "잘못 뽑은 항목과 놓친 항목을 Precision·Recall과 함께 비교해요.",
-    "when": "정답이 표시된 분류·추출 평가셋에서 모델이나 임곗값을 비교할 때.",
-    "alternative": "누락과 오탐 비용이 크게 다르거나 생성 답변의 근거를 평가한다면 F1만으로 판단하지 않아요."
+  "opening": {
+    "signal": "찾아야 할 사례를 하나도 못 찾음",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "scores",
+          "label": "전체 100건",
+          "icon": "table",
+          "x": 80,
+          "y": 222,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "correct",
+          "label": "음성 90건",
+          "icon": "tray",
+          "x": 614,
+          "y": 141,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "missed",
+          "label": "양성 10건",
+          "icon": "tray",
+          "x": 614,
+          "y": 305,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "scores",
+          "to": "correct",
+          "label": "음성 판정",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "scores",
+          "to": "missed",
+          "label": "모두 누락",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "정확도 90%의 함정",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "예시 100건 중 양성이 10건인데 모델이 전부 음성으로 분류합니다. 정확도는 90%지만 실제 양성 10건을 전부 놓쳤습니다.",
+      "keyIdea": "오탐과 누락을 함께 봐야 하는 분류·추출에서는 Precision, Recall과 F1을 같이 확인합니다.",
+      "nodes": {
+        "scores": "active",
+        "correct": "ok",
+        "missed": "error"
+      },
+      "edges": {
+        "path-1": "ok",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 5,
+          "duration": 1050,
+          "stagger": 210,
+          "color": "ok"
+        },
+        {
+          "edge": "path-2",
+          "count": 2,
+          "duration": 2800,
+          "stagger": 1400,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 8,

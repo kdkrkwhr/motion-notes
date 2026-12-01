@@ -3,10 +3,88 @@
   "title": "Nginx",
   "subtitle": "정적 파일 · 리버스 프록시 · 요청 분산 · TLS",
   "summary": "Nginx가 같은 입구에서 정적 파일과 API를 어떻게 구분하는지 살펴보고, 여러 백엔드 분산과 TLS 종료, 502와 504의 차이를 가상의 요청으로 비교합니다.",
-  "usage": {
-    "why": "요청을 한 입구에서 받아 정적 파일은 직접 제공하고 API는 백엔드로 보내요.",
-    "when": "같은 도메인에서 경로별 라우팅, 정적 파일 제공 또는 TLS 종료가 필요할 때.",
-    "alternative": "관리형 CDN·로드밸런서가 필요한 역할을 이미 맡고 있다면 프록시를 하나 더 둘 필요는 없어요."
+  "opening": {
+    "signal": "한 도메인에서 경로를 나눠야 한다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "browser",
+          "label": "브라우저",
+          "icon": "phone",
+          "x": 80,
+          "y": 222,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "files",
+          "label": "정적 파일",
+          "icon": "table",
+          "x": 614,
+          "y": 141,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "a",
+          "label": "백엔드 A",
+          "icon": "server",
+          "x": 614,
+          "y": 305,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "browser",
+          "to": "files",
+          "label": "HTML 받기",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "browser",
+          "to": "a",
+          "label": "이전 주소 요청",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "브라우저에 다른 주소 두 개",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "브라우저가 화면 파일과 API를 서로 다른 주소에서 직접 가져옵니다. API가 옮겨지면 브라우저가 알고 있는 주소도 바뀌어 기존 요청이 실패합니다.",
+      "keyIdea": "파일과 API를 같은 도메인에서 경로로 나누려면 앞단 프록시로 입구를 고정할 수 있습니다.",
+      "nodes": {
+        "browser": "active",
+        "files": "ok",
+        "a": "error"
+      },
+      "edges": {
+        "path-1": "ok",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 1050,
+          "stagger": 1050,
+          "color": "ok"
+        },
+        {
+          "edge": "path-2",
+          "count": 2,
+          "duration": 2800,
+          "stagger": 1400,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "beginner",
   "minutes": 9,

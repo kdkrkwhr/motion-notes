@@ -3,10 +3,81 @@
   "title": "Local LLM",
   "subtitle": "Loopback · 스트리밍 · 요청 제한 · 도구 권한",
   "summary": "가상 문서 도우미로 로컬 모델의 추론과 에이전트의 도구 실행을 분리한다. 카드는 현재 장면의 교육용 확인 번호와 해당 순간의 예시 실행 개수를 나타낸다.",
-  "usage": {
-    "why": "모델 추론을 직접 운영해 데이터 경로와 모델 실행 환경을 통제해요.",
-    "when": "폐쇄망·오프라인 요구가 있거나 모델 버전과 서빙 설정을 직접 관리해야 할 때.",
-    "alternative": "외부 API 사용이 가능하고 초기 검증 속도가 중요하다면 GPU를 직접 운영하기 전에 API로 검증해요."
+  "opening": {
+    "signal": "외부 API에 요청할 수 없다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "person",
+          "label": "사용자",
+          "icon": "user",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "boundary",
+          "label": "망 경계",
+          "icon": "shield",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "remote",
+          "label": "외부 모델",
+          "icon": "cloud",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "person",
+          "to": "boundary",
+          "label": "내부 문서",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "boundary",
+          "to": "remote",
+          "label": "외부 전송 차단",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "외부 연결이 막힌 환경",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "내부 사용자가 문서 도우미를 열지만, 추론 서버가 회사망 밖에 있어 네트워크 정책상 문서가 넘어갈 수 없습니다. 요청은 경계에서 멈춥니다.",
+      "keyIdea": "망 밖으로 입력을 내보낼 수 없다면 허용된 내부 환경에 모델과 추론 런타임을 둡니다.",
+      "nodes": {
+        "person": "active",
+        "boundary": "error",
+        "remote": "idle"
+      },
+      "edges": {
+        "path-1": "warn",
+        "path-2": "idle"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 2500,
+          "stagger": 2500,
+          "color": "warn"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 8,

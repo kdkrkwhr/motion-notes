@@ -3,10 +3,88 @@
   "title": "트랜잭션",
   "subtitle": "PostgreSQL에서 스냅샷·갱신·직렬화 실패 비교",
   "summary": "가상 좌석과 당직표를 예로 SQL 표준의 허용 범위와 PostgreSQL 구현을 구분합니다. 수치는 재현 시나리오의 예시이며 벤치마크가 아닙니다.",
-  "usage": {
-    "why": "동시 요청이 서로의 변경을 언제 읽는지 제어해 데이터 규칙이 깨지는 일을 줄여요.",
-    "when": "재고 차감·좌석 배정처럼 동시에 같은 데이터를 조회하고 변경할 때.",
-    "alternative": "DB의 기본 격리와 제약·원자적 쿼리로 보호할 수 있다면 격리 수준부터 높이지 않아요."
+  "opening": {
+    "signal": "둘 다 남은 자리를 1로 읽었다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "ta",
+          "label": "예약 A",
+          "icon": "user",
+          "x": 76,
+          "y": 141,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "tb",
+          "label": "예약 B",
+          "icon": "user",
+          "x": 76,
+          "y": 305,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "row",
+          "label": "남은 자리 1",
+          "icon": "database",
+          "x": 622,
+          "y": 222,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "ta",
+          "to": "row",
+          "label": "가능하다고 읽음",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "tb",
+          "to": "row",
+          "label": "가능하다고 읽음",
+          "kind": "sync"
+        }
+      ]
+    },
+    "scene": {
+      "title": "두 요청이 마지막 자리 조회",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "두 예약 요청이 거의 동시에 같은 좌석을 읽고 모두 남았다고 판단합니다. 이 읽기만 믿고 저장하면 같은 자리를 두 번 확정하려고 시도합니다.",
+      "keyIdea": "공유 데이터를 동시에 바꿀 때 격리 수준만 믿지 말고 조건부 갱신과 제약으로 업무 규칙을 검증합니다.",
+      "nodes": {
+        "ta": "active",
+        "tb": "active",
+        "row": "error"
+      },
+      "edges": {
+        "path-1": "warn",
+        "path-2": "warn"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 1,
+          "duration": 2500,
+          "stagger": 2500,
+          "color": "warn"
+        },
+        {
+          "edge": "path-2",
+          "count": 1,
+          "duration": 2500,
+          "stagger": 2500,
+          "color": "warn"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 10,

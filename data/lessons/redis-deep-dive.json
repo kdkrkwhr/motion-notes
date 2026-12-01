@@ -3,10 +3,88 @@
   "title": "Redis",
   "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
   "summary": "캐시를 붙이면 조회는 빨라지지만, 그 순간부터 '언제 낡는가'를 관리해야 합니다. 캐시 미스 경로와 만료 폭주, 재계산 잠금, 쓰기 순서, LRU eviction까지 일곱 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
-  "usage": {
-    "why": "공유 메모리 데이터로 반복 DB 조회를 줄이거나 만료되는 상태를 관리해요.",
-    "when": "DB 조회가 실제 병목이거나 여러 앱 인스턴스가 세션·TTL 카운터를 공유할 때.",
-    "alternative": "DB 쿼리·인덱스로 충분하거나 최신성이 최우선이면 먼저 DB만으로 해결해요."
+  "opening": {
+    "signal": "반복 조회가 DB에 몰린다",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "shopper",
+          "label": "사용자",
+          "icon": "user",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "api",
+          "label": "상품 API",
+          "icon": "server",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "db",
+          "label": "원본 DB",
+          "icon": "database",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "shopper",
+          "to": "api",
+          "label": "같은 상품 조회",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "api",
+          "to": "db",
+          "label": "매번 DB 조회",
+          "kind": "sync"
+        }
+      ]
+    },
+    "scene": {
+      "title": "같은 상품을 계속 읽는다",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "인기 상품에 조회가 몰리면 API는 같은 상품 정보를 요청마다 DB에서 다시 가져옵니다. 변경이 드문데도 똑같은 읽기가 쌓여 응답이 느려집니다.",
+      "keyIdea": "반복 읽기가 실제 병목이고 짧은 데이터 지연을 허용할 때 캐시를 검토합니다.",
+      "nodes": {
+        "shopper": "active",
+        "api": "warn",
+        "db": "error"
+      },
+      "edges": {
+        "path-1": "active",
+        "path-2": "warn"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 5,
+          "duration": 1500,
+          "stagger": 300,
+          "color": "accent"
+        },
+        {
+          "edge": "path-2",
+          "count": 7,
+          "duration": 2500,
+          "stagger": 357,
+          "color": "warn"
+        }
+      ]
+    }
   },
   "level": "intermediate",
   "minutes": 13,

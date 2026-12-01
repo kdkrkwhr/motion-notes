@@ -3,10 +3,88 @@
   "title": "LoRA 학습·서빙",
   "subtitle": "프롬프트의 한계에서 vLLM 연속 배칭 · 동적 어댑터까지 8장면",
   "summary": "프롬프트만으로 도메인 형식을 지키려던 시도가 어디서 무너지는지, LoRA 학습이 무엇을 바꾸는지, vLLM이 처리량을 어떻게 끌어올리는지 따라간다. VRAM 사이징, 어댑터 키 검증, Thinking 토큰 분리, 독립 평가까지 한 줄씩 붙여 간다.",
-  "usage": {
-    "why": "LoRA는 전체 가중치를 다시 학습하는 부담을 줄이고, vLLM은 추론 요청을 모아 처리해요.",
-    "when": "도메인별 행동을 어댑터로 학습하고, 동시 요청을 받아 서빙해야 할 때.",
-    "alternative": "학습 없이 요구를 충족하면 LoRA는 생략하고, 소량 실험은 더 단순한 서빙부터 써요."
+  "opening": {
+    "signal": "응답이 왔지만 파싱은 실패",
+    "stage": {
+      "width": 900,
+      "height": 520,
+      "nodes": [
+        {
+          "id": "client",
+          "label": "서비스",
+          "icon": "server",
+          "x": 65,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "base",
+          "label": "베이스 모델",
+          "icon": "chip",
+          "x": 360,
+          "y": 174,
+          "w": 190,
+          "h": 102
+        },
+        {
+          "id": "parser",
+          "label": "응답 파서",
+          "icon": "table",
+          "x": 655,
+          "y": 244,
+          "w": 190,
+          "h": 102
+        }
+      ],
+      "edges": [
+        {
+          "id": "path-1",
+          "from": "client",
+          "to": "base",
+          "label": "JSON 요청",
+          "kind": "sync"
+        },
+        {
+          "id": "path-2",
+          "from": "base",
+          "to": "parser",
+          "label": "필수 필드 누락",
+          "kind": "error"
+        }
+      ]
+    },
+    "scene": {
+      "title": "프롬프트만으로 부족할 때",
+      "subtitle": "기술을 쓰기 전",
+      "narrative": "서비스가 특정 형식으로 출력하라고 지시하지만, 모델이 설명을 붙이거나 필드를 빼먹으면 결과를 저장할 수 없습니다. 문제를 재현하려면 먼저 실패 예시를 모아야 합니다.",
+      "keyIdea": "형식·행동 오류가 반복되면 LoRA 학습을 비교하고, 동시 요청 처리는 vLLM 같은 서빙 계층에서 따로 검증합니다.",
+      "nodes": {
+        "client": "active",
+        "base": "warn",
+        "parser": "error"
+      },
+      "edges": {
+        "path-1": "active",
+        "path-2": "error"
+      },
+      "packets": [
+        {
+          "edge": "path-1",
+          "count": 2,
+          "duration": 1500,
+          "stagger": 750,
+          "color": "accent"
+        },
+        {
+          "edge": "path-2",
+          "count": 2,
+          "duration": 2800,
+          "stagger": 1400,
+          "color": "error"
+        }
+      ]
+    }
   },
   "level": "advanced",
   "minutes": 15,
