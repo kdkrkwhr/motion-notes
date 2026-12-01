@@ -27,6 +27,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "data" / "catalog.json"
 LESSON_DIR = ROOT / "data" / "lessons"
 SCHEMA = ROOT / "schema" / "lesson.schema.json"
+GLOSSARY = ROOT / "data" / "glossary.json"
 
 STATES = {"idle", "active", "warn", "error", "ok"}
 LEVELS = {"beginner", "intermediate", "advanced"}
@@ -420,6 +421,89 @@ def check_lesson(path: pathlib.Path, where: str, report: Report) -> None:
     report.lessons.append({"id": data.get("id"), "path": path, "steps": count})
 
 
+# ------------------------------------------------------------------ glossary
+
+def check_glossary(report: Report, lessons: dict[str, int], enabled: bool = True) -> None:
+    """data/glossary.json — 용어 참조 무결성 검사.
+
+    lessons: {lessonId: step count} (카탈로그에 등록된 레슨만)
+    """
+    where = "data/glossary.json"
+    if not GLOSSARY.exists():
+        if enabled:
+            report.err(where, "용어 사전 파일이 없습니다 (뷰어의 '용어 사전' 버튼이 숨겨집니다)")
+        return
+    data = load_json(GLOSSARY, report, where)
+    if data is None:
+        return
+    if not report.req(data, "terms", where, list, "목록"):
+        return
+    if not data["terms"]:
+        report.warn(where, "용어가 하나도 없습니다")
+    if "version" in data and not isinstance(data["version"], int):
+        report.err(where, "version은 정수여야 합니다")
+    if "updated" in data and not isinstance(data["updated"], str):
+        report.err(where, "updated는 문자열이어야 합니다")
+
+    seen_terms: dict[str, int] = {}
+    covered: dict[str, set[int]] = {}
+    for i, term in enumerate(data["terms"]):
+        tw = f"{where}.terms[{i}]"
+        if not isinstance(term, dict):
+            report.err(tw, "용어 항목은 객체여야 합니다")
+            continue
+        ok = True
+        for key, kind, label in (("term", str, "용어"), ("shortDef", str, "한 줄 설명"), ("detail", str, "설명")):
+            ok = report.req(term, key, tw, kind, label) and ok
+        if not ok:
+            continue
+        name = term["term"].strip()
+        if not name:
+            report.err(tw, "'term'이 비어 있습니다")
+            continue
+        key = name.lower()
+        if key in seen_terms:
+            report.err(tw, f"용어 중복: {name!r} (terms[{seen_terms[key]}])")
+        else:
+            seen_terms[key] = i
+        if len(term["shortDef"].strip()) < 4:
+            report.err(tw, "shortDef가 너무 짧습니다 (4자 이상)")
+        if len(term["shortDef"]) > 90:
+            report.warn(tw, f"shortDef가 깁니다 ({len(term['shortDef'])}자) — 한 줄로 줄여 주세요")
+        if len(term["detail"].strip()) < 10:
+            report.err(tw, "detail이 너무 짧습니다 (10자 이상)")
+        if not isinstance(term.get("aliases", []), list) or any(not isinstance(a, str) for a in term.get("aliases", [])):
+            report.err(tw, "aliases는 문자열 배열이어야 합니다")
+
+        refs = term.get("lessons")
+        if not isinstance(refs, list) or not refs:
+            report.err(tw, "'lessons'는 최소 1개 이상의 레슨·스텝 참조여야 합니다")
+            continue
+        seen_refs: set[tuple[str, int]] = set()
+        for j, ref in enumerate(refs):
+            rw = f"{tw}.lessons[{j}]"
+            if not isinstance(ref, dict):
+                report.err(rw, "참조는 {lessonId, step} 객체여야 합니다")
+                continue
+            lid = ref.get("lessonId")
+            step = ref.get("step")
+            if lid not in lessons:
+                report.err(rw, f"카탈로그에 없는 레슨을 가리킵니다: {lid!r}")
+                continue
+            if not isinstance(step, int) or isinstance(step, bool) or not 1 <= step <= lessons[lid]:
+                report.err(rw, f"{lid}의 스텝 범위를 벗어났습니다: step={step!r} (1~{lessons[lid]})")
+                continue
+            if (lid, step) in seen_refs:
+                report.err(rw, f"같은 레슨·스텝이 중복됩니다: {lid}/{step}")
+            seen_refs.add((lid, step))
+            covered.setdefault(lid, set()).add(step)
+
+    for lid, total in lessons.items():
+        missing = [n for n in range(1, total + 1) if n not in covered.get(lid, set())]
+        if missing:
+            report.warn(where, f"{lid} 스텝 {', '.join(map(str, missing))}에 연결된 용어가 없습니다")
+
+
 # ----------------------------------------------------------------- schema check
 
 def check_schema(report: Report, paths: list[pathlib.Path]) -> None:
@@ -466,6 +550,11 @@ def main(argv: list[str]) -> int:
         for path in sorted(LESSON_DIR.glob("*.json")):
             if path.resolve() not in listed:
                 report.warn(str(path.relative_to(ROOT)), "카탈로그에 등록되지 않은 레슨입니다")
+        step_counts: dict[str, int] = {}
+        for item in catalog_entries:
+            data = load_json(item["path"], report, str(item["path"])) or {}
+            step_counts[item["entry"]["id"]] = len(data.get("steps") or [])
+        check_glossary(report, step_counts)
         paths = [item["path"] for item in catalog_entries]
         if paths:
             check_schema(report, paths)
@@ -476,6 +565,12 @@ def main(argv: list[str]) -> int:
         print(paint("ERROR ", "31") + paint(f"{where}: {msg}", "31"))
 
     print()
+    if GLOSSARY.exists():
+        try:
+            terms = json.loads(GLOSSARY.read_text(encoding="utf-8")).get("terms", [])
+            print("용어 " + paint(str(len(terms)), "36") + "개 · data/glossary.json")
+        except Exception:  # noqa: BLE001
+            pass
     if report.lessons:
         total_steps = sum(l["steps"] for l in report.lessons)
         print("레슨 " + paint(str(len(report.lessons)), "36") + f"개 · 스텝 {total_steps}개")

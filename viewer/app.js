@@ -71,7 +71,10 @@
     metricEls: {},
     cache: {},
     embedded: false,
-    lastTs: 0
+    lastTs: 0,
+    glossary: null,
+    glossaryIndex: {},
+    glossaryReturn: null
   };
 
   var els = {};
@@ -299,6 +302,7 @@
     var step = currentStep();
     renderCurrentStage(!rebuildMetrics);
     renderInfo(step);
+    renderStepTerms(step);
     renderDots();
     updateControls();
     if (state.playing) restartAutoplay();
@@ -885,6 +889,155 @@
     }
   }
 
+  /* ------------------------------------------------------------- glossary */
+
+  function loadGlossary() {
+    var inline = window.__ILS_GLOSSARY__;
+    if (inline && inline.terms) {
+      state.glossary = inline;
+      buildGlossaryIndex();
+      return Promise.resolve(inline);
+    }
+    return fetch("data/glossary.json?v=" + DATA_VERSION, { cache: "no-cache" })
+      .then(function (res) {
+        if (!res.ok) throw new Error("data/glossary.json (" + res.status + ")");
+        return res.json();
+      })
+      .then(function (json) {
+        state.glossary = json;
+        buildGlossaryIndex();
+        return json;
+      })
+      .catch(function (err) {
+        console.warn("용어 사전을 불러오지 못했습니다:", err && err.message);
+        state.glossary = null;
+        if (els.glossaryBtn) els.glossaryBtn.hidden = true;
+        return null;
+      });
+  }
+
+  function buildGlossaryIndex() {
+    var index = {};
+    ((state.glossary && state.glossary.terms) || []).forEach(function (term) {
+      (term.lessons || []).forEach(function (ref) {
+        var key = ref.lessonId + ":" + ref.step;
+        if (!index[key]) index[key] = [];
+        index[key].push(term);
+      });
+    });
+    state.glossaryIndex = index;
+    return index;
+  }
+
+  function stepTerms(step) {
+    if (!state.lesson || !state.glossaryIndex) return [];
+    return state.glossaryIndex[state.lesson.id + ":" + step.n] || [];
+  }
+
+  function renderStepTerms(step) {
+    if (!els.stepTerms) return;
+    var terms = stepTerms(step);
+    els.stepTerms.hidden = !terms.length;
+    if (!terms.length) { els.stepTermList.innerHTML = ""; return; }
+    var prefix = "term-" + state.lesson.id + "-" + step.n;
+    els.stepTermList.innerHTML = terms.map(function (term, i) {
+      var popId = prefix + "-" + i;
+      return '<div class="term-wrap">' +
+        '<button type="button" class="term-chip" data-term="' + esc(term.term) + '" aria-expanded="false" aria-controls="' + esc(popId) + '">' +
+          '<span class="tc-term">' + esc(term.term) + '</span><span class="tc-plus" aria-hidden="true">+</span>' +
+        '</button>' +
+        '<div class="term-pop" id="' + esc(popId) + '" hidden>' +
+          '<p class="tp-short">' + esc(term.shortDef) + '</p>' +
+          '<p class="tp-detail">' + esc(term.detail) + '</p>' +
+          '<button type="button" class="tp-link" data-glossary-term="' + esc(term.term) + '">용어 사전에서 크게 보기 →</button>' +
+        '</div></div>';
+    }).join("");
+
+    $all(".term-chip", els.stepTermList).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var pop = document.getElementById(btn.getAttribute("aria-controls"));
+        var open = btn.getAttribute("aria-expanded") === "true";
+        btn.setAttribute("aria-expanded", String(!open));
+        btn.classList.toggle("on", !open);
+        if (pop) pop.hidden = open;
+      });
+    });
+    $all("[data-glossary-term]", els.stepTermList).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openGlossary(btn.getAttribute("data-glossary-term"));
+      });
+    });
+  }
+
+  function lessonLabel(lessonId) {
+    var found = findLessonEntry(lessonId);
+    return found ? found.lesson.title : lessonId;
+  }
+
+  function renderGlossaryList(query) {
+    if (!state.glossary) return;
+    var q = String(query || "").trim().toLowerCase();
+    var all = state.glossary.terms || [];
+    var terms = all.filter(function (t) {
+      if (!q) return true;
+      var hay = [t.term, t.shortDef, t.detail].concat(t.aliases || []).join(" ").toLowerCase();
+      return hay.indexOf(q) > -1;
+    });
+    els.glossaryCount.textContent = q ? terms.length + " / " + all.length + "개" : all.length + "개";
+    if (!terms.length) {
+      els.glossaryList.innerHTML = '<p class="glossary-empty">"' + esc(query) + '"에 해당하는 용어가 없습니다. 다른 단어로 찾아보세요.</p>';
+      return;
+    }
+    els.glossaryList.innerHTML = terms.map(function (t, i) {
+      var badges = (t.lessons || []).map(function (ref) {
+        if (!findLessonEntry(ref.lessonId)) return "";
+        return '<button type="button" class="gc-badge" data-goto-lesson="' + esc(ref.lessonId) + '" data-goto-step="' + num(ref.step, 1) + '">' +
+          '<span class="gcb-title">' + esc(lessonLabel(ref.lessonId)) + '</span>' +
+          '<span class="gcb-step">' + num(ref.step, 1) + '단계</span></button>';
+      }).join("");
+      return '<article class="glossary-card" id="glossary-card-' + i + '">' +
+        '<h3 class="gc-term">' + esc(t.term) + '</h3>' +
+        '<p class="gc-short">' + esc(t.shortDef) + '</p>' +
+        '<p class="gc-detail">' + esc(t.detail) + '</p>' +
+        (badges ? '<div class="gc-links">' + badges + '</div>' : "") +
+        '</article>';
+    }).join("");
+    $all("[data-goto-lesson]", els.glossaryList).forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-goto-lesson");
+        var step = parseInt(btn.getAttribute("data-goto-step"), 10) - 1;
+        closeGlossary();
+        openLesson(id, step);
+      });
+    });
+  }
+
+  function openGlossary(term) {
+    if (!els.glossary || !state.glossary) {
+      if (!state.glossary) showToast("용어 사전을 불러오는 중입니다");
+      return;
+    }
+    state.glossaryReturn = document.activeElement;
+    els.glossary.hidden = false;
+    document.body.classList.add("glossary-open");
+    els.glossaryBtn.setAttribute("aria-expanded", "true");
+    els.glossaryInput.value = term || "";
+    renderGlossaryList(term || "");
+    var target = term ? $all(".gc-term", els.glossaryList).find(function (el) { return el.textContent === term; }) : null;
+    if (target && target.parentElement) target.parentElement.scrollIntoView({ block: "center" });
+    window.setTimeout(function () { els.glossaryInput.focus(); if (term) els.glossaryInput.select(); }, 40);
+  }
+
+  function closeGlossary() {
+    if (!els.glossary || els.glossary.hidden) return;
+    els.glossary.hidden = true;
+    document.body.classList.remove("glossary-open");
+    els.glossaryBtn.setAttribute("aria-expanded", "false");
+    var back = state.glossaryReturn;
+    state.glossaryReturn = null;
+    if (back && back.focus) { try { back.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+
   /* -------------------------------------------------------------- misc UI */
 
   function markComplete(withToast) {
@@ -964,6 +1117,18 @@
       iso.mobile.addEventListener("change", refreshView);
       iso.reduce.addEventListener("change", refreshView);
     }
+    if (els.glossaryBtn) els.glossaryBtn.addEventListener("click", function () { openGlossary(""); });
+    if (els.glossaryClose) els.glossaryClose.addEventListener("click", closeGlossary);
+    $all("[data-glossary-close]").forEach(function (el) { el.addEventListener("click", closeGlossary); });
+    if (els.glossaryInput) {
+      els.glossaryInput.addEventListener("input", function () { renderGlossaryList(els.glossaryInput.value); });
+      els.glossaryInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          var first = $( ".gc-badge", els.glossaryList);
+          if (first) { e.preventDefault(); first.click(); }
+        }
+      });
+    }
     els.prevBtn.addEventListener("click", prevStep);
     els.nextBtn.addEventListener("click", nextStep);
     els.playBtn.addEventListener("click", togglePlaying);
@@ -975,6 +1140,10 @@
     els.brand.addEventListener("click", function (e) { e.preventDefault(); if (state.lesson) resetStep(); });
 
     document.addEventListener("keydown", function (e) {
+      if (els.glossary && !els.glossary.hidden) {
+        if (e.key === "Escape") { e.preventDefault(); closeGlossary(); }
+        return;
+      }
       var tag = (e.target && e.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || e.metaKey || e.ctrlKey || e.altKey) return;
       if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, .chapter-head, .lesson-item")) return;
@@ -983,6 +1152,7 @@
       else if (e.code === "Space" || e.key === " ") { e.preventDefault(); togglePlaying(); }
       else if (e.key === "r" || e.key === "R") { e.preventDefault(); resetStep(); }
       else if (e.key === "t" || e.key === "T") { e.preventDefault(); toggleTheme(); }
+      else if (e.key === "g" || e.key === "G") { e.preventDefault(); openGlossary(""); }
       else if (/^[1-9]$/.test(e.key)) {
         var idx = parseInt(e.key, 10) - 1;
         if (state.lesson && idx < state.lesson.steps.length) { e.preventDefault(); goTo(idx); }
@@ -1045,7 +1215,15 @@
       markDone: $("#mark-done"),
       loading: $("#loading"),
       toast: $("#toast"),
-      brand: $("#brand")
+      brand: $("#brand"),
+      glossaryBtn: $("#glossary-btn"),
+      glossary: $("#glossary"),
+      glossaryClose: $("#glossary-close"),
+      glossaryInput: $("#glossary-input"),
+      glossaryList: $("#glossary-list"),
+      glossaryCount: $("#glossary-count"),
+      stepTerms: $("#step-terms"),
+      stepTermList: $("#step-term-list")
     };
 
     if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc, {icons: ICONS, nodeCenter: nodeCenter, edgeGeometry: edgeGeometry, bezierPoint: bezierPoint, placeEdgeLabel: placeEdgeLabel, labelLines: labelLines});
@@ -1055,6 +1233,11 @@
     applyTheme(savedTheme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
 
     buildMarkers();
+    if (els.glossaryBtn) els.glossaryBtn.hidden = true;
+    loadGlossary().then(function () {
+      if (els.glossaryBtn) els.glossaryBtn.hidden = !state.glossary;
+      if (state.glossary && state.lesson) renderStepTerms(currentStep());
+    });
     bindUI();
     window.requestAnimationFrame(function (ts) { state.lastTs = ts; animate(ts); });
 

@@ -25,6 +25,7 @@ CSS = ROOT / "viewer" / "styles.css"
 JS = ROOT / "viewer" / "app.js"
 ISO_JS = ROOT / "viewer" / "isometric.js"
 CATALOG = ROOT / "data" / "catalog.json"
+GLOSSARY = ROOT / "data" / "glossary.json"
 
 ISO_RE = re.compile(r'<script src="viewer/isometric\.js(\?[^"]*)?" defer></script>')
 CSS_RE = re.compile(r'<link rel="stylesheet" href="viewer/styles\.css(\?[^"]*)?" */>')
@@ -57,9 +58,11 @@ def build(lesson_path: pathlib.Path, out_path: pathlib.Path, title: str | None =
     page_title = title or f"{lesson.get('title', lesson_path.stem)} · Motion Notes"
 
     html = CSS_RE.sub(lambda _m: "<style>\n" + css + "\n</style>", html, count=1)
+    glossary = json.loads(GLOSSARY.read_text(encoding="utf-8")) if GLOSSARY.exists() else None
     payload = (
         "<script>window.__ILS_EMBEDDED__ = {lesson: " + js_safe_json(lesson) + "};</script>\n"
-        "<script>\n" + js + "\n</script>"
+        + (("<script>window.__ILS_GLOSSARY__ = " + js_safe_json(glossary) + ";</script>\n") if glossary else "")
+        + "<script>\n" + js + "\n</script>"
     )
     html = JS_RE.sub(lambda _m: payload, html, count=1)
     html = html.replace("<title>Motion Notes — 움직이는 다이어그램으로 배우는 시스템</title>",

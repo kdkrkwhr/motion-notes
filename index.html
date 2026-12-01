@@ -7,7 +7,7 @@
 <meta name="description" content="Motion Notes — 패킷이 흐르고 수치가 변하는 인터랙티브 레슨 뷰어. 패킷이 흐르고 수치가 변하는 애니메이션 다이어그램으로 시스템을 단계별로 배웁니다." />
 <meta name="color-scheme" content="dark light" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Cpath d='M24 18l24 14-24 14z' fill='%234cc9f0'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="viewer/styles.css?v=6" />
+<link rel="stylesheet" href="viewer/styles.css?v=7" />
 </head>
 <body>
 <div class="app" id="app">
@@ -26,6 +26,9 @@
         <span class="gp-value" id="global-progress-text">0%</span>
         <div class="gp-bar"><i id="global-progress-bar"></i></div>
       </div>
+      <button class="glossary-btn" id="glossary-btn" aria-label="용어 사전 열기" title="용어 사전 (G)" aria-haspopup="dialog">
+        <span aria-hidden="true">📖</span><span class="gb-text">용어 사전</span>
+      </button>
       <button class="icon-btn" id="theme-btn" aria-label="라이트/다크 테마 전환" title="테마 전환 (T)">
         <span id="theme-icon" aria-hidden="true">☀</span>
       </button>
@@ -46,6 +49,7 @@
           <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>이전 / 다음 스텝</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>처음으로</dd></div>
           <div><dt><kbd>T</kbd></dt><dd>테마 전환</dd></div>
+          <div><dt><kbd>G</kbd></dt><dd>용어 사전</dd></div>
         </dl>
       </div>
     </aside>
@@ -111,6 +115,11 @@
           <ul id="step-learn"></ul>
         </section>
 
+        <section class="step-terms" id="step-terms" hidden>
+          <h3>이 단계의 핵심 용어</h3>
+          <div class="term-chips" id="step-term-list"></div>
+        </section>
+
         <section class="lesson-note" id="lesson-note">
           <h3>이 레슨에 대하여</h3>
           <p id="lesson-summary"></p>
@@ -130,10 +139,30 @@
   <p>레슨을 불러오는 중…</p>
 </div>
 
+<div class="glossary" id="glossary" hidden>
+  <div class="glossary-scrim" data-glossary-close></div>
+  <div class="glossary-panel" role="dialog" aria-modal="true" aria-labelledby="glossary-title">
+    <div class="glossary-head">
+      <div>
+        <p class="glossary-kicker">GLOSSARY</p>
+        <h2 id="glossary-title">용어 사전</h2>
+        <p class="glossary-sub">레슨에 나오는 기술 용어를 한 줄로 풀어 둡니다.</p>
+      </div>
+      <button class="icon-btn" id="glossary-close" aria-label="용어 사전 닫기">✕</button>
+    </div>
+    <div class="glossary-search">
+      <span class="gs-icon" aria-hidden="true">🔍</span>
+      <input id="glossary-input" type="search" placeholder="용어나 설명으로 검색 (예: p95, 캐시, Outbox)" autocomplete="off" aria-label="용어 검색" />
+      <span class="glossary-count" id="glossary-count">0개</span>
+    </div>
+    <div class="glossary-list" id="glossary-list"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <noscript><p class="noscript">이 뷰어는 JavaScript가 필요합니다. <code>scripts/build_standalone.py</code>로 만든 단일 HTML도 같은 요구사항을 가집니다.</p></noscript>
 <script src="viewer/isometric.js?v=11" defer></script>
-<script src="viewer/app.js?v=7" defer></script>
+<script src="viewer/app.js?v=8" defer></script>
 </body>
 </html>
