@@ -23,8 +23,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 INDEX = ROOT / "index.html"
 CSS = ROOT / "viewer" / "styles.css"
 JS = ROOT / "viewer" / "app.js"
+ISO_JS = ROOT / "viewer" / "isometric.js"
 CATALOG = ROOT / "data" / "catalog.json"
 
+ISO_RE = re.compile(r'<script src="viewer/isometric\.js(\?[^"]*)?" defer></script>')
 CSS_RE = re.compile(r'<link rel="stylesheet" href="viewer/styles\.css(\?[^"]*)?" */>')
 JS_RE = re.compile(r'<script src="viewer/app\.js(\?[^"]*)?" defer></script>')
 
@@ -35,7 +37,7 @@ def js_safe_json(value) -> str:
 
 
 def build(lesson_path: pathlib.Path, out_path: pathlib.Path, title: str | None = None) -> pathlib.Path:
-    for path in (INDEX, CSS, JS, lesson_path):
+    for path in (INDEX, CSS, JS, ISO_JS, lesson_path):
         if not path.exists():
             raise SystemExit(f"필요한 파일이 없습니다: {path}")
 
@@ -44,6 +46,9 @@ def build(lesson_path: pathlib.Path, out_path: pathlib.Path, title: str | None =
     css = CSS.read_text(encoding="utf-8")
     js = JS.read_text(encoding="utf-8")
 
+    if not ISO_RE.search(html):
+        raise SystemExit("index.html에서 viewer/isometric.js 스크립트 태그를 찾지 못했습니다")
+    html = ISO_RE.sub(lambda _m: "<script>\n" + ISO_JS.read_text(encoding="utf-8") + "\n</script>", html, count=1)
     if not CSS_RE.search(html):
         raise SystemExit("index.html에서 viewer/styles.css 링크를 찾지 못했습니다")
     if not JS_RE.search(html):

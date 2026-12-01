@@ -10,6 +10,8 @@
 
   var STORE_KEY = "ils.progress.v1";
   var THEME_KEY = "ils.theme.v1";
+  var VIEW_KEY = "ils.view.v1";
+  var iso = null, isoOn = false, viewMode = "3d", activeChapter = null;
   var DEFAULT_DWELL = 7500;
   var DATA_VERSION = "3"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
@@ -170,19 +172,27 @@
   function renderSidebar() {
     var store = loadStore();
     var html = "";
+    var focused = document.activeElement;
+    var focusChapter = focused && focused.dataset.chapterButton;
+    var focusLesson = focused && focused.dataset.lesson;
+    var scroll = els.nav.scrollTop;
+    var found = state.lesson ? findLessonEntry(state.lesson.id) : null;
+    var current = found ? found.chapter.id : null;
+    var expanded = new Map($all("details.chapter", els.nav).map(function (d) { return [d.dataset.chapter, d.open]; }));
     (state.catalog.chapters || []).forEach(function (ch) {
       var lessons = ch.lessons || [];
       var done = lessons.filter(function (l) { return store.lessons[l.id] && store.lessons[l.id].completed; }).length;
-      html += '<div class="chapter">';
-      html += '<div class="chapter-head"><span class="chapter-title">' + esc(ch.title) + "</span>" +
-        '<span class="chapter-count">' + done + "/" + lessons.length + "</span></div>";
+      var open = current === ch.id && activeChapter !== current ? true : expanded.get(ch.id);
+      html += '<details class="chapter" data-chapter="' + esc(ch.id) + '"' + (open ? ' open' : '') + '>';
+      html += '<summary class="chapter-head" data-chapter-button="' + esc(ch.id) + '"><span class="chapter-title">' + esc(ch.title) + "</span>" +
+        '<span class="chapter-count">' + done + "/" + lessons.length + "</span></summary>";
       lessons.forEach(function (l, i) {
         var p = store.lessons[l.id] || {};
         var isDone = !!p.completed;
         var ratio = p.total ? clamp((p.step + 1) / p.total, 0, 1) : 0;
         var active = state.lesson && state.lesson.id === l.id;
         var cls = "lesson-item" + (active ? " active" : "") + (isDone ? " done" : "");
-        html += '<button class="' + cls + '" data-lesson="' + esc(l.id) + '" role="link">' +
+        html += '<button class="' + cls + '" data-lesson="' + esc(l.id) + '" role="link"' + (active ? ' aria-current="page"' : "") + ">" +
           '<span class="li-index">' + (isDone ? "✓" : String(i + 1).padStart(2, "0")) + "</span>" +
           '<span class="li-main">' +
           '<span class="li-title">' + esc(l.title) + "</span>" +
@@ -191,9 +201,15 @@
           (!isDone && ratio > 0 ? '<span class="li-bar"><i style="width:' + Math.round(ratio * 100) + '%"></i></span>' : "") +
           "</span></button>";
       });
-      html += "</div>";
+      html += "</details>";
     });
+    activeChapter = current;
     els.nav.innerHTML = html;
+    els.nav.scrollTop = scroll;
+    var restore = $all("[data-chapter-button],[data-lesson]", els.nav).find(function (el) {
+      return (focusChapter && el.dataset.chapterButton === focusChapter) || (focusLesson && el.dataset.lesson === focusLesson);
+    });
+    if (restore) restore.focus({preventScroll:true});
     $all(".lesson-item", els.nav).forEach(function (btn) {
       btn.addEventListener("click", function () { openLesson(btn.getAttribute("data-lesson")); });
     });
@@ -268,7 +284,7 @@
 
   function renderStep(rebuildMetrics) {
     var step = currentStep();
-    renderStage(step);
+    renderCurrentStage(!rebuildMetrics);
     renderInfo(step);
     renderDots();
     updateControls();
@@ -468,6 +484,27 @@
     MARKERS = out;
   }
 
+  function renderCurrentStage(transition) {
+    var available = iso && window.MotionNotesIso.supports(state.lesson);
+    els.viewPicker.hidden = !available;
+    $all("[data-view]", els.viewPicker).forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.view === viewMode));
+    });
+    var enable = available && viewMode === "3d";
+    els.stage.parentElement.classList.toggle("isometric", !!enable);
+    if (!enable) {
+      if (isoOn) iso.clear();
+      isoOn = false;
+      renderStage(currentStep());
+      return;
+    }
+    state.dots = [];
+    els.stageEmpty.hidden = true;
+    els.stage.setAttribute("aria-label", state.lesson.title + " — " + currentStep().title + " · 3D");
+    iso.render(state.lesson, currentStep(), state.step, !!transition && isoOn);
+    isoOn = true;
+  }
+
   function renderStage(step) {
     var lesson = state.lesson;
     var stage = lesson.stage || {};
@@ -615,6 +652,7 @@
   }
 
   function animate(ts) {
+    if (isoOn) iso.frame(ts);
     var elapsed = ts - state.lastTs;
     state.lastTs = ts;
 
@@ -758,11 +796,18 @@
   function renderDots() {
     var total = state.lesson.steps.length;
     var html = "";
+    var focused = els.dots.contains(document.activeElement);
+    var short = ["DNS 조회", "TLS 연결", "요청 전달", "캐시 조회", "DB 조회", "캐시 적중"];
     for (var i = 0; i < total; i++) {
       var cls = "dot" + (i === state.step ? " active" : i < state.step ? " done" : "");
-      html += '<button class="' + cls + '" role="tab" data-step="' + i + '" aria-selected="' + (i === state.step) + '" aria-label="' + (i + 1) + "단계\"></button>";
+      var title = state.lesson.steps[i].title;
+      var label = state.lesson.id === "http-request-journey" ? short[i] || title : title;
+      html += '<button type="button" class="' + cls + '" data-step="' + i + '"' +
+        (i === state.step ? ' aria-current="step"' : '') + ' title="' + esc(title) + '">' +
+        '<span class="step-index">' + (i + 1) + '</span><span class="step-label">' + esc(label) + '</span></button>';
     }
     els.dots.innerHTML = html;
+    if (focused) { var selected = $("[aria-current=step]", els.dots); if (selected) selected.focus({preventScroll:true}); }
     $all(".dot", els.dots).forEach(function (btn) {
       btn.addEventListener("click", function () { goTo(parseInt(btn.getAttribute("data-step"), 10)); });
     });
@@ -894,6 +939,18 @@
   /* ------------------------------------------------------------------ boot */
 
   function bindUI() {
+    els.viewPicker.addEventListener("click", function (e) {
+      var button = e.target.closest("[data-view]");
+      if (!button || !iso || !window.MotionNotesIso.supports(state.lesson) || button.dataset.view === viewMode) return;
+      viewMode = button.dataset.view;
+      try { localStorage.setItem(VIEW_KEY, viewMode); } catch (_) {}
+      renderCurrentStage(false);
+    });
+    if (iso) {
+      var refreshView = function () { if (isoOn && state.lesson) renderCurrentStage(false); };
+      iso.mobile.addEventListener("change", refreshView);
+      iso.reduce.addEventListener("change", refreshView);
+    }
     els.prevBtn.addEventListener("click", prevStep);
     els.nextBtn.addEventListener("click", nextStep);
     els.playBtn.addEventListener("click", togglePlaying);
@@ -907,6 +964,7 @@
     document.addEventListener("keydown", function (e) {
       var tag = (e.target && e.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, .chapter-head, .lesson-item")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); nextStep(); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); prevStep(); }
       else if (e.code === "Space" || e.key === " ") { e.preventDefault(); togglePlaying(); }
@@ -951,6 +1009,7 @@
       donePill: $("#lesson-done"),
       metricRow: $("#metric-row"),
       stage: $("#stage"),
+      viewPicker: $("#view-picker"),
       stageEmpty: $("#stage-empty"),
       controls: $(".controls"),
       autoplayBar: $("#autoplay-bar"),
@@ -975,6 +1034,8 @@
       brand: $("#brand")
     };
 
+    if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc);
+    try { if (localStorage.getItem(VIEW_KEY) === "2d") viewMode = "2d"; } catch (_) {}
     var savedTheme = null;
     try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
     applyTheme(savedTheme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
