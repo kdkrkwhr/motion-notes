@@ -124,6 +124,8 @@ def check_catalog(report: Report) -> list[dict]:
         report.req(chapter, "id", cw, str)
         report.req(chapter, "title", cw, str)
         report.req(chapter, "lessons", cw, list)
+        if chapter.get("track", "design") not in ("design", "technology"):
+            report.err(cw, "track은 design 또는 technology여야 합니다")
         cid = chapter.get("id")
         if isinstance(cid, str):
             if cid in chapter_ids:

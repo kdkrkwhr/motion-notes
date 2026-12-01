@@ -11,9 +11,10 @@
   var STORE_KEY = "ils.progress.v1";
   var THEME_KEY = "ils.theme.v1";
   var VIEW_KEY = "ils.view.v1";
-  var iso = null, isoOn = false, viewMode = "3d", activeChapter = null;
+  var iso = null, isoOn = false, viewMode = "3d";
+  var sidebarTrack = "design", chapterOpen = new Map();
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "7"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "8"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -149,7 +150,18 @@
     return found;
   }
 
-  function renderSidebar() {
+  function chapterTrack(chapter) {
+    return chapter.track === "technology" ? "technology" : "design";
+  }
+
+  function renderSidebar(revealLesson) {
+    var allChapters = state.catalog.chapters || [];
+    var tracks = new Set(allChapters.map(chapterTrack));
+    els.tracks.hidden = state.embedded || tracks.size < 2;
+    $all("[data-track]", els.tracks).forEach(function (btn) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.track === sidebarTrack));
+    });
+    var visible = allChapters.filter(function (ch) { return chapterTrack(ch) === sidebarTrack; });
     var html = "";
     var focused = document.activeElement;
     var focusChapter = focused && focused.dataset.chapterButton;
@@ -157,10 +169,13 @@
     var scroll = els.nav.scrollTop;
     var found = state.lesson ? findLessonEntry(state.lesson.id) : null;
     var current = found ? found.chapter.id : null;
-    var expanded = new Map($all("details.chapter", els.nav).map(function (d) { return [d.dataset.chapter, d.open]; }));
-    (state.catalog.chapters || []).forEach(function (ch) {
+    $all("details.chapter", els.nav).forEach(function (d) {
+      chapterOpen.set(d.dataset.chapter, d.open);
+    });
+    visible.forEach(function (ch, i) {
       var lessons = ch.lessons || [];
-      var open = current === ch.id && activeChapter !== current ? true : expanded.get(ch.id);
+      var open = (revealLesson && current === ch.id) ||
+        (chapterOpen.has(ch.id) ? chapterOpen.get(ch.id) : (current === ch.id || i === 0));
       html += '<details class="chapter" data-chapter="' + esc(ch.id) + '"' + (open ? ' open' : '') + '>';
       html += '<summary class="chapter-head" data-chapter-button="' + esc(ch.id) + '"><span class="chapter-title">' + esc(ch.title) + "</span>" +
         '<span class="chapter-count">' + lessons.length + "</span></summary>";
@@ -177,7 +192,6 @@
       });
       html += "</details>";
     });
-    activeChapter = current;
     els.nav.innerHTML = html;
     els.nav.scrollTop = scroll;
     var restore = $all("[data-chapter-button],[data-lesson]", els.nav).find(function (el) {
@@ -214,6 +228,7 @@
       state.lesson = lesson;
       state.lessonPath = found.lesson.path;
       state.chapterTitle = found.chapter.title;
+      sidebarTrack = chapterTrack(found.chapter);
       state.step = clamp(num(startStep, 0), 0, lesson.steps.length - 1);
       state.metricShown = {};
       state.metricEls = {};
@@ -221,7 +236,7 @@
       els.loading.setAttribute("aria-hidden", "true");
       renderLessonMeta();
       renderMetricCards();
-      renderSidebar();
+      renderSidebar(true);
       renderStep(true);
       document.title = lesson.title + " · Motion Notes";
       window.scrollTo(0, 0);
@@ -1066,6 +1081,13 @@
         }
       });
     }
+    els.tracks.addEventListener("click", function (e) {
+      var button = e.target.closest("[data-track]");
+      if (!button || sidebarTrack === button.dataset.track) return;
+      sidebarTrack = button.dataset.track;
+      renderSidebar();
+      els.nav.scrollTop = 0;
+    });
     els.prevBtn.addEventListener("click", prevStep);
     els.nextBtn.addEventListener("click", nextStep);
     els.playBtn.addEventListener("click", togglePlaying);
@@ -1082,7 +1104,7 @@
       }
       var tag = (e.target && e.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, .chapter-head, .lesson-item")) return;
+      if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, #lesson-tracks, .chapter-head, .lesson-item")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); nextStep(); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); prevStep(); }
       else if (e.code === "Space" || e.key === " ") { e.preventDefault(); togglePlaying(); }
@@ -1113,6 +1135,7 @@
     els = {
       app: $("#app"),
       nav: $("#lesson-nav"),
+      tracks: $("#lesson-tracks"),
       catalogTitle: $("#catalog-title"),
       themeBtn: $("#theme-btn"),
       themeIcon: $("#theme-icon"),
