@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -24,8 +25,8 @@ CSS = ROOT / "viewer" / "styles.css"
 JS = ROOT / "viewer" / "app.js"
 CATALOG = ROOT / "data" / "catalog.json"
 
-CSS_TAG = '<link rel="stylesheet" href="viewer/styles.css" />'
-JS_TAG = '<script src="viewer/app.js" defer></script>'
+CSS_RE = re.compile(r'<link rel="stylesheet" href="viewer/styles\.css(\?[^"]*)?" */>')
+JS_RE = re.compile(r'<script src="viewer/app\.js(\?[^"]*)?" defer></script>')
 
 
 def js_safe_json(value) -> str:
@@ -43,19 +44,19 @@ def build(lesson_path: pathlib.Path, out_path: pathlib.Path, title: str | None =
     css = CSS.read_text(encoding="utf-8")
     js = JS.read_text(encoding="utf-8")
 
-    if CSS_TAG not in html:
-        raise SystemExit(f"index.html에서 스타일 링크를 찾지 못했습니다: {CSS_TAG}")
-    if JS_TAG not in html:
-        raise SystemExit(f"index.html에서 스크립트 태그를 찾지 못했습니다: {JS_TAG}")
+    if not CSS_RE.search(html):
+        raise SystemExit("index.html에서 viewer/styles.css 링크를 찾지 못했습니다")
+    if not JS_RE.search(html):
+        raise SystemExit("index.html에서 viewer/app.js 스크립트 태그를 찾지 못했습니다")
 
     page_title = title or f"{lesson.get('title', lesson_path.stem)} · Motion Notes"
 
-    html = html.replace(CSS_TAG, "<style>\n" + css + "\n</style>")
+    html = CSS_RE.sub(lambda _m: "<style>\n" + css + "\n</style>", html, count=1)
     payload = (
         "<script>window.__ILS_EMBEDDED__ = {lesson: " + js_safe_json(lesson) + "};</script>\n"
         "<script>\n" + js + "\n</script>"
     )
-    html = html.replace(JS_TAG, payload)
+    html = JS_RE.sub(lambda _m: payload, html, count=1)
     html = html.replace("<title>Motion Notes — 움직이는 다이어그램으로 배우는 시스템</title>",
                         "<title>" + page_title + "</title>")
     html = html.replace('<body>', '<body class="embedded-page">')

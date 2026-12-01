@@ -354,7 +354,51 @@
     var t = 0.5, mt = 0.5;
     var lx = mt * mt * mt * x1 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * x2;
     var ly = mt * mt * mt * y1 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * y2;
-    return { d: d, lx: lx, ly: ly };
+    return {
+      d: d, lx: lx, ly: ly,
+      x1: x1, y1: y1, x2: x2, y2: y2,
+      c1x: c1x, c1y: c1y, c2x: c2x, c2y: c2y
+    };
+  }
+
+  function bezierPoint(g, t) {
+    var mt = 1 - t;
+    return {
+      x: mt * mt * mt * g.x1 + 3 * mt * mt * t * g.c1x + 3 * mt * t * t * g.c2x + t * t * t * g.x2,
+      y: mt * mt * mt * g.y1 + 3 * mt * mt * t * g.c1y + 3 * mt * t * t * g.c2y + t * t * t * g.y2
+    };
+  }
+
+  // 엣지 라벨이 노드 상자에 가리지 않도록 경로 위 후보 지점을 훑어 빈 자리를 고른다.
+  function placeEdgeLabel(geo, label, byId, W, H) {
+    var width = 0;
+    Array.from(String(label)).forEach(function (ch) {
+      width += /[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 13 : 7.2;
+    });
+    var pad = 5;
+    var boxes = Object.keys(byId).map(function (k) {
+      var n = byId[k], s = nodeSize(n);
+      return { l: num(n.x) - pad, r: num(n.x) + s.w + pad, t: num(n.y) - pad, b: num(n.y) + s.h + pad };
+    });
+    var ts = [0.5, 0.44, 0.56, 0.38, 0.62, 0.3, 0.7];
+    var offs = [0, -17, 17, -28, 28];
+    var first = null;
+    for (var i = 0; i < ts.length; i++) {
+      for (var j = 0; j < offs.length; j++) {
+        var p = bezierPoint(geo, ts[i]);
+        var x = p.x, y = p.y + offs[j];
+        var half = width / 2;
+        if (x - half < 4 || x + half > W - 4) continue;
+        var hit = false;
+        for (var k = 0; k < boxes.length; k++) {
+          var b = boxes[k];
+          if (x - half < b.r && b.l < x + half && y - 12 < b.b && b.t < y + 4) { hit = true; break; }
+        }
+        if (!first) first = { x: x, y: y };
+        if (!hit) return { x: x, y: y };
+      }
+    }
+    return first || { x: geo.lx, y: geo.ly };
   }
 
   function r2(n) { return Math.round(n * 10) / 10; }
@@ -447,7 +491,8 @@
       svg += '<g class="' + cls + '" data-edge-group="' + esc(edge.id) + '">';
       svg += '<path class="edge-path' + (edge.dashed || edge.kind === "error" ? " dash" : "") + '" data-edge="' + esc(edge.id) + '" d="' + geo.d + '" marker-end="url(#arrow-' + st + ')"/>';
       if (edge.label) {
-        svg += '<text class="edge-label" x="' + r2(geo.lx) + '" y="' + r2(geo.ly - 9) + '" text-anchor="middle">' + esc(edge.label) + "</text>";
+        var lp = placeEdgeLabel(geo, edge.label, byId, W, H);
+        svg += '<text class="edge-label" x="' + r2(lp.x) + '" y="' + r2(lp.y) + '" text-anchor="middle">' + esc(edge.label) + "</text>";
       }
       svg += "</g>";
     });
@@ -537,12 +582,12 @@
       var color = packetColor(spec.color);
       for (var i = 0; i < count; i++) {
         var glow = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        glow.setAttribute("r", "8");
+        glow.setAttribute("r", "9");
         glow.setAttribute("class", "packet packet-glow");
         glow.setAttribute("style", "fill:" + color);
         layer.appendChild(glow);
         var dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        dot.setAttribute("r", "4.2");
+        dot.setAttribute("r", "4.8");
         dot.setAttribute("class", "packet");
         dot.setAttribute("style", "fill:" + color);
         layer.appendChild(dot);
