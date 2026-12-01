@@ -98,34 +98,11 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* private mode */ }
   }
 
-  function recordProgress(lessonId, stepIndex, total, completed) {
+  function recordProgress(lessonId, stepIndex) {
     var store = loadStore();
-    var prev = store.lessons[lessonId] || {};
-    store.lessons[lessonId] = {
-      step: stepIndex,
-      total: total,
-      completed: !!(completed || prev.completed),
-      touchedAt: Date.now()
-    };
+    store.lessons[lessonId] = { step: stepIndex };
     store.lastLesson = lessonId;
     saveStore(store);
-    updateGlobalProgress(store);
-    return store;
-  }
-
-  function updateGlobalProgress(storeIn) {
-    var store = storeIn || loadStore();
-    if (!state.catalog) return;
-    var total = 0, done = 0;
-    state.catalog.chapters.forEach(function (ch) {
-      (ch.lessons || []).forEach(function (l) {
-        total++;
-        if (store.lessons[l.id] && store.lessons[l.id].completed) done++;
-      });
-    });
-    var pct = total ? Math.round((done / total) * 100) : 0;
-    els.globalText.textContent = pct + "%";
-    els.globalBar.style.width = pct + "%";
   }
 
   /* --------------------------------------------------------------- theme */
@@ -173,7 +150,6 @@
   }
 
   function renderSidebar() {
-    var store = loadStore();
     var html = "";
     var focused = document.activeElement;
     var focusChapter = focused && focused.dataset.chapterButton;
@@ -184,24 +160,19 @@
     var expanded = new Map($all("details.chapter", els.nav).map(function (d) { return [d.dataset.chapter, d.open]; }));
     (state.catalog.chapters || []).forEach(function (ch) {
       var lessons = ch.lessons || [];
-      var done = lessons.filter(function (l) { return store.lessons[l.id] && store.lessons[l.id].completed; }).length;
       var open = current === ch.id && activeChapter !== current ? true : expanded.get(ch.id);
       html += '<details class="chapter" data-chapter="' + esc(ch.id) + '"' + (open ? ' open' : '') + '>';
       html += '<summary class="chapter-head" data-chapter-button="' + esc(ch.id) + '"><span class="chapter-title">' + esc(ch.title) + "</span>" +
-        '<span class="chapter-count">' + done + "/" + lessons.length + "</span></summary>";
+        '<span class="chapter-count">' + lessons.length + "</span></summary>";
       lessons.forEach(function (l, i) {
-        var p = store.lessons[l.id] || {};
-        var isDone = !!p.completed;
-        var ratio = p.total ? clamp((p.step + 1) / p.total, 0, 1) : 0;
         var active = state.lesson && state.lesson.id === l.id;
-        var cls = "lesson-item" + (active ? " active" : "") + (isDone ? " done" : "");
+        var cls = "lesson-item" + (active ? " active" : "");
         html += '<button class="' + cls + '" data-lesson="' + esc(l.id) + '" role="link"' + (active ? ' aria-current="page"' : "") + ">" +
-          '<span class="li-index">' + (isDone ? "✓" : String(i + 1).padStart(2, "0")) + "</span>" +
+          '<span class="li-index">' + String(i + 1).padStart(2, "0") + "</span>" +
           '<span class="li-main">' +
           '<span class="li-title">' + esc(l.title) + "</span>" +
           '<span class="li-meta"><span>' + esc(LEVEL_LABEL[l.level] || l.level || "") + "</span>" +
           (l.minutes ? '<span class="sep">·</span><span>' + l.minutes + "분</span>" : "") + "</span>" +
-          (!isDone && ratio > 0 ? '<span class="li-bar"><i style="width:' + Math.round(ratio * 100) + '%"></i></span>' : "") +
           "</span></button>";
       });
       html += "</details>";
@@ -285,13 +256,8 @@
     els.level.hidden = !lesson.level;
     els.minutes.textContent = lesson.minutes ? lesson.minutes + "분" : "";
     els.minutes.hidden = !lesson.minutes;
-    els.summary.textContent = lesson.summary || "";
     els.tags.innerHTML = (lesson.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
     els.stepTotal.textContent = String(lesson.steps.length);
-    var store = loadStore();
-    var entry = store.lessons[lesson.id];
-    els.donePill.hidden = !(entry && entry.completed);
-    els.markDone.textContent = entry && entry.completed ? "✓ 완료됨 (되돌리기)" : "✓ 이 레슨 완료로 표시";
   }
 
   /* ------------------------------------------------------------------ step */
@@ -306,13 +272,8 @@
     renderDots();
     updateControls();
     if (state.playing) restartAutoplay();
-    if (rebuildMetrics) updateGlobalProgress();
-    recordProgress(state.lesson.id, state.step, state.lesson.steps.length, false);
-    renderSidebar();
+    recordProgress(state.lesson.id, state.step);
     updateHash();
-    var store = loadStore();
-    var entry = store.lessons[state.lesson.id];
-    els.donePill.hidden = !(entry && entry.completed);
   }
 
   function goTo(index) {
@@ -329,7 +290,6 @@
     if (state.step < state.lesson.steps.length - 1) {
       goTo(state.step + 1);
     } else {
-      markComplete(true);
       stopPlaying();
     }
   }
@@ -804,13 +764,6 @@
     els.stepSubtitle.textContent = step.subtitle || "";
     els.narrative.textContent = step.narrative || "";
     els.keyIdea.textContent = step.keyIdea || "";
-
-    var learn = step.learn || [];
-    els.learn.innerHTML = learn.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("");
-    var items = $all("li", els.learn);
-    items.forEach(function (li, i) {
-      window.setTimeout(function () { li.classList.add("on"); }, 110 * i + 60);
-    });
   }
 
   function renderDots() {
@@ -846,7 +799,7 @@
   function updateControls() {
     if (!state.lesson) return;
     els.prevBtn.disabled = state.step === 0;
-    els.nextBtn.disabled = false;
+    els.nextBtn.disabled = state.step >= state.lesson.steps.length - 1;
     els.playBtn.innerHTML = state.playing ? "⏸ <span>일시정지</span>" : "▶ <span>자동 재생</span>";
     els.playBtn.setAttribute("aria-label", state.playing ? "자동 재생 일시정지" : "자동 재생");
     els.controls.classList.toggle("playing", state.playing);
@@ -895,7 +848,6 @@
         restartAutoplay();
       } else {
         stopPlaying();
-        markComplete(true);
       }
     }
   }
@@ -1051,32 +1003,6 @@
 
   /* -------------------------------------------------------------- misc UI */
 
-  function markComplete(withToast) {
-    if (!state.lesson) return;
-    recordProgress(state.lesson.id, state.step, state.lesson.steps.length, true);
-    els.donePill.hidden = false;
-    els.markDone.textContent = "✓ 완료됨 (되돌리기)";
-    renderSidebar();
-    if (withToast) showToast("레슨 완료! 목록에서 ✓ 로 표시됩니다.");
-  }
-
-  function toggleComplete() {
-    var store = loadStore();
-    var entry = store.lessons[state.lesson.id];
-    if (entry && entry.completed) {
-      entry.completed = false;
-      store.lessons[state.lesson.id] = entry;
-      saveStore(store);
-      els.donePill.hidden = true;
-      els.markDone.textContent = "✓ 이 레슨 완료로 표시";
-      renderSidebar();
-      updateGlobalProgress(store);
-      showToast("완료 표시를 해제했습니다");
-    } else {
-      markComplete(true);
-    }
-  }
-
   var toastTimer = null;
   function showToast(msg) {
     els.toast.textContent = msg;
@@ -1147,7 +1073,6 @@
     els.themeBtn.addEventListener("click", toggleTheme);
     els.menuBtn.addEventListener("click", toggleDrawer);
     els.scrim.addEventListener("click", closeDrawer);
-    els.markDone.addEventListener("click", toggleComplete);
     els.brand.addEventListener("click", function (e) { e.preventDefault(); if (state.lesson) resetStep(); });
 
     document.addEventListener("keydown", function (e) {
@@ -1189,8 +1114,6 @@
       app: $("#app"),
       nav: $("#lesson-nav"),
       catalogTitle: $("#catalog-title"),
-      globalText: $("#global-progress-text"),
-      globalBar: $("#global-progress-bar"),
       themeBtn: $("#theme-btn"),
       themeIcon: $("#theme-icon"),
       menuBtn: $("#menu-btn"),
@@ -1201,7 +1124,6 @@
       source: $("#lesson-source"),
       level: $("#lesson-level"),
       minutes: $("#lesson-minutes"),
-      donePill: $("#lesson-done"),
       metricRow: $("#metric-row"),
       stage: $("#stage"),
       viewPicker: $("#view-picker"),
@@ -1220,10 +1142,7 @@
       stepSubtitle: $("#step-subtitle"),
       narrative: $("#step-narrative"),
       keyIdea: $("#step-keyidea"),
-      learn: $("#step-learn"),
-      summary: $("#lesson-summary"),
       tags: $("#lesson-tags"),
-      markDone: $("#mark-done"),
       loading: $("#loading"),
       toast: $("#toast"),
       brand: $("#brand"),
@@ -1259,7 +1178,6 @@
       state.catalog = buildEmbeddedCatalog(embedded);
       els.catalogTitle.textContent = "레슨";
       renderSidebar();
-      updateGlobalProgress(loadStore());
       openLesson(embedded.id, 0);
       return;
     }
@@ -1273,7 +1191,6 @@
         state.catalog = catalog;
         els.catalogTitle.textContent = catalog.title || "레슨 라이브러리";
         renderSidebar();
-        updateGlobalProgress(loadStore());
 
         var hash = parseHash();
         if (hash && hash.id && findLessonEntry(hash.id)) {

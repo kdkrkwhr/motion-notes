@@ -7,7 +7,7 @@
 <meta name="description" content="Motion Notes — 패킷이 흐르고 수치가 변하는 인터랙티브 레슨 뷰어. 패킷이 흐르고 수치가 변하는 애니메이션 다이어그램으로 시스템을 단계별로 배웁니다." />
 <meta name="color-scheme" content="dark light" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Cpath d='M24 18l24 14-24 14z' fill='%234cc9f0'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="viewer/styles.css?v=8" />
+<link rel="stylesheet" href="viewer/styles.css?v=9" />
 </head>
 <body>
 <div class="app" id="app">
@@ -21,11 +21,6 @@
       </span>
     </a>
     <div class="topbar-right">
-      <div class="global-progress" title="전체 레슨 진행률">
-        <span class="gp-label">진행률</span>
-        <span class="gp-value" id="global-progress-text">0%</span>
-        <div class="gp-bar"><i id="global-progress-bar"></i></div>
-      </div>
       <button class="glossary-btn" id="glossary-btn" aria-label="용어 사전 열기" title="용어 사전 (G)" aria-haspopup="dialog">
         <span aria-hidden="true">📖</span><span class="gb-text">용어 사전</span>
       </button>
@@ -66,7 +61,6 @@
         <div class="lesson-meta">
           <span class="pill" id="lesson-level" hidden></span>
           <span class="pill" id="lesson-minutes" hidden></span>
-          <span class="pill done-pill" id="lesson-done" hidden>✓ 완료</span>
         </div>
       </div>
 
@@ -109,25 +103,12 @@
           <p id="step-keyidea"></p>
         </div>
 
-        <section class="learn" id="learn-box">
-          <h3>배울 내용</h3>
-          <ul id="step-learn"></ul>
-        </section>
-
         <section class="step-terms" id="step-terms" hidden>
           <h3>이 단계의 핵심 용어</h3>
           <div class="term-chips" id="step-term-list"></div>
         </section>
 
-        <section class="lesson-note" id="lesson-note">
-          <h3>이 레슨에 대하여</h3>
-          <p id="lesson-summary"></p>
-          <div class="tag-row" id="lesson-tags"></div>
-        </section>
-
-        <div class="info-foot">
-          <button class="linklike" id="mark-done">✓ 이 레슨 완료로 표시</button>
-        </div>
+        <div class="tag-row" id="lesson-tags" role="group" aria-label="기술 태그"></div>
       </div>
     </aside>
   </div>
@@ -162,6 +143,6 @@
 
 <noscript><p class="noscript">이 뷰어는 JavaScript가 필요합니다. <code>scripts/build_standalone.py</code>로 만든 단일 HTML도 같은 요구사항을 가집니다.</p></noscript>
 <script src="viewer/isometric.js?v=17" defer></script>
-<script src="viewer/app.js?v=11" defer></script>
+<script src="viewer/app.js?v=12" defer></script>
 </body>
 </html>

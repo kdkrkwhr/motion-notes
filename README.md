@@ -73,7 +73,7 @@ python3 -m http.server 8080
 ```
 index.html                     뷰어 셸 (3단 레이아웃)
 viewer/
-  app.js                       스테이지 렌더링 · 패킷 애니메이션 · 메트릭 트윈 · 진행률
+  app.js                       스테이지 렌더링 · 패킷 애니메이션 · 메트릭 트윈 · 마지막 스텝 저장
   styles.css                   다크/라이트 테마, 반응형
 data/
   glossary.json                단계별 핵심 용어 사전 (term · shortDef · detail · lessons)
@@ -177,7 +177,7 @@ CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 �
 | `T` | 다크 / 라이트 테마 |
 | `G` | 용어 사전 |
 
-진행률은 `localStorage`에 저장되어 레슨을 다시 열면 마지막 스텝과 완료 표시가 복원됩니다.
+마지막으로 본 레슨과 스텝은 `localStorage`에 저장되어 사이트를 다시 열 때 복원됩니다.
 
 ## 배포
 

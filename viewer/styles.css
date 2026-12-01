@@ -138,12 +138,6 @@ code, kbd { font-family: var(--mono); }
 
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 
-.global-progress { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-.gp-label { display: none; }
-.gp-value { font-family: var(--mono); color: var(--text-soft); font-size: 12px; }
-.gp-bar { width: 92px; height: 5px; border-radius: 99px; background: var(--panel-3); overflow: hidden; }
-.gp-bar i { display: block; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .5s cubic-bezier(.2,.8,.2,1); }
-
 .icon-btn {
   display: grid;
   place-items: center;
@@ -233,15 +227,12 @@ code, kbd { font-family: var(--mono); }
   border: 1px solid var(--border);
 }
 .lesson-item.active .li-index { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-.lesson-item.done .li-index { background: color-mix(in srgb, var(--ok) 18%, var(--panel-3)); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
 
 .li-main { min-width: 0; flex: 1; }
 .li-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--text-soft); }
 .lesson-item.active .li-title { color: var(--text); }
 .li-meta { display: flex; gap: 6px; margin-top: 4px; font-size: 11px; color: var(--dim); }
 .li-meta .sep { opacity: .5; }
-.li-bar { margin-top: 7px; height: 3px; border-radius: 99px; background: var(--panel-3); overflow: hidden; }
-.li-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 99px; }
 
 .sidebar-foot {
   border-top: 1px solid var(--border);
@@ -307,7 +298,6 @@ kbd {
   font-size: 11.5px;
   white-space: nowrap;
 }
-.done-pill { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); background: color-mix(in srgb, var(--ok) 12%, var(--panel-2)); }
 
 /* ---------- metrics ---------- */
 
@@ -606,58 +596,8 @@ kbd {
 .ki-label { display: block; font-size: 10px; font-weight: 800; letter-spacing: .16em; color: var(--accent); margin-bottom: 6px; }
 .keyidea p { margin: 0; font-size: 14px; line-height: 1.65; color: var(--text); font-weight: 600; }
 
-.learn h3, .lesson-note h3 {
-  margin: 0 0 8px;
-  font-size: 11px;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: var(--dim);
-  font-weight: 700;
-}
-.learn ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.learn li {
-  position: relative;
-  padding-left: 26px;
-  font-size: 13.5px;
-  color: var(--muted);
-  line-height: 1.55;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity .35s, transform .35s, color .35s;
-}
-.learn li::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 4px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 1.5px solid var(--border-strong);
-  background: transparent;
-  transition: all .25s;
-}
-.learn li.on { opacity: 1; transform: none; color: var(--text-soft); }
-.learn li.on::before {
-  border-color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 20%, transparent);
-  box-shadow: inset 0 0 0 3px var(--panel-2);
-}
-.learn li.on::after {
-  content: "";
-  position: absolute;
-  left: 7px;
-  top: 8px;
-  width: 4px;
-  height: 7px;
-  border-right: 2px solid var(--ok);
-  border-bottom: 2px solid var(--ok);
-  transform: rotate(42deg);
-}
-
-.lesson-note { border-top: 1px solid var(--border); padding-top: 16px; }
-.lesson-note p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.7; }
-.tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--border); padding-top: 12px; }
+.tag-row:empty { display: none; }
 .tag {
   font-size: 11px;
   padding: 3px 8px;
@@ -666,20 +606,6 @@ kbd {
   color: var(--dim);
   font-family: var(--mono);
 }
-
-.info-foot { margin-top: auto; padding-top: 10px; }
-.linklike {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 3px;
-}
-.linklike:hover { color: var(--ok); }
 
 /* ---------- loading / toast ---------- */
 
@@ -733,7 +659,6 @@ body.embedded .menu-btn,
 body.embedded .sidebar,
 body.embedded .scrim { display: none !important; }
 body.embedded .layout { grid-template-columns: minmax(0, 1fr) 372px; }
-body.embedded .global-progress { display: none; }
 body.embedded .brand-sub { display: none; }
 
 /* ---------- responsive ---------- */
