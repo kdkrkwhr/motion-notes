@@ -41,6 +41,7 @@ python3 -m http.server 8080
 | 02. 백엔드 설계 · 장애 대응 | [Outbox 패턴과 분산 잠금으로 중복 없는 알림 시스템 만들기](data/lessons/outbox-distributed-lock.json) | 8 |
 | 02. 백엔드 설계 · 장애 대응 | [통합 리뷰 플랫폼 무중단 마이그레이션과 캐시 무효화](data/lessons/review-migration-cache-invalidation.json) | 8 |
 | 02. 백엔드 설계 · 장애 대응 | [S3 업로드는 됐는데 왜 계속 처리 중일까?](data/lessons/s3-upload-stuck.json) | 9 |
+| 02. 백엔드 설계 · 장애 대응 | [API 설계와 인증·인가 — JWT · OAuth2 · 멱등 키 · 레이트 리밋](data/lessons/api-auth-idempotency-ratelimit.json) | 8 |
 | 03. AI 시스템 설계 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |
 | 03. AI 시스템 설계 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
 | 03. AI 시스템 설계 | [멀티 AI 에이전트 오케스트레이션과 Git SSoT](data/lessons/multi-agent-ssot-llm-wiki.json) | 7 |
@@ -81,6 +82,15 @@ python3 -m http.server 8080
 | 백엔드 · 분산 처리 | [WebSocket](data/lessons/websocket.json) | 7 |
 | 백엔드 · 분산 처리 | [Amazon SQS](data/lessons/amazon-sqs.json) | 8 |
 
+## 데일리 리포트
+
+왼쪽 사이드바 맨 위의 **📋 데일리 리포트**는 매일 쌓는 백엔드 핵심 리포트 1~20일차를 한자리에서 봅니다.
+
+- 각 회차를 누르면 메인 영역이 리포트 뷰로 바뀌고, **핵심 요약**과 **면접 예상 질문**을 읽을 수 있습니다.
+- **📄 HTML 리포트**로 원문(`reports/day-19.html`, `reports/day-20.html`)을 같은 자리에서 열고, **↗ 새 탭**으로 크게 볼 수 있습니다.
+- 해당 회차에 3D 레슨이 있으면 **▶ 3D 레슨** 버튼으로 그 레슨의 다이어그램을 바로 엽니다. `D` 키로 최신 회차를 열 수 있고, `Esc`로 레슨 화면으로 돌아갑니다.
+- 목록 데이터는 [`data/daily-reports.json`](data/daily-reports.json)이고, `day · date · title · summary · questions · html · lessonId`를 담습니다.
+
 ## 용어 사전
 
 레슨을 읽다가 모르는 용어가 나오면 그 자리에서 풀어 볼 수 있습니다. 용어는 레슨 JSON과 분리된
@@ -112,7 +122,10 @@ viewer/
 data/
   glossary.json                단계별 핵심 용어 사전 (term · shortDef · detail · lessons)
   catalog.json                 단원 → 레슨 목록 (뷰어가 읽는 유일한 인덱스)
+  daily-reports.json           데일리 리포트 요약·질문 · HTML · 3D 레슨 연결
   lessons/*.json               레슨 본문 (파일명 == 레슨 id)
+reports/day-19.html            데일리 리포트 19일차 원문
+reports/day-20.html            데일리 리포트 20일차 원문
 schema/lesson.schema.json      레슨 JSON 스키마 (JSON Schema 2020-12)
 scripts/
   validate.py                  카탈로그·레슨·참조 무결성 검증 (exit 1 on error)
@@ -210,6 +223,7 @@ CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 �
 | `R` | 처음으로 |
 | `T` | 다크 / 라이트 테마 |
 | `G` | 용어 사전 |
+| `D` | 데일리 리포트 (최신 회차) |
 
 마지막으로 본 레슨과 스텝은 `localStorage`에 저장되어 사이트를 다시 열 때 복원됩니다.
 

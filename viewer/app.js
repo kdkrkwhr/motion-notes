@@ -14,7 +14,7 @@
   var iso = null, isoOn = false, viewMode = "3d";
   var sidebarTrack = "design", chapterOpen = new Map();
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "17"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "18"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -76,7 +76,11 @@
     lastTs: 0,
     glossary: null,
     glossaryIndex: {},
-    glossaryReturn: null
+    glossaryReturn: null,
+    reports: null,
+    reportDay: null,
+    reportPane: "doc",
+    reportsOpen: true
   };
 
   var els = {};
@@ -163,15 +167,16 @@
       btn.setAttribute("aria-pressed", String(btn.dataset.track === sidebarTrack));
     });
     var visible = allChapters.filter(function (ch) { return chapterTrack(ch) === sidebarTrack; });
-    var html = "";
+    var html = reportsSidebarHtml();
     var focused = document.activeElement;
     var focusChapter = focused && focused.dataset.chapterButton;
     var focusLesson = focused && focused.dataset.lesson;
+    var focusReport = focused && focused.dataset.report;
     var scroll = els.nav.scrollTop;
     var found = state.lesson ? findLessonEntry(state.lesson.id) : null;
     var current = found ? found.chapter.id : null;
     $all("details.chapter", els.nav).forEach(function (d) {
-      chapterOpen.set(d.dataset.chapter, d.open);
+      if (d.dataset.chapter !== "daily-reports") chapterOpen.set(d.dataset.chapter, d.open);
     });
     visible.forEach(function (ch, i) {
       var lessons = ch.lessons || [];
@@ -195,12 +200,21 @@
     });
     els.nav.innerHTML = html;
     els.nav.scrollTop = scroll;
-    var restore = $all("[data-chapter-button],[data-lesson]", els.nav).find(function (el) {
-      return (focusChapter && el.dataset.chapterButton === focusChapter) || (focusLesson && el.dataset.lesson === focusLesson);
+    var restore = $all("[data-chapter-button],[data-lesson],[data-report]", els.nav).find(function (el) {
+      return (focusChapter && el.dataset.chapterButton === focusChapter) ||
+        (focusLesson && el.dataset.lesson === focusLesson) ||
+        (focusReport && el.dataset.report === focusReport);
     });
     if (restore) restore.focus({preventScroll:true});
+    var reportChapter = $("details.report-chapter", els.nav);
+    if (reportChapter) {
+      reportChapter.addEventListener("toggle", function () { state.reportsOpen = reportChapter.open; });
+    }
     $all(".lesson-item", els.nav).forEach(function (btn) {
-      btn.addEventListener("click", function () { openLesson(btn.getAttribute("data-lesson")); });
+      btn.addEventListener("click", function () {
+        if (btn.hasAttribute("data-report")) openReport(parseInt(btn.getAttribute("data-report"), 10));
+        else openLesson(btn.getAttribute("data-lesson"));
+      });
     });
   }
 
@@ -223,6 +237,8 @@
     var found = findLessonEntry(id);
     if (!found) { showToast("레슨을 찾을 수 없습니다: " + id); return; }
     closeDrawer();
+    leaveReport();
+    state.reportsOpen = false;
     els.loading.classList.remove("hidden");
 
     loadLessonData(found.lesson).then(function (lesson) {
@@ -249,6 +265,135 @@
       els.stageEmpty.textContent = "레슨을 불러오지 못했습니다. " + (err && err.message ? err.message : "");
       console.error(err);
     });
+  }
+
+  /* ------------------------------------------------------- daily reports */
+
+  function loadReports() {
+    if (window.__ILS_EMBEDDED__ && window.__ILS_EMBEDDED__.lesson) return Promise.resolve(null);
+    return fetch("data/daily-reports.json?v=" + DATA_VERSION, { cache: "no-cache" })
+      .then(function (res) {
+        if (!res.ok) throw new Error("data/daily-reports.json (" + res.status + ")");
+        return res.json();
+      })
+      .then(function (json) {
+        state.reports = json;
+        return json;
+      })
+      .catch(function (err) {
+        console.warn("데일리 리포트를 불러오지 못했습니다:", err && err.message);
+        state.reports = null;
+        return null;
+      });
+  }
+
+  function reportList() {
+    return (state.reports && state.reports.reports) || [];
+  }
+
+  function findReport(day) {
+    var list = reportList();
+    for (var i = 0; i < list.length; i++) if (list[i].day === day) return list[i];
+    return null;
+  }
+
+  function reportsSidebarHtml() {
+    var list = reportList();
+    if (!list.length) return "";
+    var html = '<details class="chapter report-chapter" data-chapter="daily-reports"' + (state.reportsOpen ? " open" : "") + ">";
+    html += '<summary class="chapter-head" data-chapter-button="daily-reports"><span class="chapter-title">📋 데일리 리포트</span>' +
+      '<span class="chapter-count">' + list.length + "</span></summary>";
+    list.forEach(function (r) {
+      var active = state.reportDay === r.day;
+      html += '<button class="lesson-item report-item' + (active ? " active" : "") + '" data-report="' + r.day + '"' +
+        (active ? ' aria-current="page"' : "") + ">" +
+        '<span class="li-index">' + String(r.day).padStart(2, "0") + "</span>" +
+        '<span class="li-main"><span class="li-title">' + esc(r.title || r.topic) + "</span>" +
+        '<span class="li-meta"><span>' + esc(r.date) + "</span>" +
+        (r.lessonId ? '<span class="sep">·</span><span>3D</span>' : "") +
+        (r.html ? '<span class="sep">·</span><span>HTML</span>' : "") +
+        "</span></span></button>";
+    });
+    html += "</details>";
+    return html;
+  }
+
+  function openReport(day) {
+    var report = findReport(day);
+    if (!report) return;
+    closeDrawer();
+    state.reportDay = day;
+    state.reportPane = "doc";
+    state.reportsOpen = true;
+    els.app.classList.add("report-mode");
+    els.reportView.hidden = false;
+    renderSidebar();
+    renderReport(report);
+    document.title = day + "일차 · " + (report.title || report.topic) + " · Motion Notes";
+    window.scrollTo(0, 0);
+    els.reportDoc.scrollTop = 0;
+  }
+
+  function leaveReport() {
+    if (state.reportDay == null) return;
+    state.reportDay = null;
+    els.app.classList.remove("report-mode");
+    els.reportView.hidden = true;
+    if (state.lesson) document.title = state.lesson.title + " · Motion Notes";
+  }
+
+  function renderReport(report) {
+    els.reportKicker.textContent = "DAILY REPORT · " + report.day + "일차";
+    els.reportTitle.textContent = report.title || report.topic;
+    els.reportMeta.textContent = [report.date, report.subtitle, "백엔드 핵심 리포트"].filter(Boolean).join(" · ");
+
+    var html = "";
+    if (report.summary && report.summary.length) {
+      html += '<h2 class="rd-h">핵심 요약</h2><ul class="rd-list">' +
+        report.summary.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>";
+    }
+    if (report.questions && report.questions.length) {
+      html += '<h2 class="rd-h">면접 예상 질문</h2><ol class="rd-q">' +
+        report.questions.map(function (q) { return "<li>" + esc(q) + "</li>"; }).join("") + "</ol>";
+    }
+    var list = reportList();
+    var older = findReport(report.day - 1);
+    var newer = findReport(report.day + 1);
+    html += '<div class="rd-nav">';
+    html += older ? '<button type="button" class="rd-step" data-report-nav="' + older.day + '">← ' + older.day + '일차 · ' + esc(older.title || older.topic) + "</button>" : "<span></span>";
+    html += newer ? '<button type="button" class="rd-step next" data-report-nav="' + newer.day + '">' + newer.day + '일차 · ' + esc(newer.title || newer.topic) + " →</button>" : "<span></span>";
+    html += "</div>";
+    if (!list.length) html = '<p class="rd-empty">리포트가 없습니다.</p>' + html;
+    els.reportDoc.innerHTML = html;
+    $all("[data-report-nav]", els.reportDoc).forEach(function (btn) {
+      btn.addEventListener("click", function () { openReport(parseInt(btn.getAttribute("data-report-nav"), 10)); });
+    });
+
+    els.reportHtmlBtn.hidden = !report.html;
+    els.reportHtmlBtn.setAttribute("aria-pressed", "false");
+    els.reportLessonBtn.hidden = !report.lessonId;
+    els.reportOpen.hidden = !report.html;
+    if (report.html) els.reportOpen.href = report.html;
+    showReportPane("doc");
+  }
+
+  function showReportPane(pane) {
+    var report = findReport(state.reportDay);
+    if (!report) return;
+    state.reportPane = pane === "html" && report.html ? "html" : "doc";
+    var isHtml = state.reportPane === "html";
+    els.reportDoc.hidden = isHtml;
+    els.reportFrame.hidden = !isHtml;
+    els.reportDocBtn.setAttribute("aria-pressed", String(!isHtml));
+    els.reportHtmlBtn.setAttribute("aria-pressed", String(isHtml));
+    els.reportOpen.hidden = !(isHtml && report.html);
+    if (isHtml && els.reportFrame.getAttribute("src") !== report.html) els.reportFrame.setAttribute("src", report.html);
+  }
+
+  function openLatestReport() {
+    var list = reportList();
+    if (!list.length) { showToast("데일리 리포트를 불러오는 중입니다"); return; }
+    openReport(list[0].day);
   }
 
   function renderLessonSource(source) {
@@ -1096,6 +1241,12 @@
       iso.mobile.addEventListener("change", refreshView);
       iso.reduce.addEventListener("change", refreshView);
     }
+    if (els.reportDocBtn) els.reportDocBtn.addEventListener("click", function () { showReportPane("doc"); });
+    if (els.reportHtmlBtn) els.reportHtmlBtn.addEventListener("click", function () { showReportPane("html"); });
+    if (els.reportLessonBtn) els.reportLessonBtn.addEventListener("click", function () {
+      var report = findReport(state.reportDay);
+      if (report && report.lessonId) openLesson(report.lessonId);
+    });
     if (els.glossaryBtn) els.glossaryBtn.addEventListener("click", function () { openGlossary(""); });
     if (els.glossaryClose) els.glossaryClose.addEventListener("click", closeGlossary);
     $all("[data-glossary-close]").forEach(function (el) { el.addEventListener("click", closeGlossary); });
@@ -1129,6 +1280,12 @@
         if (e.key === "Escape") { e.preventDefault(); closeGlossary(); }
         return;
       }
+      if (state.reportDay != null && e.key === "Escape") {
+        e.preventDefault();
+        leaveReport();
+        renderSidebar();
+        return;
+      }
       var tag = (e.target && e.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || e.metaKey || e.ctrlKey || e.altKey) return;
       if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, #lesson-tracks, .chapter-head, .lesson-item")) return;
@@ -1138,6 +1295,7 @@
       else if (e.key === "r" || e.key === "R") { e.preventDefault(); resetStep(); }
       else if (e.key === "t" || e.key === "T") { e.preventDefault(); toggleTheme(); }
       else if (e.key === "g" || e.key === "G") { e.preventDefault(); openGlossary(""); }
+      else if (e.key === "d" || e.key === "D") { e.preventDefault(); openLatestReport(); }
       else if (/^[1-9]$/.test(e.key)) {
         var idx = parseInt(e.key, 10) - 1;
         if (state.lesson && idx < state.lesson.steps.length) { e.preventDefault(); goTo(timelineIndex(idx)); }
@@ -1204,7 +1362,17 @@
       glossaryList: $("#glossary-list"),
       glossaryCount: $("#glossary-count"),
       stepTerms: $("#step-terms"),
-      stepTermList: $("#step-term-list")
+      stepTermList: $("#step-term-list"),
+      reportView: $("#report-view"),
+      reportKicker: $("#report-kicker"),
+      reportTitle: $("#report-title"),
+      reportMeta: $("#report-meta"),
+      reportDoc: $("#report-doc"),
+      reportFrame: $("#report-frame"),
+      reportDocBtn: $("#report-doc-btn"),
+      reportHtmlBtn: $("#report-html-btn"),
+      reportLessonBtn: $("#report-lesson-btn"),
+      reportOpen: $("#report-open")
     };
 
     if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc, {icons: ICONS, nodeCenter: nodeCenter, edgeGeometry: edgeGeometry, bezierPoint: bezierPoint, openingLabels: openingLabels, placeEdgeLabel: placeEdgeLabel, labelLines: labelLines});
@@ -1218,6 +1386,9 @@
     loadGlossary().then(function () {
       if (els.glossaryBtn) els.glossaryBtn.hidden = !state.glossary;
       if (state.glossary && state.lesson) renderStepTerms(currentStep());
+    });
+    loadReports().then(function () {
+      if (state.reports && state.catalog) renderSidebar();
     });
     bindUI();
     window.requestAnimationFrame(function (ts) { state.lastTs = ts; animate(ts); });

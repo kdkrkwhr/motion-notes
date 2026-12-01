@@ -70,6 +70,14 @@
           "level": "intermediate",
           "minutes": 10,
           "path": "data/lessons/s3-upload-stuck.json"
+        },
+        {
+          "id": "api-auth-idempotency-ratelimit",
+          "title": "API 설계와 인증·인가 — JWT · OAuth2 · 멱등 키 · 레이트 리밋",
+          "subtitle": "토큰을 믿는 순간부터 결제 중복과 과부하를 막는 8장면",
+          "level": "advanced",
+          "minutes": 14,
+          "path": "data/lessons/api-auth-idempotency-ratelimit.json"
         }
       ]
     },

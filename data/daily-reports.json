@@ -1,0 +1,362 @@
+{
+  "title": "데일리 리포트",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~20일차",
+  "updated": "2026-12-02",
+  "reports": [
+    {
+      "day": 20,
+      "date": "2026-12-02",
+      "title": "API 설계와 인증·인가",
+      "subtitle": "JWT·OAuth2·Idempotency Key·Rate Limiting",
+      "topic": "API 설계와 인증·인가(JWT·OAuth2·Idempotency Key·Rate Limiting)",
+      "summary": [
+        "JWT는 Header.Payload.Signature의 base64url 3덩어리로 payload는 암호화가 아니라 누구나 읽으므로 비밀은 못 넣고, HS256(대칭키, 검증자가 곧 발급자) 대신 RS256·ES256으로 개인키는 인가서버에만 두고 JWKS(kid 매칭·키 2개 유지 로테이션)로 공개키를 배포하며 alg는 허용 목록으로 고정해야 none·혼동 공격을 막음",
+        "Access 5~15분·Refresh 7~14일(해시 저장)에 RTR로 Refresh 사용 시마다 교체하고 재사용 감지 시 family 전체 폐기, Stateless JWT의 즉시 폐기는 불가능하므로 짧은 exp + Redis 블랙리스트(jti, TTL=exp-now) + 사용자 단위 revoked_after로 폐기 경로만 상태를 가짐",
+        "OAuth2 Authorization Code는 code를 앞 채널로 받고 토큰 교환은 뒷 채널 POST /token(code 10분 이하·1회용, state는 CSRF), PKCE는 code_verifier 43~128자의 S256 해시를 미리 보내 코드 가로채기를 무력화하고 OIDC는 nonce로 id_token 리플레이를 막음",
+        "Idempotency Key는 UUID v4를 헤더로 보내 key+request_hash+status+response_snapshot을 24시간 저장해 같은 키·같은 바디는 응답 재생, 다른 바디는 422/409, IN_PROGRESS 동시 요청은 409+Retry-After이며 키 기록과 결제를 같은 트랜잭션에 넣어야 중복 결제가 안 생김",
+        "Rate Limiting은 Fixed Window의 경계 2배 버스트를 Sliding Window Counter(이전 칸×잔여비율+현재 칸)나 Token Bucket(버스트 B 허용·평균 r 제어)으로 다루고, Redis INCR+EXPIRE는 Lua로 원자화(클러스터는 해시태그로 같은 슬롯)하며 429 + Retry-After + RateLimit-* 헤더를 돌려줌"
+      ],
+      "questions": [
+        "JWT는 Stateless라는데 로그아웃이나 토큰 탈취 시 즉시 무효화는 어떻게 하십니까?",
+        "결제 API에서 네트워크 타임아웃으로 클라이언트가 재시도합니다. 중복 결제를 어떻게 막으십니까?"
+      ],
+      "html": "reports/day-20.html",
+      "lessonId": "api-auth-idempotency-ratelimit"
+    },
+    {
+      "day": 19,
+      "date": "2026-12-01",
+      "title": "관측성과 분산 추적",
+      "subtitle": "OpenTelemetry·Trace/Span·구조화 로그·RED 메트릭",
+      "topic": "관측성과 분산 추적(OpenTelemetry·Trace/Span·구조화 로그·RED 메트릭)",
+      "summary": [
+        "하나의 요청은 trace_id(16바이트)·span_id(8바이트)·parent_span_id로 이어진 span 트리가 되고, W3C `traceparent`(`00-{32hex trace-id}-{16hex parent-id}-{2hex flags}`, 00 버전 55자)가 이 문맥과 샘플링 결정을 HTTP·Kafka 헤더로 서비스 경계 너머에 넘김",
+        "OTLP는 gRPC 4317·HTTP 4318로 Collector에 모으고, Head-based 샘플링은 루트에서 확률로 결정해 비용이 낮지만 에러 trace를 놓치며 Tail-based는 Collector가 decision_wait 기본 30초·num_traces 기본 50,000을 메모리에 버퍼링한 뒤 ERROR·p99 초과는 100%, 정상은 1~5%로 보존하되 같은 trace의 span이 같은 Collector로 가야 함",
+        "RED(Rate·Errors·Duration, 요청 관점)와 USE(Utilization·Saturation·Errors, 리소스 관점)를 구분하고, Prometheus Histogram은 `_bucket{le}` 누적 카운터라 서버 측 `histogram_quantile(0.99, sum by (le)(rate(..._bucket[5m])))`로 인스턴스 합산이 되지만 Summary는 클라이언트 분위수라 합산 불가 — 구조화 JSON 로그에 MDC traceId/spanId를 주입해 로그↔트레이스를 점프시킴"
+      ],
+      "questions": [
+        "새벽에 주문 API p99가 300ms에서 2초로 뛰었다. 어느 서비스가 문제인지 어떻게 찾겠나?",
+        "트레이스 샘플링을 어떻게 설계하겠나? Head와 Tail의 비용 차이까지 설명해 보세요"
+      ],
+      "html": "reports/day-19.html",
+      "lessonId": "opentelemetry"
+    },
+    {
+      "day": 18,
+      "date": "2026-11-30",
+      "title": "컨테이너·Kubernetes 운영",
+      "subtitle": "CPU Throttling·OOMKilled·Graceful Shutdown",
+      "topic": "컨테이너·Kubernetes 운영(CPU Throttling·OOMKilled·Graceful Shutdown)",
+      "summary": [
+        "CPU limit은 CFS 100ms 주기마다 할당량을 다 쓰면 다음 주기까지 프로세스를 멈추는 CPU Throttling을 유발하므로, 응답 지연이 민감한 웹 서버는 requests만 두고 CPU limit을 빼거나 넉넉히 잡는 편이 낫음",
+        "컨테이너 RSS+Page Cache가 memory limit을 넘기면 커널이 OOMKilled(Exit Code 137)로 즉시 종료시키므로 Java 앱은 MaxRAMPercentage(70~75%)로 네이티브·Metaspace 여유를 남겨야 함",
+        "파드 종료 시 SIGTERM과 엔드포인트 제거가 비동기로 돌아가므로 preStop(sleep 5~10s)과 terminationGracePeriodSeconds(기본 30s) 안에 Spring graceful shutdown으로 진행 중 요청을 마쳐야 502를 막음"
+      ],
+      "questions": [
+        "K8s에서 CPU Throttling으로 p99 지연이 튈 때 어떻게 잡나요?",
+        "배포 중 502 에러가 잠깐 뜨는 이유는 무엇이고 어떻게 막나요?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 17,
+      "date": "2026-11-29",
+      "title": "네트워크·HTTP/2·TLS와 L4/L7 로드밸런싱",
+      "subtitle": "",
+      "topic": "네트워크·HTTP/2·TLS와 L4/L7 로드밸런싱",
+      "summary": [
+        "HTTPS는 TCP 연결 뒤 TLS 1.3 기준 1-RTT(재연결 0-RTT)로 키를 합의하며 HTTP/2는 단일 TCP 연결 위 멀티플렉싱으로 요청을 병렬 처리함",
+        "다만 HTTP/2도 TCP 패킷 유실 시 연결 전체가 대기하는 TCP HOL 블로킹이 남으며 UDP 기반 QUIC을 쓰는 HTTP/3가 스트림별 독립 재전송으로 해결함",
+        "L4는 IP·포트만 보고 넘겨 저지연·DSR에 유리하고 L7은 TLS 종료 후 URL·헤더·쿠키 기반 라우팅과 WAF 적용이 가능함"
+      ],
+      "questions": [
+        "HTTP/2 멀티플렉싱에도 남는 병목은 무엇이고, L4와 L7 중 언제 무엇을 쓰나요?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 16,
+      "date": "2026-11-28",
+      "title": "JVM 메모리 구조와 GC",
+      "subtitle": "G1GC·ZGC, OOM 트러블슈팅",
+      "topic": "JVM 메모리 구조와 GC(G1GC·ZGC, OOM 트러블슈팅)",
+      "summary": [
+        "객체는 Heap(Young·Old), 클래스 메타정보는 네이티브 메모리 Metaspace(Java 8+), 호출 프레임은 스레드별 Stack에 저장됨",
+        "G1GC(Java 9+ 기본)는 힙을 약 2,048개 Region으로 나눠 기본 200ms STW 목표를 맞추고, ZGC는 Load Barrier로 힙이 커도 STW 1ms 미만을 유지함",
+        "OOM은 -XX:+HeapDumpOnOutOfMemoryError로 .hprof 덤프를 떠서 MAT의 Retained Size·Dominator Tree로 누수 객체를 추적함"
+      ],
+      "questions": [
+        "G1GC가 선호되는 이유와 OOM 발생 시 실무 추적 순서는?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 15,
+      "date": "2026-11-27",
+      "title": "대용량 데이터 페이징과 배치 처리",
+      "subtitle": "",
+      "topic": "대용량 데이터 페이징과 배치 처리",
+      "summary": [
+        "일반 OFFSET은 앞 행을 모두 읽고 버려 뒤 페이지일수록 선형으로 느려지지만, No-Offset(WHERE id < last_id)은 인덱스로 바로 점프해 일정한 속도를 유지함",
+        "임의 페이지 점프가 불가하고 정렬 키 중복 시 누락이 생기므로 (created_at, id) 같은 유니크 복합 커서가 필요함",
+        "Spring Batch 청크(500~1,000건)는 한 청크를 모아 한 트랜잭션으로 커밋해 OOM을 막고 실패 청크부터 재시작 가능"
+      ],
+      "questions": [
+        "대용량 배치에서 OFFSET 페이징을 피하는 이유와 커서 방식의 주의점은?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 14,
+      "date": "2026-11-26",
+      "title": "동시성 제어와 분산 락",
+      "subtitle": "",
+      "topic": "동시성 제어와 분산 락",
+      "summary": [
+        "단일 DB 재고 차감은 SELECT FOR UPDATE나 조건부 UPDATE로 충분하지만 다중 DB·외부 API 구간엔 Redis 분산 락을 씀",
+        "Lettuce 스핀 락 대신 Pub/Sub 대기 + Watchdog(기본 30초, 10초마다 연장)이 있는 Redisson을 주로 사용함",
+        "수만 건 선착순은 Redis DECR·SADD 원자 연산이나 Kafka 직렬화를 쓰고, 반드시 락 획득→트랜잭션 커밋→락 해제 순서를 지켜야 함"
+      ],
+      "questions": [
+        "분산 락을 걸었는데도 재고 정합성이 깨졌다면 원인이 뭘까요?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 13,
+      "date": "2026-11-25",
+      "title": "Redis 캐시 전략과 장애 대응",
+      "subtitle": "",
+      "topic": "Redis 캐시 전략과 장애 대응",
+      "summary": [
+        "Cache Aside(Look-Aside)로 읽고 TTL 동시 만료로 DB가 폭주하는 Stampede·Avalanche는 TTL 랜덤 지터(±10~20%)와 Singleflight·뮤텍스 락으로 방어함",
+        "없는 키를 반복 조회해 DB를 때리는 Penetration은 빈 값(Null) 짧은 TTL(30~60초) 캐싱이나 블룸 필터로 막음",
+        "단일 샤드 CPU가 터지는 Hot Key는 로컬 캐시(Caffeine 1~5초) 2단 구성이나 키 복제(N개 분산)로 해결하며, 캐시 용도 maxmemory-policy는 noeviction 대신 allkeys-lru 등을 씀"
+      ],
+      "questions": [
+        "인기 상품 캐시 TTL이 만료되는 순간 DB 부하가 치솟는 현상을 어떻게 막나요?",
+        "존재하지 않는 ID로 계속 요청이 들어와 캐시를 뚫고 DB로 가면?"
+      ],
+      "html": null,
+      "lessonId": "redis-deep-dive"
+    },
+    {
+      "day": 12,
+      "date": "2026-11-24",
+      "title": "쿼리 튜닝과 통계 정보, 파티셔닝",
+      "subtitle": "",
+      "topic": "쿼리 튜닝과 통계 정보, 파티셔닝",
+      "summary": [
+        "비용 기반 옵티마이저(CBO)는 카디널리티 통계로 실행 계획을 세우므로 대량 변경 후 ANALYZE가 밀리면 인덱스가 있어도 Full Scan을 탐",
+        "데이터 편향 컬럼은 히스토그램(MySQL 8.0+)으로 소수 값 분포를 알려줘야 인덱스를 타며, 보통 전체 20~25% 이상 조회 시 풀 스캔을 선택함",
+        "대용량 테이블은 Range/Hash 파티셔닝으로 파티션 프루닝과 빠른 DROP을 얻지만 WHERE에 파티션 키가 없으면 전 파티션을 스캔해 오히려 느려짐"
+      ],
+      "questions": [
+        "인덱스가 있는데도 Full Scan을 타는 이유와 해결법은?",
+        "파티셔닝 도입 시 가장 주의할 점은?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 11,
+      "date": "2026-11-23",
+      "title": "커넥션 풀·타임아웃·장애 전파",
+      "subtitle": "회로 차단",
+      "topic": "커넥션 풀·타임아웃·장애 전파(회로 차단)",
+      "summary": [
+        "HikariCP는 기본 maximumPoolSize=10, connectionTimeout=30s, maxLifetime=30m(DB wait_timeout보다 짧게)이며 풀을 무작정 키우면 DB 컨텍스트 스위칭으로 느려짐",
+        "외부 호출에 connect/read timeout(예: 1s/3s)이 없으면 지연 한 번에 톰캣 스레드풀(기본 200)이 고갈돼 장애가 전파됨",
+        "서킷 브레이커(Resilience4j)는 실패율 50%(슬라이딩 윈도우) 초과 시 OPEN으로 전환해 Fail-Fast로 막고, 60초 뒤 HALF_OPEN으로 복구를 확인함"
+      ],
+      "questions": [
+        "DB 커넥션 풀을 100개로 크게 잡으면 왜 오히려 성능이 떨어지나요?",
+        "외부 API 지연이 전체 서버 다운으로 번지지 않게 막는 방법은?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 10,
+      "date": "2026-11-22",
+      "title": "분산 트랜잭션과 Outbox 패턴",
+      "subtitle": "",
+      "topic": "분산 트랜잭션과 Outbox 패턴",
+      "summary": [
+        "2PC(XA)는 모든 참여자가 준비(Prepare)될 때까지 락을 잡고 대기해 처리량 저하·코디네이터 SPOF 문제로 MSA에서 거의 안 씀",
+        "Saga(보상 트랜잭션)로 최종 일관성을 맞추며, 오케스트레이션(중앙 제어)과 코레오그래피(이벤트 연쇄)로 나뉨",
+        "Outbox 패턴은 비즈니스 데이터와 이벤트를 같은 로컬 DB 트랜잭션에 묶어 저장한 뒤 Polling이나 Debezium CDC로 브로커에 발행해 유실을 막음"
+      ],
+      "questions": [
+        "DB 저장 후 Kafka 발행 시 이중 쓰기 문제를 어떻게 해결하나요?",
+        "Saga에서 보상 트랜잭션이 실패하면 어떻게 하나요?"
+      ],
+      "html": null,
+      "lessonId": "outbox-distributed-lock"
+    },
+    {
+      "day": 9,
+      "date": "2026-11-21",
+      "title": "Kafka·MSA 일관성",
+      "subtitle": "순서·멱등 소비·Exactly-Once",
+      "topic": "Kafka·MSA 일관성(순서·멱등 소비·Exactly-Once)",
+      "summary": [
+        "Kafka는 파티션 단위로만 순서를 보장하므로 도메인 키(주문ID·유저ID)로 파티션 키를 통일해야 함",
+        "리밸런싱·타임아웃으로 At-Least-Once가 기본이라 컨슈머 DB에 event_id 유니크 키 등 멱등 소비 설계가 필수",
+        "enable.idempotence=true와 read_committed는 브로커·Streams 구간 한정이라 외부 DB 반영은 별도 멱등 키·Outbox 필요"
+      ],
+      "questions": [
+        "Kafka에서 메시지 순서 보장을 어떻게 하나요?",
+        "Exactly-Once 옵션을 켜면 DB 중복 저장도 막히나요?"
+      ],
+      "html": null,
+      "lessonId": "kafka-deep-dive"
+    },
+    {
+      "day": 8,
+      "date": "2026-11-20",
+      "title": "LLM 서빙",
+      "subtitle": "LoRA·vLLM·배치·캐싱·비용",
+      "topic": "LLM 서빙(LoRA·vLLM·배치·캐싱·비용)",
+      "summary": [
+        "LoRA는 저랭크(r=8~16) 어댑터만 학습해 파라미터 1% 미만으로 튜닝하고 서빙 시 베이스 모델 1개에 멀티 LoRA로 VRAM 절감",
+        "vLLM은 PagedAttention(16토큰 블록 단위 KV 캐시)과 Continuous Batching으로 메모리 단편화 제거 및 처리량 극대화",
+        "Automatic Prefix Caching으로 공통 프롬프트 TTFT 단축, AWQ·FP8 양자화로 GPU 비용 절감"
+      ],
+      "questions": [
+        "vLLM이 일반 서빙보다 처리량이 높은 이유는?",
+        "여러 도메인용 모델을 저비용으로 서빙하려면?"
+      ],
+      "html": null,
+      "lessonId": "llm-lora-vllm-gpu-serving"
+    },
+    {
+      "day": 7,
+      "date": "2026-11-19",
+      "title": "RAG 심화",
+      "subtitle": "청킹·하이브리드 검색·리랭킹·평가",
+      "topic": "RAG 심화(청킹·하이브리드 검색·리랭킹·평가)",
+      "summary": [
+        "청킹은 보통 300~512토큰(오버랩 10~20%)으로 문맥 단절을 막고 메타데이터·문서 구조 단위로 경계를 둠",
+        "벡터 검색(의미 유사) + BM25(고유명사·코드·수치 정확 매칭)를 RRF(1/(k+rank), k=60)로 합치고 Cross-Encoder 리랭커로 Top-50→Top-5 정밀 재정렬",
+        "평가는 검색(Recall@K·MRR·NDCG)과 생성(RAGAS Faithfulness·Answer Relevancy)을 분리 측정해야 병목이 보임"
+      ],
+      "questions": [
+        "벡터 검색만 썼을 때 한계와 하이브리드+리랭킹을 붙이는 이유는?",
+        "RAG 품질이 떨어졌을 때 검색 문제인지 LLM 생성 문제인지 어떻게 가르는지?"
+      ],
+      "html": null,
+      "lessonId": "rag-foundations"
+    },
+    {
+      "day": 6,
+      "date": "2026-11-18",
+      "title": "Spring @Transactional",
+      "subtitle": "전파·프록시·롤백",
+      "topic": "Spring @Transactional(전파·프록시·롤백)",
+      "summary": [
+        "CGLIB·JDK 프록시 기반이라 같은 클래스 내부 호출(this)은 프록시를 우회해 트랜잭션 미적용",
+        "전파 기본 REQUIRED는 합류, REQUIRES_NEW는 커넥션을 하나 더 점유해 풀 고갈 주의",
+        "기본 롤백은 Unchecked(RuntimeException·Error)만 해당해 Checked는 rollbackFor 명시 필요"
+      ],
+      "questions": [
+        "같은 클래스 안에서 @Transactional(REQUIRES_NEW) 메서드를 호출하면?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 5,
+      "date": "2026-11-17",
+      "title": "인덱스와 실행계획(EXPLAIN), 커버링 인덱스",
+      "subtitle": "",
+      "topic": "인덱스와 실행계획(EXPLAIN), 커버링 인덱스",
+      "summary": [
+        "B-Tree는 O(log N) 탐색이며 InnoDB 세컨더리 인덱스는 PK를 저장",
+        "복합 인덱스 (A, B)는 선두 컬럼 A 필수이며 컬럼 가공 시 Full Scan",
+        "EXPLAIN은 type(ALL→const)과 Extra의 Using index(테이블 랜덤 I/O 제거) 확인"
+      ],
+      "questions": [
+        "커버링 인덱스가 왜 빠르며 한계는?",
+        "복합 인덱스 (A, B)에서 B만 조건에 주면?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 4,
+      "date": "2026-11-16",
+      "title": "락",
+      "subtitle": "비관적/낙관적 락, SELECT FOR UPDATE, 데드락",
+      "topic": "락(비관적/낙관적 락, SELECT FOR UPDATE, 데드락)",
+      "summary": [
+        "비관적 락(FOR UPDATE)은 읽기 시 행 X-Lock을 걸어 충돌이 잦은 재고·결제에 적합",
+        "낙관적 락은 version 컬럼으로 커밋 시 충돌을 감지하고 충돌 시 재시도 필요",
+        "데드락은 락 획득 순서 통일로 예방하며 InnoDB는 wait-for graph로 즉시 롤백 처리"
+      ],
+      "questions": [
+        "재고 차감에 낙관적 vs 비관적 락 선택 기준?",
+        "SELECT FOR UPDATE 시 인덱스 유무 영향과 데드락 예방법?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 3,
+      "date": "2026-11-15",
+      "title": "MVCC",
+      "subtitle": "PG vs MySQL 구현",
+      "topic": "MVCC(PG vs MySQL 구현)",
+      "summary": [
+        "읽기와 쓰기가 서로 락으로 막지 않도록 버전별 스냅샷을 유지",
+        "PG는 행에 xmin·xmax를 두고 UPDATE 시 새 튜플을 추가해 VACUUM이 필수",
+        "InnoDB는 제자리 수정 후 이전 값을 Undo Log에 쌓고 Read View로 자기 버전을 찾아 읽음"
+      ],
+      "questions": [
+        "PG와 MySQL의 MVCC 구현 차이와 각각 생기는 운영 이슈(VACUUM vs Undo Log)?",
+        "RC와 RR에서 스냅샷(Read View) 생성 시점 차이는?"
+      ],
+      "html": null,
+      "lessonId": null
+    },
+    {
+      "day": 2,
+      "date": "2026-11-14",
+      "title": "격리 수준 4단계와 이상현상",
+      "subtitle": "",
+      "topic": "격리 수준 4단계와 이상현상",
+      "summary": [
+        "RU는 Dirty Read, RC(PG 기본값)는 Non-Repeatable Read 발생",
+        "RR(InnoDB 기본값)은 표준상 Phantom Read 가능하나 InnoDB는 갭 락+MVCC로 방어",
+        "Serializable은 전부 차단하나 동시성 저하"
+      ],
+      "questions": [
+        "MySQL과 PG 기본 격리 수준 차이와 실무 대응?",
+        "RR에서 Phantom Read가 생기는 이유와 InnoDB 방어법?"
+      ],
+      "html": null,
+      "lessonId": "transaction-isolation-levels"
+    },
+    {
+      "day": 1,
+      "date": "2026-11-13",
+      "title": "트랜잭션과 ACID",
+      "subtitle": "",
+      "topic": "트랜잭션과 ACID",
+      "summary": [
+        "여러 SQL을 하나의 논리 작업으로 묶는 단위, 커밋 전에는 다른 세션이 못 봄",
+        "ACID에서 성능을 위해 포기 가능한 건 I"
+      ],
+      "questions": [
+        "ACID에서 성능을 위해 포기할 수 있는 건?"
+      ],
+      "html": null,
+      "lessonId": null
+    }
+  ]
+}

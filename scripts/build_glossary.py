@@ -16,6 +16,7 @@ KF = "kafka-deep-dive"
 CC = "cicd-docker-eks-elb"
 TF = "terraform-iac-state"
 MS = "msa-communication-patterns"
+AK = "api-auth-idempotency-ratelimit"
 
 # --- URL 하나가 DB까지 갔다 오는 길 ---------------------------------------
 t("DNS", "주소창의 이름을 서버의 IP 주소로 바꿔 주는 전화번호부",
@@ -493,6 +494,58 @@ t("멱등 소비", "같은 이벤트를 두 번 받아도 한 번만 처리하�
   "메시지 키나 처리 이력을 남겨 중복을 걸러 낸다. at-least-once에서 중복을 흡수하는 마지막 방어선이다.",
   [(MS, 8)], ["idempotent consumer", "중복 방지"])
 
+# --- API 인증·인가 · 멱등 키 · 레이트 리밋 -------------------------------
+t("JWT", "서명과 사용자 정보를 한 문자열에 담은 접근 토큰",
+  "Header.Payload.Signature 세 덩어리를 점으로 잇는다. payload는 암호화가 아니라 base64url 인코딩이라 누구나 읽을 수 있다.",
+  [(AK, 1), (AK, 4)], ["JSON Web Token", "액세스 토큰"])
+t("base64url", "바이너리를 URL에 쓸 수 있는 글자로 바꾸는 인코딩",
+  "암호화가 아니므로 풀면 그대로 읽힌다. JWT의 헤더와 본문이 이 방식으로 담긴다.",
+  [(AK, 1)])
+t("alg=none", "서명이 없다고 선언하는 JWT 헤더 값",
+  "검증기가 알고리즘을 그대로 믿으면 서명 없는 토큰이 통과한다. alg는 허용 목록으로 고정해야 한다.",
+  [(AK, 2)], ["none 알고리즘", "알고리즘 혼동"])
+t("HS256", "하나의 비밀키로 서명과 검증을 모두 하는 대칭키 방식",
+  "구현은 간단하지만 검증하는 서비스가 곧 발급자가 된다. 키 교체 때 검증자 전부를 함께 바꿔야 한다.",
+  [(AK, 3)], ["HMAC", "대칭키 서명"])
+t("RS256", "개인키로 서명하고 공개키로 검증하는 비대칭키 방식",
+  "발급 권한은 개인키를 가진 인가 서버에만 남고, 검증자는 공개키만 받는다.",
+  [(AK, 4)], ["비대칭 서명"])
+t("JWKS", "공개키 목록을 공개 URL로 배포하는 표준 형식",
+  "검증기는 JWKS를 받아 토큰의 kid에 맞는 키를 고른다. 키 교체 시 새 키를 먼저 공개해 두 키를 함께 둔다.",
+  [(AK, 4)], ["JSON Web Key Set", "공개키 배포"])
+t("kid", "JWT 헤더에 붙는 키 식별자",
+  "어느 공개키로 검증할지 고르는 이름표다. 로테이션 중에는 두 키가 함께 공개된다.",
+  [(AK, 4)], ["key id", "키 식별자"])
+t("OAuth2 Authorization Code", "권한 코드를 먼저 받고 토큰은 뒷 채널에서 교환하는 흐름",
+  "브라우저 앞 채널에는 일회용 code만 흐르고, 토큰 교환은 서버 간 POST /token에서 이뤄진다.",
+  [(AK, 5)], ["인가 코드", "authorization code"])
+t("PKCE", "코드 교환에 verifier를 요구해 코드 가로채기를 무력화하는 확장",
+  "code_verifier의 S256 해시를 미리 보내 두고, 토큰 교환 때 원문을 제시한다. 공개 클라이언트의 기본값이다.",
+  [(AK, 5)], ["Proof Key for Code Exchange"])
+t("code_challenge / code_verifier", "PKCE에서 미리 보내는 해시와 나중에 제시하는 원문",
+  "verifier는 43~128자이고 challenge는 그 S256 해시다. 코드를 가로챈 쪽은 원문을 몰라 교환에 실패한다.",
+  [(AK, 5)], ["code challenge", "S256"])
+t("Refresh Token Rotation", "Refresh를 사용할 때마다 새 값으로 교체하는 방식",
+  "교체된 옛 값이 다시 오면 탈취로 보고 같은 family 전체를 폐기한다. 저장은 해시로 남긴다.",
+  [(AK, 6)], ["RTR", "리프레시 교체"])
+t("jti 블랙리스트", "폐기한 토큰의 식별자를 만료 시각까지 보관하는 목록",
+  "무상태 JWT는 즉시 폐기할 수 없어서, 폐기 경로만 Redis에 상태를 둔다. TTL은 exp-now로 잡는다.",
+  [(AK, 6)], ["jti", "토큰 폐기"])
+t("Idempotency-Key", "같은 결제 요청을 한 번으로 접기 위해 클라이언트가 붙이는 키",
+  "서버는 키·요청 해시·상태·응답 스냅샷을 저장해 같은 요청의 재시도에 같은 응답을 돌려준다.",
+  [(AK, 7)], ["멱등 키", "idempotency"])
+t("request_hash", "요청 본문을 해시해 키와 함께 저장하는 값",
+  "같은 키라도 본문이 다르면 다른 요청이다. 해시가 다르면 422나 409로 거절한다.",
+  [(AK, 7)], ["요청 해시"])
+t("Token Bucket", "용량 B까지 버스트를 허용하며 평균 r로 속도를 제한하는 방식",
+  "요청마다 토큰을 하나씩 빼고, 시간이 지나면 r만큼 다시 채운다. 버킷이 비면 429를 돌려준다.",
+  [(AK, 8)], ["토큰 버킷", "rate limit"])
+t("429 Too Many Requests", "요청이 한도를 넘었다고 알리는 HTTP 상태",
+  "Retry-After와 남은 한도(RateLimit-*)를 함께 보내 클라이언트가 스스로 속도를 줄이게 한다.",
+  [(AK, 8)], ["429", "Too Many Requests"])
+t("Lua 스크립트", "Redis에서 여러 명령을 한 번에 원자적으로 실행하는 방법",
+  "조회와 차감을 나눠 보내면 동시 요청에서 한도를 넘는다. 스크립트 하나로 묶어야 정확해진다.",
+  [(AK, 8)], ["Redis Lua", "원자적 스크립트"])
 
 # --- 기술 도감 확장: 기존 용어의 정의를 보존하며 레슨 연결을 합친다 ---
 atlas = [
@@ -673,7 +726,7 @@ for name, short, detail, refs, aliases in atlas:
         if ref not in old["lessons"]:
             old["lessons"].append(ref)
 
-doc = {"version": 1, "updated": "2026-12-01", "terms": T}
+doc = {"version": 1, "updated": "2026-12-02", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)

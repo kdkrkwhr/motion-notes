@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>백엔드 핵심 리포트 20일차 · API 설계와 인증·인가</title>
+<style>
+  :root{
+    --ink:#1a1d21;
+    --ink-soft:#4a5058;
+    --ink-faint:#7b838d;
+    --line:#e3e7ec;
+    --line-strong:#cfd6de;
+    --bg:#f4f6f8;
+    --card:#ffffff;
+    --accent:#1f6feb;
+    --accent-soft:#eaf2ff;
+    --warn:#b45309;
+    --warn-soft:#fff7e6;
+    --ok:#0f766e;
+    --ok-soft:#e8f7f4;
+    --code-bg:#0f1720;
+    --code-ink:#e6edf3;
+    --code-kw:#7dd3fc;
+    --code-str:#a7f3d0;
+    --code-cm:#8b98a5;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    padding:24px 16px 56px;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI","Malgun Gothic","Noto Sans KR",Roboto,sans-serif;
+    line-height:1.68;
+    font-size:16px;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:800px;margin:0 auto;}
+  .badge{
+    display:inline-block;
+    padding:5px 11px;
+    border-radius:999px;
+    background:var(--accent-soft);
+    color:var(--accent);
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:-0.01em;
+  }
+  h1{
+    font-size:27px;
+    line-height:1.32;
+    margin:14px 0 6px;
+    letter-spacing:-0.03em;
+    font-weight:800;
+  }
+  .sub{
+    color:var(--ink-soft);
+    font-size:14.5px;
+    margin:0 0 20px;
+    letter-spacing:-0.01em;
+  }
+  .lead{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-left:4px solid var(--accent);
+    border-radius:12px;
+    padding:16px 18px;
+    margin:0 0 22px;
+    font-size:15.5px;
+    color:var(--ink);
+  }
+  .lead b{color:var(--accent);}
+  section{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:20px 20px 6px;
+    margin:0 0 18px;
+    box-shadow:0 1px 2px rgba(16,24,40,.03);
+  }
+  h2{
+    font-size:18px;
+    margin:2px 0 14px;
+    letter-spacing:-0.02em;
+    font-weight:800;
+    display:flex;
+    align-items:center;
+    gap:9px;
+  }
+  h2 .num{
+    flex:0 0 auto;
+    width:24px;height:24px;
+    border-radius:7px;
+    background:var(--accent);
+    color:#fff;
+    font-size:13px;
+    font-weight:800;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+  }
+  h3{
+    font-size:15.5px;
+    margin:20px 0 8px;
+    letter-spacing:-0.015em;
+    color:var(--ink);
+  }
+  p{margin:0 0 13px;}
+  ul,ol{margin:0 0 14px;padding-left:20px;}
+  li{margin:0 0 6px;}
+  .small{font-size:14px;color:var(--ink-soft);}
+  .tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 16px;border:1px solid var(--line);border-radius:10px;}
+  table{border-collapse:collapse;width:100%;min-width:520px;font-size:14px;}
+  th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);}
+  th{background:#f8fafc;font-weight:700;color:var(--ink-soft);font-size:13px;white-space:nowrap;}
+  tr:last-child td{border-bottom:none;}
+  td code, p code, li code, th code, summary code{
+    background:#f1f4f8;
+    border:1px solid var(--line);
+    border-radius:5px;
+    padding:1px 5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:13px;
+    color:#18406e;
+    word-break:break-all;
+  }
+  pre{
+    background:var(--code-bg);
+    color:var(--code-ink);
+    border-radius:10px;
+    padding:14px 16px;
+    overflow-x:auto;
+    margin:0 0 16px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:13px;
+    line-height:1.62;
+    white-space:pre;
+    -webkit-overflow-scrolling:touch;
+  }
+  pre .c{color:var(--code-cm);}
+  pre .k{color:var(--code-kw);}
+  pre .s{color:var(--code-str);}
+  .kv{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:8px;
+    margin:0 0 16px;
+  }
+  .kv .row{
+    border:1px solid var(--line);
+    border-radius:9px;
+    padding:10px 13px;
+    background:#fcfdfe;
+    font-size:14.5px;
+  }
+  .kv .row b{color:var(--accent);}
+  .note{
+    border:1px solid var(--line);
+    background:var(--accent-soft);
+    border-radius:10px;
+    padding:12px 14px;
+    font-size:14.5px;
+    margin:0 0 16px;
+  }
+  .note.warn{background:var(--warn-soft);border-color:#f3e2be;}
+  .note.warn b{color:var(--warn);}
+  .note.ok{background:var(--ok-soft);border-color:#cfe9e4;}
+  .note.ok b{color:var(--ok);}
+  details{
+    border:1px solid var(--line);
+    border-radius:11px;
+    padding:0;
+    margin:0 0 12px;
+    background:#fcfdfe;
+    overflow:hidden;
+  }
+  details[open]{background:#fff;}
+  summary{
+    cursor:pointer;
+    padding:13px 16px;
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:-0.015em;
+    list-style:none;
+    display:flex;
+    gap:9px;
+    align-items:flex-start;
+  }
+  summary::-webkit-details-marker{display:none;}
+  summary::before{
+    content:"Q";
+    flex:0 0 auto;
+    width:20px;height:20px;
+    border-radius:6px;
+    background:var(--accent);
+    color:#fff;
+    font-size:12px;
+    font-weight:800;
+    display:inline-flex;align-items:center;justify-content:center;
+    margin-top:2px;
+  }
+  details .body{padding:0 16px 4px 45px;font-size:14.5px;}
+  details .body ol{padding-left:18px;}
+  details .body .closing{
+    background:#f6f9fc;
+    border-radius:8px;
+    padding:10px 12px;
+    margin:0 0 14px;
+    font-size:14px;
+    color:var(--ink-soft);
+  }
+  .review{
+    background:var(--ok-soft);
+    border:1px solid #cfe9e4;
+    border-radius:12px;
+    padding:16px 18px;
+    margin:0 0 0;
+  }
+  .review h2{margin-bottom:10px;}
+  .review h2 .num{background:var(--ok);}
+  .review .q{
+    margin-top:12px;
+    padding-top:12px;
+    border-top:1px dashed #b9dcd6;
+    font-weight:700;
+    font-size:14.5px;
+    color:#0b5a54;
+  }
+  footer{
+    text-align:center;
+    color:var(--ink-faint);
+    font-size:13px;
+    margin-top:26px;
+    line-height:1.7;
+  }
+  @media (max-width:480px){
+    body{padding:18px 12px 44px;font-size:15.5px;}
+    h1{font-size:23px;}
+    section{padding:16px 15px 4px;border-radius:12px;}
+    h2{font-size:17px;}
+    details .body{padding-left:16px;}
+    pre{font-size:12px;padding:12px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <span class="badge">12/02 (20일차)</span>
+  <h1>API 설계와 인증·인가</h1>
+  <p class="sub">JWT · OAuth2 + PKCE · Idempotency Key · Rate Limiting</p>
+
+  <div class="lead">
+    네 가지가 이름만 비슷하고 <b>막는 대상이 전부 다릅니다</b>. JWT는 “이 토큰이 우리가 발급한 것인가”를 서명으로 확인하고, OAuth2는 “제3자 앱에 비밀번호를 주지 않고 권한만 위임”하고, Idempotency Key는 “같은 요청이 두 번 도착해도 한 번만 처리”하고, Rate Limiting은 “초당 요청 수를 정해진 선 아래로 누른다”입니다.
+    면접에서 자주 섞여 나오는 지점이라, 오늘은 <b>각각이 어떤 구체적인 사고를 막는지</b>를 숫자와 함께 봅니다.
+  </div>
+
+  <section>
+    <h2><span class="num">1</span>먼저 경계 긋기 — 넷은 서로 대체재가 아니다</h2>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th></th><th>막는 사고</th><th>없으면 생기는 일</th><th>어디에 두나</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>JWT</b></td>
+            <td>토큰 위조</td>
+            <td>아무나 <code>{"sub":"admin"}</code>을 만들어 붙임</td>
+            <td>API 진입부(필터·게이트웨이)</td>
+          </tr>
+          <tr>
+            <td><b>OAuth2</b></td>
+            <td>비밀번호 노출·과권한 위임</td>
+            <td>연동 앱이 사용자 비밀번호를 통째로 보관</td>
+            <td>인가 서버(AS) + 리소스 서버</td>
+          </tr>
+          <tr>
+            <td><b>Idempotency Key</b></td>
+            <td>재시도로 인한 이중 결제</td>
+            <td>타임아웃 후 재요청으로 카드가 두 번 긁힘</td>
+            <td>결제·주문 POST 핸들러</td>
+          </tr>
+          <tr>
+            <td><b>Rate Limiting</b></td>
+            <td>과도한 요청·자원 고갈</td>
+            <td>로그인 무차별 대입, 크롤링, 한 고객이 전체 장악</td>
+            <td>게이트웨이·Nginx·Redis 카운터</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>“인증(Authentication)”은 <b>누구인지</b>, “인가(Authorization)”는 <b>무엇을 해도 되는지</b>입니다. JWT는 둘 다에 쓰이지만 엄밀히는 인증 수단이고, 권한은 <code>scope</code>/<code>role</code> 클레임이나 별도 정책 엔진에서 판단합니다. 그리고 넷 중 어느 것도 혼자서 안전하지 않습니다 — JWT만 있으면 탈취된 토큰을 exp까지 못 막고, Rate Limiting만 있으면 한 번의 위조 요청도 못 막습니다.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>JWT — 점 두 개로 나뉜 세 덩어리</h2>
+
+    <p>구조는 단순합니다. <code>base64url(header)</code> + <code>.</code> + <code>base64url(payload)</code> + <code>.</code> + <code>base64url(signature)</code>. base64url은 base64에서 <code>+</code>를 <code>-</code>, <code>/</code>를 <code>_</code>로 바꾸고 <code>=</code> 패딩을 뺀 것이라 URL·쿠키·헤더에 그대로 실을 수 있습니다.</p>
+
+<pre><span class="c"># header (디코딩한 모습)</span>
+{<span class="s">"alg"</span>:<span class="s">"RS256"</span>, <span class="s">"typ"</span>:<span class="s">"JWT"</span>, <span class="s">"kid"</span>:<span class="s">"k-2026-12"</span>}
+
+<span class="c"># payload — 클레임. 여기 값은 암호화가 아니라 그냥 인코딩이다</span>
+{
+  <span class="s">"iss"</span>:<span class="s">"https://auth.example.com"</span>,
+  <span class="s">"sub"</span>:<span class="s">"user:4411"</span>,
+  <span class="s">"aud"</span>:<span class="s">"order-api"</span>,
+  <span class="s">"exp"</span>:1764648000,  <span class="c">← 만료 (NumericDate, 초)</span>
+  <span class="s">"nbf"</span>:1764647700,  <span class="c">← 이 시각 전엔 쓰면 안 됨</span>
+  <span class="s">"iat"</span>:1764647700,
+  <span class="s">"jti"</span>:<span class="s">"9f1c7a52-..."</span>, <span class="c">← 토큰 고유 ID, 블랙리스트 키로 씀</span>
+  <span class="s">"scope"</span>:<span class="s">"orders:write"</span>
+}
+
+<span class="c"># signature = sign(base64url(header) + "." + base64url(payload), key)</span></pre>
+
+    <div class="note warn">
+      <b>가장 많이 하는 오해</b> — JWT는 암호화가 아닙니다. payload는 누구나 base64url 디코딩해서 읽습니다. 브라우저 개발자도구에 붙여 넣으면 3초 만에 열립니다. 그래서 주민번호·카드번호·비밀번호 같은 건 절대 넣지 않고, 넣어도 되는 건 <b>ID·권한·만료시각</b> 정도입니다. “서명이 있으니 안전하다”는 건 <b>변조가 안 된다</b>는 뜻이지 <b>비밀이 지켜진다</b>는 뜻이 아닙니다.
+    </div>
+
+    <h3>검증 순서 — 이 순서를 틀리면 구멍이 난다</h3>
+    <ol>
+      <li><b>alg를 헤더에서 읽되, 서버가 허용 목록으로 고정</b>합니다. 헤더의 <code>alg</code>를 그대로 믿으면 <code>alg:"none"</code>으로 서명을 생략하거나, RS256 공개키를 HS256 비밀키로 오인하게 만드는 <b>알고리즘 혼동 공격</b>에 당합니다. 허용은 <code>RS256</code> 하나로 못 박는 게 정석입니다.</li>
+      <li><b><code>kid</code>로 공개키 선택</b> → 서명 검증.</li>
+      <li><b>시간 클레임 검증</b> — <code>exp</code> 초과, <code>nbf</code> 이전이면 거부. 서버 간 시계 오차를 감안해 보통 <b>60초</b> 정도의 여유(clock skew)를 둡니다. Spring Security의 <code>JwtTimestampValidator</code> 기본값도 60초입니다.</li>
+      <li><b><code>iss</code>·<code>aud</code> 일치 확인</b> — 다른 서비스용 토큰을 우리 API에 그대로 쓰는 걸 막습니다.</li>
+      <li><b><code>jti</code> 블랙리스트 조회</b> — 폐기된 토큰인지 마지막으로 확인(뒤에서 자세히).</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>HS256 vs RS256/ES256 — 누가 검증할 수 있게 할 것인가</h2>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th></th><th>HS256 (대칭)</th><th>RS256 (비대칭)</th><th>ES256 (비대칭)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>키</b></td><td>비밀키 1개 공유</td><td>개인키(서명) / 공개키(검증)</td><td>개인키 / 공개키 (P-256)</td></tr>
+          <tr><td><b>검증하는 쪽</b></td><td>비밀키를 가진 서비스만</td><td>공개키만 있으면 누구나</td><td>공개키만 있으면 누구나</td></tr>
+          <tr><td><b>서명 크기</b></td><td>32바이트</td><td>256바이트 (RSA 2048)</td><td><b>64바이트</b></td></tr>
+          <tr><td><b>위험</b></td><td>검증 서비스가 늘수록 키가 넓게 퍼짐 → 하나 뚫리면 <b>위조 가능</b></td><td>개인키는 AS 한 곳에만</td><td>ECDSA 구현·난수 품질 이슈</td></tr>
+          <tr><td><b>쓰는 곳</b></td><td>단일 서비스, 내부 배치</td><td>MSA·외부 공개 API</td><td>모바일·토큰 크기 민감한 곳</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>핵심 차이는 성능이 아니라 <b>권한의 방향</b>입니다. HS256은 비밀키를 가진 쪽이 검증도 하고 <b>발급도 할 수 있습니다</b>. 그래서 주문·결제·알림 서비스가 전부 같은 비밀키를 들고 있으면, 그중 하나만 털려도 전 서비스의 토큰을 위조할 수 있습니다. RS256/ES256은 개인키를 인가 서버에만 두고 나머지는 공개키로 <b>검증만</b> 합니다.</p>
+
+    <h3>JWKS — 공개키를 어떻게 배포하나</h3>
+    <p>공개키는 보통 <code>/.well-known/jwks.json</code>에 JWK Set으로 노출합니다. 토큰 헤더의 <code>kid</code>와 목록의 <code>kid</code>를 매칭해 키를 고릅니다.</p>
+
+<pre>GET https://auth.example.com/.well-known/jwks.json
+
+{ <span class="s">"keys"</span>: [
+    { <span class="s">"kty"</span>:<span class="s">"RSA"</span>, <span class="s">"kid"</span>:<span class="s">"k-2026-12"</span>, <span class="s">"use"</span>:<span class="s">"sig"</span>, <span class="s">"alg"</span>:<span class="s">"RS256"</span>,
+      <span class="s">"n"</span>:<span class="s">"0vx7agoebGc..."</span>, <span class="s">"e"</span>:<span class="s">"AQAB"</span> }
+] }</pre>
+
+    <ul>
+      <li><b>키 로테이션</b>은 새 키를 <b>먼저 공개</b>하고, 그다음부터 새 토큰을 새 <code>kid</code>로 발급합니다. 옛 키는 기존 토큰이 만료될 때까지 목록에 남겨 둡니다. 그래서 JWKS에는 잠시 <b>키가 2개 이상</b> 있는 게 정상입니다.</li>
+      <li><b>캐시가 필수</b> — 매 요청마다 JWKS를 받으면 인가 서버가 죽는 순간 전 API가 죽습니다. <code>Cache-Control</code>을 존중해 캐시하고, <b>모르는 <code>kid</code>가 왔을 때만</b> 재조회합니다. Spring의 <code>NimbusJwtDecoder.withJwkSetUri()</code>가 이 방식을 씁니다.</li>
+      <li>공개키를 파일로 하드코딩하면 로테이션 때 전 서비스 재배포가 필요합니다. JWKS를 쓰는 이유가 이것입니다.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>Access / Refresh Token과 RTR — 15분짜리 창을 어떻게 쓰나</h2>
+
+    <div class="kv">
+      <div class="row"><b>Access Token</b> — 실제 API 호출에 쓰는 토큰. 수명 <b>5~15분</b>. 짧은 이유는 탈취되어도 피해 창이 그만큼이라는 것뿐입니다. 저장하지 않고 매 요청 헤더로 보냅니다.</div>
+      <div class="row"><b>Refresh Token</b> — Access가 만료됐을 때 새로 받는 용도. 수명 <b>7~14일</b>. 서버 저장소(DB/Redis)에 <b>해시(SHA-256)로</b> 저장합니다. 원문을 저장하면 DB가 털렸을 때 그대로 재사용됩니다.</div>
+    </div>
+
+    <h3>RTR (Refresh Token Rotation)</h3>
+    <p>Refresh를 쓸 때마다 <b>새 Refresh를 발급하고 기존 것은 즉시 폐기</b>합니다. 여기에 <code>family_id</code>를 붙여 한 계열로 묶어 두고, <b>이미 사용된(폐기된) Refresh가 다시 오면 재사용으로 판정</b>해 <b>그 family 전체를 폐기</b>합니다.</p>
+
+<pre><span class="c"># 정상 흐름</span>
+RT#1 ──사용──▶ RT#2 발급, RT#1 폐기(used_at 기록)
+              RT#2 ──사용──▶ RT#3 발급, RT#2 폐기
+
+<span class="c"># 탈취 시나리오 — 공격자와 사용자가 같은 RT#2를 번갈아 씀</span>
+RT#2 사용(공격자) → RT#3 발급
+RT#2 재사용(사용자) → <span class="k">재사용 감지</span> → family 전체 폐기 → <span class="k">양쪽 다 로그아웃</span></pre>
+
+    <p>왜 이렇게까지 하나면, Refresh는 수명이 길어 탈취당하면 그 자체가 오래 쓰이는 열쇠이기 때문입니다. 재사용 탐지가 없으면 공격자는 사용자가 로그아웃할 때까지 조용히 새 Access를 계속 받아낼 수 있습니다. RTR은 그 조용한 사용을 <b>한 번의 충돌</b>로 드러나게 만듭니다.</p>
+
+    <h3>“Stateless인데 로그아웃은 어떻게 즉시 되나” — 진짜 답</h3>
+    <p>정직하게 말하면 <b>JWT만으로는 즉시 폐기가 안 됩니다</b>. 발급된 토큰은 exp까지 유효하고, 서버는 아무것도 기억하지 않으니까요. 그래서 실무는 아래를 조합합니다.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>방법</th><th>동작</th><th>비용 / 한계</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>짧은 exp</b></td>
+            <td>Access를 5~15분으로. 최악의 피해 창 = exp</td>
+            <td>가장 단순. 대신 “즉시”는 아니고 최대 15분</td>
+          </tr>
+          <tr>
+            <td><b>Redis 블랙리스트</b></td>
+            <td><code>SET bl:{jti} 1 EX (exp - now)</code>. 검증 때 <code>EXISTS</code> 한 번</td>
+            <td>저장량 = 폐기된 토큰 수 × 남은 수명. TTL이 지나면 자동 삭제라 청소가 필요 없음</td>
+          </tr>
+          <tr>
+            <td><b>사용자 단위 컷오프</b></td>
+            <td><code>revoked_after:{userId}</code>에 시각 하나. <code>iat</code> &lt; 그 값이면 거부</td>
+            <td>사용자당 키 1개. 비밀번호 변경·전체 로그아웃에 딱 맞음. 기기 단위는 불가</td>
+          </tr>
+          <tr>
+            <td><b>세션 저장소</b></td>
+            <td>토큰 대신 서버 세션 ID</td>
+            <td>완전 즉시. 대신 Stateless 이점을 포기(모든 요청이 저장소 조회)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <b>실무 조합</b> — Access 10분 + Redis 블랙리스트(로그아웃·강제 폐기용) + 사용자 <code>revoked_after</code>(비밀번호 변경용). “JWT는 Stateless라 폐기가 불가능하다”고 말하면 틀린 답이고, “기본은 Stateless로 두고 <b>폐기 경로만</b> 저장소를 한 번 조회한다”가 맞는 답입니다.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">5</span>OAuth2 Authorization Code + PKCE — 코드는 앞, 토큰은 뒤</h2>
+
+    <p>OAuth2의 목적은 하나입니다. <b>사용자 비밀번호를 제3자 앱에 주지 않고</b> 제한된 권한만 위임하는 것. 그래서 비밀번호 대신 <b>권한 범위(scope)가 적힌 토큰</b>을 발급합니다. 문제는 그 토큰을 어떤 경로로 건네느냐인데, 그래서 흐름이 “앞 채널로 코드, 뒷 채널로 토큰”으로 갈라집니다.</p>
+
+<pre>사용자        클라이언트(앱)              인가서버(AS)           리소스서버
+  │                │                        │                     │
+  │  ①로그인 요청  │                        │                     │
+  │───────────────▶│ code_verifier 생성      │                     │
+  │                │ code_challenge=SHA256   │                     │
+  │  ② 리다이렉트  │                        │                     │
+  │◀───────────────│ /authorize?...&state=..&code_challenge=..     │
+  │───────────────────────────────────────▶│ 로그인+동의          │
+  │  ③ code 리다이렉트(앞 채널, 브라우저 주소창에 노출)            │
+  │◀───────────────────────────────────────│ ?code=..&state=..    │
+  │                │ ④ state 비교            │                     │
+  │                │──POST /token (뒷 채널)─▶│ code+code_verifier    │
+  │                │◀── access/refresh ──────│ 검증 후 발급          │
+  │                │──GET /orders  Authorization: Bearer ... ──────▶│</pre>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>요소</th><th>값 / 규칙</th><th>없으면</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>code</code></td>
+            <td>1회용, 수명 <b>10분 이하 권장</b>(실무 30~60초). <code>redirect_uri</code>·<code>client_id</code>에 바인딩</td>
+            <td>가로챈 코드를 공격자가 재사용</td>
+          </tr>
+          <tr>
+            <td><code>state</code></td>
+            <td>요청당 랜덤값. 세션에 저장 후 콜백에서 일치 비교</td>
+            <td>CSRF — 공격자의 코드를 피해자 계정에 붙이는 공격</td>
+          </tr>
+          <tr>
+            <td><code>code_verifier</code></td>
+            <td>43~128자 랜덤 문자열</td>
+            <td>—</td>
+          </tr>
+          <tr>
+            <td><code>code_challenge</code></td>
+            <td><code>BASE64URL(SHA256(verifier))</code>, 방식은 <code>S256</code></td>
+            <td>코드만 가로채도 토큰 교환 가능</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p><b>PKCE가 막는 것</b> — 모바일 앱과 SPA는 <code>client_secret</code>을 안전하게 보관할 수 없습니다(앱을 뜯으면 나옵니다). 커스텀 URL 스킴으로 돌아오는 <code>code</code>는 악성 앱이 가로챌 수 있고요. PKCE는 <code>code</code>를 가로채도 <b>그 요청을 시작한 클라이언트만 아는 <code>code_verifier</code></b> 없이는 토큰으로 교환하지 못하게 만듭니다. SHA-256 해시를 쓰는 이유는, <code>code_challenge</code>가 앞 채널에서 노출되어도 원본 verifier를 되돌릴 수 없게 하려는 것입니다. 그래서 지금은 <b>기밀 클라이언트에도 PKCE를 붙이는 것</b>이 권장 사항입니다(OAuth 2.1 초안은 모든 클라이언트에 필수로 규정).</p>
+
+    <h3>OIDC — 인증까지 하려면</h3>
+    <ul>
+      <li><code>scope</code>에 <code>openid</code>를 넣으면 <code>id_token</code>(JWT)이 함께 옵니다. <code>iss</code>·<code>sub</code>·<code>aud</code>·<code>exp</code>·<code>iat</code>, 그리고 <b><code>nonce</code></b>가 들어 있습니다.</li>
+      <li><code>nonce</code>는 요청 시 보낸 값을 id_token에 그대로 담아 돌려주는 것으로, <b>id_token 재사용(리플레이)</b>을 막습니다. <code>state</code>가 CSRF용이라면 <code>nonce</code>는 토큰 바인딩용입니다.</li>
+      <li>프로필 정보는 <code>/userinfo</code>에 Bearer로 물어봅니다. id_token에 이메일·이름을 다 넣지 않는 이유는 토큰 크기와 갱신 문제입니다.</li>
+      <li>검증은 서명(JWKS) → <code>iss</code>/<code>aud</code>(= <code>client_id</code>)/<code>exp</code> → <code>nonce</code> 일치 순서입니다.</li>
+    </ul>
+
+    <div class="note warn">
+      <b>지금은 쓰지 않는 흐름</b> — Implicit(<code>response_type=token</code>)은 토큰을 URL 프래그먼트로 직접 받아 브라우저 기록에 남고, ROPC(password grant)는 비밀번호를 앱이 직접 다룹니다. 둘 다 폐기 수순입니다. 서버 간 통신은 사용자가 없는 <b>Client Credentials</b>를 씁니다.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">6</span>Idempotency Key — 타임아웃 뒤 재시도가 두 번 결제하지 않게</h2>
+
+    <p>상황은 이렇습니다. 클라이언트가 결제 POST를 보냈고, 서버는 결제를 승인했는데 <b>응답이 네트워크에서 끊겼습니다</b>. 클라이언트 입장에선 성공인지 실패인지 모릅니다. 재시도하면 카드가 두 번 긁힙니다. 재시도 안 하면 결제가 안 된 채로 남습니다. 이 문제는 서버가 “같은 요청”을 알아볼 수 있어야만 풀립니다.</p>
+
+<pre>POST /payments
+Idempotency-Key: 3f2c9a1e-6b7d-4c58-9a10-2e7d8f41b6cc   <span class="c">← UUID v4, 클라이언트가 생성</span>
+Content-Type: application/json
+
+{<span class="s">"orderId"</span>:<span class="s">"ORD-88213"</span>, <span class="s">"amount"</span>:39000, <span class="s">"currency"</span>:<span class="s">"KRW"</span>}</pre>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>저장하는 값</th><th>왜 필요한가</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>key</code></td><td>식별자. <code>(user_id, endpoint, key)</code>로 유니크 — 다른 사용자의 같은 키가 충돌하지 않게</td></tr>
+          <tr><td><code>request_hash</code></td><td>정규화한 요청 본문+경로의 SHA-256. 같은 키로 <b>다른 내용</b>이 오면 거부하기 위해</td></tr>
+          <tr><td><code>status</code></td><td><code>IN_PROGRESS</code> / <code>COMPLETED</code>. 동시 요청 처리 상태</td></tr>
+          <tr><td><code>response_snapshot</code></td><td>완료된 응답의 status code·body·헤더. 재요청에 <b>같은 응답을 재생</b></td></tr>
+          <tr><td><code>expires_at</code></td><td>보통 <b>24시간</b> TTL. 이 뒤엔 키가 사라지고 같은 키도 새 요청이 됨</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>요청이 왔을 때 네 갈래</h3>
+    <div class="kv">
+      <div class="row"><b>① 키 없음</b> → 새 기록 <code>IN_PROGRESS</code> 생성 → 결제 처리 → <code>COMPLETED</code> + 응답 저장 → 응답 반환</div>
+      <div class="row"><b>② 같은 키 + 같은 해시 + COMPLETED</b> → <b>저장된 응답을 그대로 반환</b>. 처리 안 함. 클라이언트는 재시도로 성공을 확인</div>
+      <div class="row"><b>③ 같은 키 + 다른 해시</b> → <b><code>422</code> 또는 <code>409</code></b>. 같은 키로 다른 결제를 밀어 넣는 건 버그이거나 공격</div>
+      <div class="row"><b>④ 같은 키 + IN_PROGRESS</b>(동시 요청) → <b><code>409 Conflict</code></b> + <code>Retry-After: 1</code>, 또는 짧게 대기 후 ②의 결과를 반환</div>
+    </div>
+
+    <h3>여기서 실무가 갈리는 지점 — 트랜잭션 배치</h3>
+    <p>“키 기록”과 “결제”가 <b>같은 원자 단위</b>여야 합니다. 따로 커밋하면 다음 두 사고가 생깁니다.</p>
+    <ul>
+      <li>키를 먼저 커밋하고 결제가 실패 → 키만 <code>IN_PROGRESS</code>로 남아, 정당한 재시도가 409로 계속 막힙니다.</li>
+      <li>결제를 먼저 커밋하고 키 저장이 실패 → <b>다음 재시도가 중복 결제</b>가 됩니다. 이게 진짜 사고입니다.</li>
+    </ul>
+
+<pre><span class="c">-- 한 트랜잭션 안에서</span>
+<span class="k">INSERT</span> INTO idempotency (key, user_id, request_hash, status, created_at)
+<span class="k">VALUES</span> (?, ?, ?, <span class="s">'IN_PROGRESS'</span>, now());   <span class="c">-- 유니크 제약 위반 = ④ 경로</span>
+
+<span class="c">-- ... 결제 승인 (같은 tx)</span>
+
+<span class="k">UPDATE</span> idempotency
+   <span class="k">SET</span> status = <span class="s">'COMPLETED'</span>, response_code = 201,
+       response_body = ?, completed_at = now()
+ <span class="k">WHERE</span> key = ?;
+<span class="k">COMMIT</span>;</pre>
+
+    <p>이렇게 하면 “결제는 됐는데 기록이 없다”가 <b>불가능</b>해집니다. 커밋 전에 프로세스가 죽으면 둘 다 롤백되어 재시도가 정상 처리되고, 커밋 후에 응답이 유실되면 재시도가 ②로 저장된 응답을 받습니다. 두 경우 모두 한 번만 결제됩니다.</p>
+
+    <div class="note">
+      <b>경계 구분</b> — 이건 <b>클라이언트 재시도</b>를 막는 장치입니다. Kafka 컨슈머의 중복 소비(21일차)는 <code>event_id</code> 유니크 키로 따로 막습니다. 층이 다르니 하나로 다른 하나를 커버할 수 없습니다.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">7</span>Rate Limiting — 네 알고리즘의 차이는 “버스트를 어떻게 보나”</h2>
+
+    <p>전부 “일정 시간에 N회”를 세는 건데, 알고리즘마다 <b>경계에서의 버스트</b>와 <b>메모리</b>가 다릅니다.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th></th><th>동작</th><th>장점</th><th>약점</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Fixed Window</b></td>
+            <td>분·초 단위 칸을 나누고 칸마다 카운트, 칸이 바뀌면 0으로</td>
+            <td>구현이 가장 단순. <code>INCR</code>+<code>EXPIRE</code></td>
+            <td><b>경계 버스트</b> — 100/분 제한에서 12:00:59에 100건, 12:01:00에 100건이면 1초 사이에 200건 통과</td>
+          </tr>
+          <tr>
+            <td><b>Sliding Window Log</b></td>
+            <td>요청 시각을 ZSET에 저장, <code>now-window</code> 밖은 제거 후 카운트</td>
+            <td>정확. 경계 문제 없음</td>
+            <td>요청당 1개 저장 → 제한이 1만이면 키당 1만 개. 메모리 부담</td>
+          </tr>
+          <tr>
+            <td><b>Sliding Window Counter</b></td>
+            <td><code>이전 칸 카운트 × (1 - 경과비율) + 현재 칸 카운트</code></td>
+            <td>메모리 2칸. 근사지만 버스트 대부분 완화</td>
+            <td>근사값이라 정확한 보장은 아님</td>
+          </tr>
+          <tr>
+            <td><b>Token Bucket</b></td>
+            <td>용량 B까지 토큰이 초당 r개 충전, 요청마다 1개 소모. 없으면 429</td>
+            <td><b>버스트는 B까지 허용, 평균은 r로 제한</b>. API에 가장 잘 맞음</td>
+            <td>상태 2개(토큰 수·마지막 충전 시각) 관리</td>
+          </tr>
+          <tr>
+            <td><b>Leaky Bucket</b></td>
+            <td>큐에 넣고 초당 r개씩 일정하게 배출. 큐가 차면 거부(또는 지연)</td>
+            <td>출력 속도가 <b>완전히 평탄</b> — 다운스트림 보호에 좋음</td>
+            <td>버스트를 못 받아줌. 지연이 쌓일 수 있음</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>면접에서 자주 나오는 비교가 “Token Bucket vs Leaky Bucket”입니다. <b>Token은 버스트를 허용하고 평균을 맞추고, Leaky는 버스트를 없애고 속도를 편다</b>. 사용자 API는 보통 Token Bucket(잠깐 몰아 쓰는 걸 봐주면서 평균을 지키고), 외부 파트너사나 DB 보호 구간은 Leaky Bucket(초당 정확히 r건만 흘려보냄)이 맞습니다.</p>
+
+    <h3>Redis에서는 Lua로 원자적으로</h3>
+    <p><code>INCR</code>하고 <code>EXPIRE</code> 하는 사이에 프로세스가 죽으면 <b>TTL 없는 카운터</b>가 남습니다. 그러면 그 키는 영원히 리셋되지 않아 사용자가 영구 차단됩니다. 그래서 두 명령을 Lua 스크립트로 묶어 원자 실행합니다.</p>
+
+<pre><span class="c">-- fixed window: KEYS[1]=rate:{userId}:{epochMinute}, ARGV[1]=ttl, ARGV[2]=limit</span>
+<span class="k">local</span> n = redis.call(<span class="s">'INCR'</span>, KEYS[1])
+<span class="k">if</span> n == 1 <span class="k">then</span>
+  redis.call(<span class="s">'EXPIRE'</span>, KEYS[1], ARGV[1])   <span class="c">-- 첫 요청에만 TTL 부여</span>
+<span class="k">end</span>
+<span class="k">if</span> n &gt; <span class="k">tonumber</span>(ARGV[2]) <span class="k">then</span>
+  <span class="k">return</span> 0
+<span class="k">end</span>
+<span class="k">return</span> n</pre>
+
+    <ul>
+      <li><b>Redis Cluster</b>에서는 스크립트의 모든 키가 같은 슬롯이어야 합니다. 그래서 키를 <code>rate:{user:4411}:1717300000</code>처럼 <b>해시태그 <code>{}</code></b>로 묶어 같은 슬롯에 떨어뜨립니다.</li>
+      <li>Token Bucket도 같은 방식으로 <code>tokens</code>·<code>last_refill</code>을 한 번에 읽고 계산해 저장하면 됩니다(경과 시간 × r만큼 충전, B로 상한).</li>
+      <li>Nginx만으로도 됩니다 — <code>limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;</code> + <code>limit_req zone=api burst=20 nodelay;</code>. 이건 Leaky Bucket 계열이고, 앞단 CDN에서 한 번 더 거는 게 정석입니다.</li>
+    </ul>
+
+    <h3>거부할 때 뭘 돌려주나</h3>
+    <div class="kv">
+      <div class="row"><b>429 Too Many Requests</b> — 400대를 써야 클라이언트가 “요청이 잘못됨”과 “너무 빠름”을 구분합니다. 403을 쓰면 권한 문제로 오해합니다.</div>
+      <div class="row"><b><code>Retry-After: 2</code></b> — 몇 초 뒤에 다시 오면 되는지. 이게 없으면 클라이언트가 즉시 재시도해 더 막힙니다.</div>
+      <div class="row"><b><code>RateLimit-Limit: 100</code> · <code>RateLimit-Remaining: 0</code> · <code>RateLimit-Reset: 2</code></b> — 남은 양을 알려주면 클라이언트가 스스로 속도를 줄입니다. <code>X-RateLimit-*</code>는 관행이었고, 지금은 IETF 초안의 비-<code>X</code> 이름이 표준 쪽입니다.</div>
+      <div class="row"><b>무엇으로 셀 것인가</b> — IP는 NAT·통신사 공유 IP 뒤에서 수백 명이 한 키가 됩니다. 로그인은 <b>IP + 계정</b>, 인증 후에는 <b>userId</b>, 파트너 API는 <b>API key</b>가 맞습니다. 엔드포인트별로 한도를 다르게 두는 것도 중요합니다(로그인 5회/분, 조회 100회/분, 결제 10회/분).</div>
+    </div>
+
+    <div class="note warn">
+      <b>429를 남발하면</b> 정상 사용자가 먼저 이탈합니다. 한도는 “공격을 막는 선”이 아니라 “정상 사용자가 절대 닿지 않는 선” 위에 두고, 한도에 닿기 직전 구간은 경고·캐시로 흡수합니다. Rate Limiting은 <b>마지막 방어선</b>이지 성능 대책이 아닙니다.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">8</span>면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>JWT는 Stateless라는데, 로그아웃이나 토큰 탈취 시 즉시 무효화는 어떻게 하십니까?</summary>
+      <div class="body">
+        <ol>
+          <li><b>전제를 정확히 말한다</b> — 순수 JWT는 발급 후 서버가 상태를 안 갖기 때문에 exp 전까지 강제 폐기가 <b>구조적으로 불가능</b>합니다. “즉시 무효화된다”고 답하면 틀린 답입니다.</li>
+          <li><b>1차 방어는 짧은 exp</b> — Access 5~15분, Refresh 7~14일. 탈취되어도 피해 창이 15분으로 제한됩니다. 여기에 RTR을 붙여 Refresh 재사용을 감지하면 <b>family 전체 폐기</b>로 공격자 세션을 끊습니다.</li>
+          <li><b>즉시성이 필요하면 저장소를 한 번 본다</b> — Redis 블랙리스트에 <code>jti</code>를 <code>SET EX (exp-now)</code>로 넣고 검증 때 <code>EXISTS</code>. TTL이 exp와 같으니 만료된 토큰은 자연히 사라져 저장량이 무한정 늘지 않습니다.</li>
+          <li><b>전체 로그아웃·비밀번호 변경은 사용자 단위 컷오프</b> — <code>revoked_after:{userId}</code> 시각 하나만 두고 <code>iat</code>와 비교. 사용자당 키 1개로 전 기기 무효화가 됩니다.</li>
+          <li><b>트레이드오프를 말한다</b> — 이 조회 한 번 때문에 완전 Stateless는 아니게 됩니다. Redis가 죽으면 인증이 막히므로, 블랙리스트 조회 실패 시 <b>fail-open(통과) vs fail-close(거부)</b>를 정해야 합니다. 보통 짧은 exp를 전제로 fail-open 쪽을 택하고, 민감 엔드포인트만 fail-close로 둡니다.</li>
+        </ol>
+        <div class="closing">한 줄로 — “기본은 Stateless, 폐기 경로만 상태를 갖는다. 그래서 exp를 짧게 두는 게 폐기 설계의 절반입니다.”</div>
+      </div>
+    </details>
+
+    <details>
+      <summary>결제 API에서 네트워크 타임아웃으로 클라이언트가 재시도합니다. 중복 결제를 어떻게 막으십니까?</summary>
+      <div class="body">
+        <ol>
+          <li><b>문제 정의</b> — 서버는 승인했는데 응답이 유실된 경우, 클라이언트는 성공/실패를 모릅니다. 재시도하면 중복 결제, 안 하면 미결제. 서버가 “같은 요청”을 식별해야만 풀립니다.</li>
+          <li><b>클라이언트가 <code>Idempotency-Key</code>(UUID v4)를 생성</b>해 헤더로 보내고, <b>재시도할 때 같은 키를 재사용</b>합니다. 새 키를 만들면 아무 의미가 없으니, SDK 레벨에서 재시도 시 키를 유지하도록 강제합니다.</li>
+          <li><b>서버는 키 + 요청 해시 + 상태 + 응답 스냅샷을 저장</b>합니다(Redis 또는 DB, TTL 24시간). 같은 키·같은 해시·<code>COMPLETED</code>면 <b>저장된 응답을 재생</b>하고 결제를 다시 하지 않습니다. 같은 키·다른 해시는 <b>422/409</b>로 거부합니다.</li>
+          <li><b>키 기록과 결제를 같은 트랜잭션에</b> — 유니크 제약으로 선점(<code>IN_PROGRESS</code>)하고, 결제와 응답 저장을 같은 tx에서 커밋합니다. 이렇게 해야 “결제됨 + 기록 없음”이 발생하지 않습니다.</li>
+          <li><b>동시 요청</b>은 <code>IN_PROGRESS</code>를 보고 <b>409 + <code>Retry-After</code></b>로 돌려보내거나 짧게 대기시킵니다. 여기서 대기 없이 그냥 통과시키면 중복 결제가 됩니다.</li>
+          <li><b>2차 방어</b> — <code>orders</code> 테이블에 <code>(order_id)</code> 유니크 제약, PG사 쪽 idempotency/멱등 승인 키를 함께 씁니다. 우리 쪽 로직에 버그가 있어도 DB 제약이 마지막으로 막아 줍니다.</li>
+        </ol>
+        <div class="closing">면접에서 갈리는 지점은 “키를 저장했다”가 아니라 <b>“키 기록과 비즈니스 효과를 같은 원자 단위에 넣었다”</b>를 말하느냐입니다.</div>
+      </div>
+    </details>
+  </section>
+
+  <section class="review">
+    <h2><span class="num">✓</span>어제(12/01) 복습 한 줄</h2>
+    <p style="margin-bottom:0;">어제는 <b>관측성과 분산 추적</b>이었습니다 — 요청 하나가 <code>traceId</code>(16바이트)·<code>spanId</code>(8바이트)·<code>parentSpanId</code>로 이어진 span 트리가 되고, W3C <code>traceparent</code>(<code>00-{32hex}-{16hex}-{2hex flags}</code>)가 그 문맥과 <b>샘플링 결정</b>을 서비스 경계 너머로 넘기며, Spring Boot의 기본 샘플링이 <b>0.1</b>이라 이걸 모르면 “트레이스가 안 보인다”고 착각한다는 얘기였습니다.</p>
+    <p class="q">확인 질문 — <code>traceparent</code>의 <code>trace-flags</code>가 <code>00</code>일 때 뒤쪽 서비스는 span을 만들어야 할까요, 말아야 할까요? 그 이유는 무엇일까요?</p>
+  </section>
+
+  <footer>
+    다음 회차 · gRPC·Protobuf와 API 게이트웨이<br>
+    백엔드 핵심 리포트 20일차 · 2026-12-02
+  </footer>
+
+</div>
+</body>
+</html>
