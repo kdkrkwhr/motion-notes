@@ -1048,8 +1048,194 @@ function kindOf(id, icon, custom, lessonId) {
   return ART[icon] ? icon : "server";
 }
 
-function node3(id, c, icon, custom, lessonId) {
+/* --- flat character icons: every kind has its own shape and colour --- */
+const FC = { blue: "#4f8cff", navy: "#3e5f9e", teal: "#2bb3a3", green: "#3cc49a", violet: "#8a5cf6", amber: "#f5b13d",
+  orange: "#f08a5d", red: "#e5484d", pink: "#ef6f8e", cyan: "#41b8d5", paper: "#ffffff", line: "#c9d3e3", ink: "#2a2f45" };
+const SHIRTS = ["#f08a5d", "#4f8cff", "#3cc49a", "#b57bff", "#f2b84b", "#ef6f8e", "#41b8d5"];
+const HAIR = ["#3a2a22", "#1f1d2b", "#5b3a29", "#2b2b2b"];
+function hashId(id) { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+const R = (x, y, w, h, r, f, extra) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + f + '"' + (extra || '') + '/>';
+const C = (x, y, r, f, extra) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '"' + (extra || '') + '/>';
+const P = (d, f, extra) => '<path d="' + d + '" fill="' + (f || 'none') + '"' + (extra || '') + '/>';
+const S = (d, c, w) => P(d, 'none', ' stroke="' + c + '" stroke-width="' + (w || 3) + '" stroke-linecap="round" stroke-linejoin="round"');
+const T = (x, y, s, f, t) => '<text x="' + x + '" y="' + y + '" text-anchor="middle" font-size="' + s + '" font-weight="800" fill="' + f + '">' + t + '</text>';
+
+function fPerson(id, x, y, s) {
+  const h = hashId(id), shirt = SHIRTS[h % SHIRTS.length], hair = HAIR[(h >> 3) % HAIR.length];
+  return '<g transform="translate(' + (x || 0) + ',' + (y || 0) + ') scale(' + (s || 1) + ')">' +
+    P('M-30 30 C-30 6 -18 -4 0 -4 C18 -4 30 6 30 30 Z', shirt) + P('M-9 -4 L0 9 L9 -4 Z', '#fff', ' opacity=".9"') +
+    R(-6, -12, 12, 10, 4, '#e9b48f') + C(0, -27, 17, '#f6cba8') +
+    P('M-17 -27 C-18 -43 -6 -48 2 -47 C13 -46 19 -38 17 -28 C12 -35 4 -38 -3 -36 C-9 -34 -14 -31 -17 -27 Z', hair) +
+    C(-6, -24, 2, '#2a2230') + C(6, -24, 2, '#2a2230') + S('M-5 -17 Q0 -13 5 -17', '#b8664a', 2) +
+    C(-11, -19, 3, '#f39a8a', ' opacity=".45"') + C(11, -19, 3, '#f39a8a', ' opacity=".45"') + '</g>';
+}
+const fTeam = (id) => fPerson(id + "b", -24, 8, .72) + fPerson(id + "c", 24, 8, .72) + fPerson(id, 0, 14, .86);
+function fCustodian(id) { return fPerson(id, -8, 0, 1) + C(24, 4, 9, FC.amber) + R(22, 10, 5, 18, 2, FC.amber) + R(26, 20, 6, 4, 1, FC.amber) + C(24, 4, 3.5, '#7a4e0b'); }
+function fBot() {
+  return S('M0 -54 V-64', '#9aa6b8', 3) + C(0, -66, 5, FC.red) + R(-30, -54, 60, 44, 12, '#dfe8f7') + R(-22, -46, 44, 28, 8, FC.ink) +
+    C(-10, -32, 5, '#5ef0d0') + C(10, -32, 5, '#5ef0d0') + R(-24, -6, 48, 36, 10, FC.cyan) + R(-10, 4, 20, 6, 3, '#d8fbff') + R(-38, -40, 8, 18, 4, '#9aa6b8') + R(30, -40, 8, 18, 4, '#9aa6b8');
+}
+function fOrg() {
+  let w = ''; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) w += R(-20 + c * 15, -34 + r * 16, 9, 10, 2, '#e9e4ff');
+  return R(-30, -48, 60, 78, 6, '#7c6cf0') + w + R(-8, 14, 16, 16, 2, '#4b3fb8') + S('M-2 -48 L-2 -70', '#4b3fb8', 3) + P('M-2 -70 L16 -64 L-2 -58 Z', FC.amber);
+}
+function fHospital() {
+  let w = ''; for (const [x, y] of [[-25, -26], [13, -26], [-25, -8], [13, -8]]) w += R(x, y, 12, 10, 2, '#9cc2ff');
+  return R(-34, -40, 68, 70, 6, '#f4f7fb') + R(-34, -46, 68, 12, 5, FC.blue) + R(-12, -72, 24, 24, 5, '#fff', ' stroke="' + FC.red + '" stroke-width="2"') +
+    S('M0 -67 V-53 M-7 -60 H7', FC.red, 5) + w + R(-9, 8, 18, 22, 3, FC.blue);
+}
+function fDatabase(id, col) {
+  const c = col || FC.teal, band = (y) => S('M-28 ' + y + ' C-28 ' + (y + 10) + ' 28 ' + (y + 10) + ' 28 ' + y, 'rgba(0,0,0,.25)', 2.5);
+  return P('M-28 -50 V20 C-28 32 28 32 28 20 V-50 Z', c) + '<ellipse cx="0" cy="-50" rx="28" ry="10" fill="#ffffff" opacity=".55"/>' +
+    '<ellipse cx="0" cy="-50" rx="28" ry="10" fill="' + c + '" opacity=".55"/>' + band(-26) + band(-2) + C(18, -12, 3, '#fff') + C(18, 12, 3, '#fff');
+}
+function fCache() { return fDatabase('', FC.red) + P('M4 -44 L-8 -22 H2 L-4 -2 L12 -28 H2 Z', FC.amber, ' stroke="#fff" stroke-width="1.5"'); }
+function fServer() {
+  let s = ''; for (let i = 0; i < 3; i++) { const y = -56 + i * 28;
+    s += R(-30, y, 60, 24, 5, FC.navy) + R(-22, y + 9, 26, 5, 2.5, '#9fb8e8') + C(16, y + 12, 3, '#5ef0a6') + C(24, y + 12, 3, '#ffd166'); }
+  return s;
+}
+function fChip() {
+  let p = ''; for (let i = -1; i <= 1; i++) { const o = i * 14;
+    p += R(o - 3, -62, 6, 12, 2, '#c7b2ff') + R(o - 3, 18, 6, 12, 2, '#c7b2ff') + R(-42, o - 19, 12, 6, 2, '#c7b2ff') + R(30, o - 19, 12, 6, 2, '#c7b2ff'); }
+  return p + R(-32, -52, 64, 72, 10, FC.violet) + R(-20, -38, 40, 44, 6, '#6d3fe0') + T(0, -9, 18, '#f3ecff', 'AI');
+}
+function fDoc(id, tab, lines) {
+  let l = ''; for (let r = 0; r < 5; r++) l += R(-18, -30 + r * 10, r % 2 ? 26 : 36, 4, 2, FC.line);
+  return P('M-28 -60 H14 L28 -46 V30 H-28 Z', '#fff') + P('M14 -60 V-46 H28 Z', '#dfe6f1') + R(-28, -60, 8, 90, 0, tab || FC.amber) + (lines || l);
+}
+function fTable() {
+  let l = ''; for (let r = 0; r < 4; r++) l += R(-20, -34 + r * 13, 40, 8, 2, r ? '#d9f3e6' : FC.green);
+  return fDoc('', FC.green, l);
+}
+function fEvidence() { return fDoc('', FC.blue, R(-18, -30, 36, 4, 2, FC.line) + R(-18, -20, 30, 4, 2, FC.line) + R(-20, -10, 40, 14, 3, '#fff2b3') + R(-18, -6, 34, 5, 2, FC.amber) + R(-18, 12, 26, 4, 2, FC.line)); }
+function fExtract() { return fDoc('', FC.pink, R(-18, -30, 36, 4, 2, FC.line) + R(-18, -16, 36, 4, 2, FC.line) + R(-20, -6, 30, 12, 3, 'none', ' stroke="' + FC.pink + '" stroke-width="2.5" stroke-dasharray="4 3"') + R(-18, 14, 30, 4, 2, FC.line)) + S('M14 0 H32', FC.pink, 3) + P('M30 -6 L38 0 L30 6 Z', FC.pink); }
+function fChecklist() {
+  let l = ''; for (let r = 0; r < 3; r++) { const y = -32 + r * 18; l += R(-18, y, 10, 10, 2, r < 2 ? FC.green : '#fff', ' stroke="' + FC.green + '" stroke-width="2"') + (r < 2 ? S('M-16 ' + (y + 5) + ' l3 3 l5 -6', '#fff', 2) : '') + R(-4, y + 3, 22, 4, 2, FC.line); }
+  return R(-28, -56, 56, 86, 6, '#fff') + R(-12, -62, 24, 12, 4, FC.navy) + l;
+}
+function fTray() {
+  return P('M-36 -40 H-10 L-2 -32 H36 V30 H-36 Z', '#e89a2c') + R(-24, -48, 44, 36, 3, '#fff') + R(-18, -40, 30, 4, 2, FC.line) + R(-18, -32, 22, 4, 2, FC.line) +
+    P('M-36 -22 H36 V30 H-36 Z', FC.amber) + R(-12, -6, 24, 6, 3, '#ffe2a8');
+}
+function fFileShelf() {
+  let s = R(-38, -60, 76, 90, 6, '#8a6a4a') + R(-32, -54, 64, 84, 3, '#5b4330');
+  const cols = [FC.blue, FC.amber, FC.green, FC.pink, FC.cyan, FC.violet];
+  for (let r = 0; r < 2; r++) { s += R(-32, -14 + r * 42, 64, 4, 1, '#8a6a4a'); for (let i = 0; i < 5; i++) s += R(-28 + i * 12, -48 + r * 42, 9, 34, 2, cols[(i + r) % 6]); }
+  return s;
+}
+function fLock() { return S('M-18 -16 V-34 A18 18 0 0 1 18 -34 V-16', '#9aa6b8', 9) + R(-30, -20, 60, 50, 9, FC.amber) + C(0, 0, 7, '#7a4e0b') + R(-3, 2, 6, 14, 3, '#7a4e0b'); }
+function fSealed() { return R(-34, -44, 68, 60, 8, FC.violet) + P('M-34 -40 L0 -10 L34 -40', 'none', ' stroke="#d9c8ff" stroke-width="3"') + C(0, 8, 14, FC.red) + T(0, 13, 13, '#fff', '#'); }
+function fCloud() {
+  return P('M-30 24 C-46 24 -48 0 -32 -4 C-34 -26 -8 -36 4 -22 C12 -40 40 -34 38 -12 C54 -10 52 24 34 24 Z', '#e8f3ff', ' stroke="#7fb4f5" stroke-width="3"') +
+    S('M-14 6 H18', FC.blue, 4) + S('M-8 -6 H10', '#9cc2ff', 4);
+}
+function fInfra() { return fCloud() + R(-20, -4, 14, 16, 3, FC.navy) + R(-2, -10, 14, 22, 3, FC.blue) + R(16, 0, 10, 12, 3, FC.teal); }
+function fGlobe() {
+  return C(0, -16, 38, '#d9e8ff', ' stroke="' + FC.blue + '" stroke-width="4"') +
+    S('M-38 -16 H38 M0 -54 C-16 -36 -16 4 0 22 M0 -54 C16 -36 16 4 0 22 M-32 -36 H32 M-32 4 H32', FC.blue, 3);
+}
+function fBrowser() {
+  return R(-40, -56, 80, 80, 8, '#fff') + R(-40, -56, 80, 14, 7, FC.blue) + C(-31, -49, 2.5, '#fff') + C(-23, -49, 2.5, '#fff') +
+    R(-30, -34, 60, 10, 3, '#d9e8ff') + R(-30, -18, 28, 30, 4, '#9cc2ff') + R(4, -18, 26, 6, 3, FC.line) + R(4, -6, 20, 6, 3, FC.line);
+}
+function fLinks() { return fBrowser() + S('M10 -4 a7 7 0 0 1 10 -10 l6 -6 a7 7 0 0 1 10 10 l-6 6', FC.orange, 4) + S('M22 4 a7 7 0 0 1 -10 10', FC.orange, 4); }
+function fPhone() { return R(-22, -62, 44, 92, 9, '#2c3a52') + R(-17, -52, 34, 70, 4, '#9cc2ff') + C(0, 24, 3, '#9aa6b8'); }
+function fRefresh() {
+  return C(0, -14, 38, FC.green) + S('M-20 -14 A20 20 0 0 1 14 -28', '#fff', 6) + P('M8 -38 L18 -27 L4 -22', '#fff') +
+    S('M20 -14 A20 20 0 0 1 -14 0', '#fff', 6) + P('M-8 10 L-18 -1 L-4 -6', '#fff');
+}
+function fShield() {
+  return P('M0 -66 L34 -54 V-18 C34 6 18 22 0 30 C-18 22 -34 6 -34 -18 V-54 Z', '#2f9e6f') + P('M0 -56 L26 -47 V-18 C26 0 14 13 0 20 Z', FC.green) +
+    S('M-14 -18 L-3 -7 L16 -30', '#fff', 7);
+}
+function fBreaker() {
+  return R(-30, -60, 60, 90, 8, '#d7dde8') + R(-22, -50, 44, 70, 5, '#2c3a52') + C(-8, -32, 6, FC.red) + C(8, -32, 6, '#4a5568') +
+    R(-6, -16, 12, 30, 4, FC.amber) + S('M-14 22 L14 22', '#9aa6b8', 3) + P('M-2 -12 L6 -2 H0 L4 8', 'none', ' stroke="#2c3a52" stroke-width="2"');
+}
+function fQueue() { let s = ''; for (let i = 0; i < 4; i++) s += R(-34, -54 + i * 20, 68, 15, 5, ['#41b8d5', '#5fc8e0', '#8ad9ea', '#bfeaf3'][i]); return s + P('M40 -50 V18 L46 10 M40 18 L34 10', 'none', ' stroke="#41b8d5" stroke-width="3" stroke-linecap="round"'); }
+function fLog() {
+  let s = R(-40, -40, 80, 40, 8, '#2c3a52'); const c = [FC.cyan, FC.cyan, FC.green, FC.green, FC.amber, FC.violet];
+  for (let i = 0; i < 6; i++) s += R(-34 + i * 12, -34, 9, 28, 2, c[i]);
+  return s + P('M40 -24 L52 -20 L40 -16 Z', FC.cyan);
+}
+function fBroker() { return C(0, -14, 20, FC.orange) + C(0, -14, 9, '#fff') + [[-34, -44], [34, -44], [-34, 16], [34, 16]].map(([x, y]) => S('M0 -14 L' + x + ' ' + y, FC.orange, 3) + R(x - 9, y - 7, 18, 14, 4, '#ffd0b8')).join(''); }
+function fEvent() { return C(-28, -14, 12, FC.amber) + S('M-16 -14 H0 M0 -14 L22 -40 M0 -14 L22 -14 M0 -14 L22 12', FC.amber, 3.5) + [-40, -14, 12].map(y => C(30, y, 8, '#ffe2a8', ' stroke="' + FC.amber + '" stroke-width="3"')).join(''); }
+function fBell() { return P('M-26 10 C-22 4 -22 -6 -22 -18 C-22 -36 -12 -48 0 -48 C12 -48 22 -36 22 -18 C22 -6 22 4 26 10 Z', FC.amber) + R(-30, 8, 60, 8, 4, '#d9952a') + C(0, 22, 7, '#d9952a') + C(20, -42, 7, FC.red); }
+function fClock() {
+  return C(0, -14, 38, '#fff', ' stroke="' + FC.orange + '" stroke-width="6"') + [0, 90, 180, 270].map(a => '<rect x="-2" y="-48" width="4" height="8" rx="2" fill="' + FC.ink + '" transform="rotate(' + a + ' 0 -14)"/>').join('') +
+    S('M0 -14 V-38', FC.ink, 4) + S('M0 -14 L16 -4', FC.orange, 4) + C(0, -14, 4, FC.ink);
+}
+function fContainer() {
+  return R(-40, -46, 80, 56, 4, FC.blue) + [-30, -18, -6, 6, 18, 30].map(x => R(x - 2, -40, 4, 44, 2, '#2f6fd6')).join('') + R(-40, 10, 80, 8, 2, '#2c5bb0') + R(-44, -50, 88, 6, 3, '#7fb0ff');
+}
+function fRegistry() {
+  let s = ''; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) s += R(-36 + c * 25, -58 + r * 30, 22, 24, 3, [FC.blue, FC.teal, FC.violet][(r + c) % 3]) + R(-33 + c * 25, -54 + r * 30, 16, 3, 1.5, '#ffffff', ' opacity=".6"');
+  return R(-42, -64, 84, 98, 8, '#2c3a52') + s;
+}
+function fCluster() {
+  return '<polygon points="0,-66 36,-46 36,-6 0,14 -36,-6 -36,-46" fill="' + FC.blue + '"/>' + C(0, -26, 16, '#fff') +
+    [0, 72, 144, 216, 288].map(a => '<rect x="-2" y="-42" width="4" height="14" rx="2" fill="#fff" transform="rotate(' + a + ' 0 -26)"/>').join('') + C(0, -26, 6, FC.blue) +
+    [[-30, 24], [0, 30], [30, 24]].map(([x, y]) => R(x - 9, y - 7, 18, 14, 4, FC.teal)).join('');
+}
+function fBalancer() {
+  return C(0, -30, 18, FC.cyan) + S('M-9 -30 H9 M3 -36 L9 -30 L3 -24', '#fff', 3) + S('M0 -12 V0 M0 0 L-28 18 M0 0 L28 18 M0 0 V18', FC.cyan, 3) +
+    [-28, 0, 28].map(x => R(x - 10, 18, 20, 14, 4, FC.navy)).join('') + S('M0 -64 V-48', FC.cyan, 3);
+}
+function fGateway() {
+  return R(-40, -56, 12, 86, 4, FC.violet) + R(28, -56, 12, 86, 4, FC.violet) + R(-40, -62, 80, 14, 6, '#6d3fe0') +
+    S('M-20 -14 H16 M8 -22 L18 -14 L8 -6', FC.green, 5) + R(-22, 8, 44, 6, 3, '#c7b2ff');
+}
+function fState() { return fDoc('', FC.violet, T(0, -16, 13, FC.violet, '{ }') + R(-18, -6, 36, 4, 2, FC.line) + R(-18, 4, 26, 4, 2, FC.line) + R(-18, 14, 32, 4, 2, FC.line)); }
+function fColumns() { const c = [FC.amber, '#ffd98a', FC.amber, '#ffd98a', FC.amber]; return R(-40, -60, 80, 90, 6, '#2c3a52') + c.map((f, i) => R(-34 + i * 14, -54, 11, 78, 3, f)).join('') + R(-36, -58, 32, 82, 4, 'none', ' stroke="#fff" stroke-width="2.5"'); }
+function fScore() {
+  let s = R(-36, -60, 72, 90, 8, '#fff'); const v = [.9, .55, .75, .35];
+  v.forEach((x, i) => { s += R(-28, -50 + i * 20, 56, 12, 4, '#e6ecf5') + R(-28, -50 + i * 20, 56 * x, 12, 4, [FC.green, FC.amber, FC.green, FC.red][i]); });
+  return s;
+}
+function fChoice() { return R(-40, -50, 34, 54, 6, '#fff', ' stroke="' + FC.green + '" stroke-width="4"') + R(6, -50, 34, 54, 6, '#fff', ' stroke="#c9d3e3" stroke-width="3"') + S('M-32 -22 l7 7 l12 -14', FC.green, 4) + S('M15 -28 l14 14 M29 -28 l-14 14', FC.red, 4) + R(-34, 12, 68, 10, 5, FC.line); }
+function fSnapshot() { return R(-40, -48, 80, 60, 10, FC.ink) + R(-18, -58, 26, 14, 4, FC.ink) + C(0, -18, 20, '#9cc2ff', ' stroke="#fff" stroke-width="4"') + C(0, -18, 8, FC.blue) + C(28, -38, 4, FC.amber); }
+function fConsole() { return R(-42, -56, 84, 70, 8, FC.ink) + R(-42, -56, 84, 12, 6, '#4a5568') + S('M-30 -30 l10 8 l-10 8', FC.green, 4) + R(-14, -18, 30, 5, 2.5, FC.green) + R(-10, 22, 20, 8, 2, '#4a5568') + R(-24, 28, 48, 4, 2, '#4a5568'); }
+function fSearch() { return C(-6, -24, 26, '#d9e8ff', ' stroke="' + FC.blue + '" stroke-width="8"') + S('M12 -6 L34 18', FC.navy, 12) + P('M-18 -34 A14 14 0 0 1 -2 -40', 'none', ' stroke="#fff" stroke-width="4" stroke-linecap="round"'); }
+function fIndex() {
+  let s = ''; for (let i = 0; i < 4; i++) s += R(-30, -54 + i * 20, 60, 16, 4, '#fff') + R(-26, -50 + i * 20, 8, 8, 2, [FC.blue, FC.teal, FC.violet, FC.amber][i]) + R(-12, -48 + i * 20, 34, 4, 2, FC.line);
+  return R(-38, -62, 76, 94, 8, FC.navy) + s;
+}
+function fSlider() {
+  return R(-40, -56, 80, 80, 10, '#fff') + [-36, -14, 8].map((y, i) => R(-30, y, 60, 6, 3, '#e6ecf5') + R(-30, y, [40, 20, 50][i], 6, 3, FC.orange) + C(-30 + [40, 20, 50][i], y + 3, 7, '#fff', ' stroke="' + FC.orange + '" stroke-width="3"')).join('');
+}
+function fWorker() {
+  const gear = (cx, cy, r, f) => [0, 45, 90, 135].map(a => '<rect x="' + (cx - 3.5) + '" y="' + (cy - r - 5) + '" width="7" height="' + (2 * r + 10) + '" rx="2" fill="' + f + '" transform="rotate(' + a + ' ' + cx + ' ' + cy + ')"/>').join('') + C(cx, cy, r, f) + C(cx, cy, r * .4, '#fff');
+  return gear(-10, -26, 20, FC.navy) + gear(20, 4, 13, FC.orange);
+}
+function fTransaction() { return R(-36, -56, 72, 84, 8, '#fff') + R(-36, -56, 72, 16, 8, FC.violet) + T(0, -44, 10, '#fff', 'BEGIN') + R(-26, -28, 52, 6, 3, FC.line) + R(-26, -16, 40, 6, 3, FC.line) + R(-26, -4, 46, 6, 3, FC.line) + R(-26, 10, 52, 13, 6, FC.green) + T(0, 20, 9, '#fff', 'COMMIT'); }
+function fTag() { return P('M-36 -40 H6 L36 -10 L6 20 H-36 Z', FC.pink) + C(-22, -10, 6, '#fff') + R(-8, -14, 26, 8, 4, '#ffd0dc'); }
+function fCollector() { return C(0, 2, 26, FC.orange) + C(0, 2, 12, '#fff') + [[-30, -48], [0, -60], [30, -48]].map(([x, y]) => S('M' + x + ' ' + y + ' L0 -18', '#ffb98a', 3) + C(x, y, 7, FC.orange)).join(''); }
+function fMonitor() { return R(-42, -60, 84, 60, 8, FC.ink) + S('M-32 -16 L-16 -30 L-2 -22 L14 -44 L32 -36', FC.green, 4) + R(-6, 0, 12, 18, 2, '#4a5568') + R(-24, 16, 48, 8, 4, '#4a5568'); }
+function fVector() { return C(0, -14, 36, '#efe7ff') + [[-14, -30], [6, -36], [18, -20], [-20, -4], [4, -2], [22, 6], [-8, 12]].map(([x, y], i) => C(x, y, 6, i < 3 ? FC.violet : FC.cyan)).join('') + S('M-14 -30 L6 -36 L18 -20', FC.violet, 2); }
+function fRanking() { return [[-28, 26, FC.line, 3], [0, 40, FC.amber, 1], [28, 32, FC.line, 2]].map(([x, h, f, n]) => R(x - 12, 26 - h, 24, h, 3, f) + T(x, 22, 12, n === 1 ? '#7a4e0b' : '#4a5568', n)).join('') + P('M0 -40 l5 10 l11 1 l-8 7 l3 11 l-11 -6 l-11 6 l3 -11 l-8 -7 l11 -1 Z', FC.amber); }
+
+const FLAT = {
+  user: fPerson, person: fPerson, people: fTeam, team: fTeam, custodian: fCustodian, bot: fBot, org: fOrg, hospital: fHospital,
+  database: fDatabase, cache: fCache, server: fServer, chip: fChip, table: fTable, doc: fDoc, document: fDoc, evidence: fEvidence, extract: fExtract,
+  checklist: fChecklist, tray: fTray, fileShelf: fFileShelf, lock: fLock, sealed: fSealed, cloud: fCloud, infra: fInfra, globe: fGlobe,
+  browser: fBrowser, links: fLinks, phone: fPhone, refresh: fRefresh, shield: fShield, breaker: fBreaker, queue: fQueue, log: fLog,
+  broker: fBroker, event: fEvent, bell: fBell, clock: fClock, container: fContainer, registry: fRegistry, cluster: fCluster,
+  balancer: fBalancer, gateway: fGateway, state: fState, columns: fColumns, score: fScore, choice: fChoice, snapshot: fSnapshot,
+  console: fConsole, search: fSearch, index: fIndex, slider: fSlider, worker: fWorker, transaction: fTransaction, tag: fTag,
+  collector: fCollector, monitor: fMonitor, vector: fVector, ranking: fRanking
+};
+function flatNode(id, c, kind, state) {
+  const art = FLAT[kind] || fServer, on = state && state !== "idle";
+  return '<g transform="translate(0,-14)"><ellipse cx="0" cy="32" rx="44" ry="11" fill="#060b13" opacity=".55"/>' +
+    '<ellipse cx="0" cy="32" rx="44" ry="10" fill="none" stroke="' + c + '" stroke-width="' + (on ? 3 : 1.5) + '" stroke-opacity="' + (on ? .95 : .35) + '"/>' +
+    (on ? '<ellipse cx="0" cy="32" rx="52" ry="15" fill="' + c + '" opacity=".18" filter="url(#isoGlow)"/>' : '') +
+    '<g data-art-kind="' + kind + '" opacity="' + (state === "idle" ? .8 : 1) + '">' + art(id) + '</g></g>';
+}
+
+function node3(id, c, icon, custom, lessonId, state) {
   const kind = kindOf(id, icon, custom, lessonId);
+  if (FLAT[kind]) return flatNode(id, c, kind, state);
   return platform(c) + '<g data-art-kind="' + kind + '" transform="translate(0,3) scale(1.26)">' + ART[kind](c) + '</g>';
 }
 
@@ -1253,7 +1439,7 @@ function render(lesson, step, idx, playTransition){
  out+=lesson.stage.nodes.map(n=>{
    const st=(step.nodes||{})[n.id]||'idle',c=stateColor(st);
    const lines=custom||theme&&/^[a-zA-Z][a-zA-Z0-9 .-]{0,12}$/.test(n.label)?[n.label]:helpers.labelLines(n.label);
-   const illustration=node3(n.id,c,n.icon,custom,lesson.id);
+   const illustration=node3(n.id,c,n.icon,custom,lesson.id,st);
    return '<g data-node="'+esc(n.id)+'">'+
    (theme?atlas.paint(illustration,theme,n):illustration)+
    '<text x="0" y="54" text-anchor="middle" font-size="'+(custom?(compact?19:15):18)+'" font-weight="720" fill="'+(st==='idle'?'#d0daea':c)+'" stroke="#172130" stroke-width="5" paint-order="stroke">'+
