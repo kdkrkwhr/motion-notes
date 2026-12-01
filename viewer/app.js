@@ -208,7 +208,12 @@
     if (restore) restore.focus({preventScroll:true});
     var reportChapter = $("details.report-chapter", els.nav);
     if (reportChapter) {
-      reportChapter.addEventListener("toggle", function () { state.reportsOpen = reportChapter.open; });
+      reportChapter.open = state.reportsOpen;
+      reportChapter.addEventListener("toggle", function () {
+        // 삭제되는 details의 닫힘 이벤트까지 사용자의 선택으로 저장하지 않는다.
+        if (!reportChapter.isConnected) return;
+        state.reportsOpen = reportChapter.open;
+      });
     }
     $all(".lesson-item", els.nav).forEach(function (btn) {
       btn.addEventListener("click", function () {
