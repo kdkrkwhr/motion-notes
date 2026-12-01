@@ -1,0 +1,653 @@
+{
+  "id": "terraform-iac-state",
+  "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
+  "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
+  "summary": "인프라를 코드로 옮기면 '지금 실제가 어떤 상태인지'를 읽는 일이 남습니다. state와 잠금, plan의 차이, apply 순서, 콘솔에서 생기는 드리프트와 복구까지 여덟 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": [
+    "terraform",
+    "iac",
+    "state",
+    "drift",
+    "aws"
+  ],
+  "stage": {
+    "width": 1000,
+    "height": 640,
+    "nodes": [
+      {
+        "id": "eng",
+        "label": "엔지니어",
+        "sub": "terraform apply",
+        "icon": "user",
+        "x": 30,
+        "y": 290
+      },
+      {
+        "id": "hcl",
+        "label": "HCL 코드",
+        "sub": "*.tf · 원하는 상태",
+        "icon": "table",
+        "x": 250,
+        "y": 100
+      },
+      {
+        "id": "tf",
+        "label": "Terraform·CLI",
+        "sub": "plan · apply",
+        "icon": "refresh",
+        "x": 250,
+        "y": 480
+      },
+      {
+        "id": "state",
+        "label": "Remote State",
+        "sub": "S3 · versioning",
+        "icon": "tray",
+        "x": 480,
+        "y": 290
+      },
+      {
+        "id": "lock",
+        "label": "State Lock",
+        "sub": "DynamoDB",
+        "icon": "lock",
+        "x": 480,
+        "y": 480
+      },
+      {
+        "id": "aws",
+        "label": "AWS 리소스",
+        "sub": "VPC · EKS · RDS",
+        "icon": "cloud",
+        "x": 710,
+        "y": 100
+      },
+      {
+        "id": "manual",
+        "label": "콘솔 작업",
+        "sub": "수동 변경 · 기록 없음",
+        "icon": "user",
+        "x": 710,
+        "y": 480
+      }
+    ],
+    "edges": [
+      {
+        "id": "read",
+        "from": "eng",
+        "to": "hcl",
+        "label": "*.tf 작성",
+        "kind": "sync"
+      },
+      {
+        "id": "plan",
+        "from": "hcl",
+        "to": "tf",
+        "label": "plan",
+        "kind": "sync"
+      },
+      {
+        "id": "remote",
+        "from": "tf",
+        "to": "state",
+        "label": "state 읽기/쓰기",
+        "kind": "data"
+      },
+      {
+        "id": "lock",
+        "from": "tf",
+        "to": "lock",
+        "label": "lock 획득",
+        "kind": "sync"
+      },
+      {
+        "id": "apply",
+        "from": "tf",
+        "to": "aws",
+        "label": "apply",
+        "kind": "data"
+      },
+      {
+        "id": "manual",
+        "from": "manual",
+        "to": "aws",
+        "label": "수동 변경",
+        "kind": "sync"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "cover",
+      "label": "코드 커버리지",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "drift",
+      "label": "예상 밖 변경",
+      "unit": "건",
+      "format": "int",
+      "max": 12,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "repro",
+      "label": "환경 재현",
+      "unit": "분",
+      "format": "int",
+      "max": 240,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "conflict",
+      "label": "State 충돌",
+      "unit": "회/월",
+      "format": "int",
+      "max": 5,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "콘솔에서 손으로 만든 인프라",
+      "subtitle": "재현 불가 · 누가 무엇을 바꿨는지 모른다",
+      "narrative": "처음에는 콘솔에서 클릭으로 인프라를 만듭니다. 빠르지만 결과는 그 화면에만 남고, 같은 구성을 다시 만들려면 누군가의 기억에 의존해야 합니다. 새 환경을 만드는 데 반나절이 걸리고, 누가 무엇을 바꿨는지는 아무 데도 기록되지 않습니다.",
+      "keyIdea": "손으로 만든 인프라는 재현할 수 없고, 재현할 수 없으면 고칠 수도 없다.",
+      "learn": [
+        "콘솔 작업이 남기는 것과 남기지 않는 것",
+        "재현 시간이 곧 복구 시간이 되는 이유"
+      ],
+      "nodes": {
+        "eng": "ok",
+        "hcl": "idle",
+        "tf": "idle",
+        "state": "idle",
+        "lock": "idle",
+        "aws": "ok",
+        "manual": "active"
+      },
+      "edges": {
+        "read": "idle",
+        "plan": "idle",
+        "remote": "idle",
+        "lock": "idle",
+        "apply": "idle",
+        "manual": "active"
+      },
+      "packets": [
+        {
+          "edge": "manual",
+          "count": 3,
+          "duration": 1400,
+          "label": "클릭",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "cover": 0,
+        "drift": 0,
+        "repro": 240,
+        "conflict": 4
+      },
+      "highlights": [
+        "manual",
+        "aws"
+      ],
+      "callouts": [
+        {
+          "node": "manual",
+          "text": "기록이 없다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "원하는 상태를 코드로 선언한다",
+      "subtitle": "HCL · 결과가 아니라 상태를 쓴다",
+      "narrative": "인프라를 HCL로 적으면 '무엇을 어떻게 만들지'가 아니라 '어떤 상태여야 하는지'를 씁니다. 코드는 리뷰되고 저장소에 남으므로 새 환경을 같은 파일로 다시 만들 수 있습니다. 이때부터 인프라의 변경이 커밋 이력으로 남습니다.",
+      "keyIdea": "HCL은 절차가 아니라 원하는 최종 상태를 적는 언어다.",
+      "learn": [
+        "선언형 코드가 절차형 스크립트와 다른 점",
+        "인프라 변경이 리뷰 대상이 되는 순간"
+      ],
+      "nodes": {
+        "eng": "active",
+        "hcl": "active",
+        "tf": "active",
+        "state": "idle",
+        "lock": "idle",
+        "aws": "ok",
+        "manual": "idle"
+      },
+      "edges": {
+        "read": "active",
+        "plan": "active",
+        "remote": "idle",
+        "lock": "idle",
+        "apply": "idle",
+        "manual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "read",
+          "count": 1,
+          "duration": 1100,
+          "label": "*.tf 작성",
+          "color": "accent"
+        },
+        {
+          "edge": "plan",
+          "count": 1,
+          "duration": 1200,
+          "label": "plan",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "cover": 45,
+        "drift": 0,
+        "repro": 150,
+        "conflict": 4
+      },
+      "highlights": [
+        "hcl",
+        "tf"
+      ],
+      "callouts": [
+        {
+          "node": "hcl",
+          "text": "원하는 상태",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "title": "상태 파일을 팀이 함께 본다",
+      "subtitle": "Remote State · 잠금이 동시 apply를 막는다",
+      "narrative": "Terraform은 실제 리소스와 코드를 state 파일로 연결합니다. 이 파일이 각자 노트북에 있으면 두 사람이 동시에 apply할 때 서로의 기록을 덮어씁니다. S3에 state를 두고 DynamoDB로 잠금을 잡으면 한 번에 한 사람만 상태를 바꿀 수 있습니다.",
+      "keyIdea": "state는 Terraform이 아는 세계의 지도이고, 지도가 갈라지면 실제 인프라도 갈라진다.",
+      "learn": [
+        "state 파일이 하는 역할",
+        "잠금이 없는 동시 apply의 결과"
+      ],
+      "nodes": {
+        "eng": "ok",
+        "hcl": "idle",
+        "tf": "active",
+        "state": "active",
+        "lock": "active",
+        "aws": "ok",
+        "manual": "idle"
+      },
+      "edges": {
+        "read": "idle",
+        "plan": "idle",
+        "remote": "active",
+        "lock": "active",
+        "apply": "idle",
+        "manual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "remote",
+          "count": 1,
+          "duration": 900,
+          "label": "state 읽기",
+          "color": "accent"
+        },
+        {
+          "edge": "lock",
+          "count": 1,
+          "duration": 700,
+          "label": "lock 획득",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "cover": 60,
+        "drift": 0,
+        "repro": 70,
+        "conflict": 0
+      },
+      "highlights": [
+        "state",
+        "lock"
+      ],
+      "callouts": [
+        {
+          "node": "state",
+          "text": "S3 + versioning",
+          "tone": "accent"
+        },
+        {
+          "node": "lock",
+          "text": "한 번에 한 명",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "title": "plan이 코드와 실제의 차이를 보여준다",
+      "subtitle": "plan · +5 ~0 −1",
+      "narrative": "plan은 state와 실제 리소스를 읽어 코드와 다른 부분을 표로 보여 줍니다. 만들 것과 바꿀 것, 지울 것이 부호로 나뉘어 나오고, 적용 전에 그 차이를 확인할 수 있습니다. 콘솔에서 손으로 만든 리소스가 있으면 여기서 '코드에 없는 것'으로 드러납니다.",
+      "keyIdea": "plan은 배포 버튼이 아니라, 실제와 원하는 상태의 차이를 읽는 도구다.",
+      "learn": [
+        "plan 출력의 +, ~, − 기호 읽기",
+        "코드에 없는 리소스가 드러나는 자리"
+      ],
+      "nodes": {
+        "eng": "ok",
+        "hcl": "idle",
+        "tf": "active",
+        "state": "ok",
+        "lock": "idle",
+        "aws": "warn",
+        "manual": "idle"
+      },
+      "edges": {
+        "read": "idle",
+        "plan": "idle",
+        "remote": "ok",
+        "lock": "idle",
+        "apply": "warn",
+        "manual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "apply",
+          "count": 2,
+          "duration": 1500,
+          "label": "diff 5건",
+          "color": "warn",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "cover": 70,
+        "drift": 5,
+        "repro": 60,
+        "conflict": 0
+      },
+      "highlights": [
+        "tf",
+        "aws"
+      ],
+      "callouts": [
+        {
+          "node": "tf",
+          "text": "+5 ~0 −1",
+          "tone": "accent"
+        },
+        {
+          "node": "aws",
+          "text": "코드 밖 리소스",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "title": "apply는 state를 마지막에 쓴다",
+      "subtitle": "적용 순서 · 리소스 생성 후 기록",
+      "narrative": "apply는 의존 관계를 따라 리소스를 만들고, 성공한 뒤에 state를 갱신합니다. state를 먼저 쓰면 생성에 실패했을 때 존재하지 않는 리소스를 있다고 믿게 됩니다. 중간에 실패하면 이미 만든 것까지가 state에 남아 다음 plan이 이어서 진행합니다.",
+      "keyIdea": "state는 실제 결과를 따라가야 하고, 앞서가면 거짓말이 된다.",
+      "learn": [
+        "apply의 의존 관계 순서",
+        "중간 실패 후 plan이 이어받는 방식"
+      ],
+      "nodes": {
+        "eng": "ok",
+        "hcl": "idle",
+        "tf": "active",
+        "state": "active",
+        "lock": "ok",
+        "aws": "active",
+        "manual": "idle"
+      },
+      "edges": {
+        "read": "idle",
+        "plan": "idle",
+        "remote": "active",
+        "lock": "idle",
+        "apply": "active",
+        "manual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "apply",
+          "count": 3,
+          "duration": 1300,
+          "label": "리소스 생성",
+          "color": "ok"
+        },
+        {
+          "edge": "remote",
+          "count": 1,
+          "duration": 900,
+          "label": "state 갱신",
+          "color": "accent",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "cover": 90,
+        "drift": 0,
+        "repro": 45,
+        "conflict": 0
+      },
+      "highlights": [
+        "aws",
+        "state"
+      ],
+      "callouts": [
+        {
+          "node": "state",
+          "text": "마지막에 기록",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "title": "콘솔에서 고치면 다음 plan이 알려준다",
+      "subtitle": "드리프트 · 코드와 실제가 조용히 어긋난다",
+      "narrative": "누군가 급하게 콘솔에서 보안 그룹을 열면 코드는 그대로입니다. 다음 plan에서 그 차이가 '예상하지 못한 변경'으로 나타나고, 그때서야 실제와 코드가 어긋났다는 것을 알게 됩니다. 드리프트는 장애로만 드러나는 경우가 더 많습니다.",
+      "keyIdea": "드리프트는 사라지지 않고, 다음 plan이나 다음 장애에서 드러난다.",
+      "learn": [
+        "드리프트가 생기는 경로",
+        "plan에서 드리프트를 구분하는 법"
+      ],
+      "nodes": {
+        "eng": "idle",
+        "hcl": "idle",
+        "tf": "warn",
+        "state": "ok",
+        "lock": "idle",
+        "aws": "warn",
+        "manual": "active"
+      },
+      "edges": {
+        "read": "idle",
+        "plan": "idle",
+        "remote": "idle",
+        "lock": "idle",
+        "apply": "warn",
+        "manual": "active"
+      },
+      "packets": [
+        {
+          "edge": "manual",
+          "count": 1,
+          "duration": 1200,
+          "label": "보안 그룹 열기",
+          "color": "error"
+        },
+        {
+          "edge": "apply",
+          "count": 2,
+          "duration": 1500,
+          "label": "예상 밖 변경 2건",
+          "color": "warn",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "cover": 90,
+        "drift": 2,
+        "repro": 45,
+        "conflict": 0
+      },
+      "highlights": [
+        "manual",
+        "tf"
+      ],
+      "callouts": [
+        {
+          "node": "tf",
+          "text": "plan이 알려준다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 7,
+      "title": "고칠 것인지, 코드로 데려올 것인지",
+      "subtitle": "import · state mv · 손대기 전에 확인",
+      "narrative": "드리프트를 없애는 방법은 두 가지입니다. 코드를 실제에 맞춰 되돌리거나, 실제 리소스를 코드 관리 아래로 데려오거나(import). 어느 쪽이든 먼저 그 리소스가 정말 필요한지 확인해야 합니다. 급하게 코드를 맞추다 기존 데이터를 가진 리소스를 교체하면 복구가 어렵습니다.",
+      "keyIdea": "드리프트 복구는 '되돌리기'와 '데려오기' 중 무엇인지 먼저 정하는 일이다.",
+      "learn": [
+        "import와 state mv의 차이",
+        "교체(replace)가 위험한 경우"
+      ],
+      "nodes": {
+        "eng": "active",
+        "hcl": "idle",
+        "tf": "active",
+        "state": "active",
+        "lock": "idle",
+        "aws": "ok",
+        "manual": "idle"
+      },
+      "edges": {
+        "read": "idle",
+        "plan": "idle",
+        "remote": "active",
+        "lock": "idle",
+        "apply": "ok",
+        "manual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "apply",
+          "count": 2,
+          "duration": 1200,
+          "label": "import",
+          "color": "ok"
+        },
+        {
+          "edge": "remote",
+          "count": 1,
+          "duration": 900,
+          "label": "주소 정리",
+          "color": "accent",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "cover": 95,
+        "drift": 0,
+        "repro": 40,
+        "conflict": 0
+      },
+      "highlights": [
+        "tf",
+        "state"
+      ],
+      "callouts": [
+        {
+          "node": "state",
+          "text": "import로 편입",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 8,
+      "title": "plan을 PR에 붙여야 지켜진다",
+      "subtitle": "CI plan 게이트 · 승인 후 apply",
+      "narrative": "규칙은 사람이 기억할 때만 지켜집니다. PR마다 plan 결과를 자동으로 붙이고, 승인된 뒤에만 apply를 실행하면 콘솔에서 손으로 고치는 일이 줄어듭니다. 마지막에 남는 것은 '코드가 곧 인프라'라는 상태입니다.",
+      "keyIdea": "자동화된 plan이 없으면 드리프트는 다시 쌓인다.",
+      "learn": [
+        "CI에서 plan을 강제하는 방법",
+        "코드가 인프라를 완전히 덮는 상태의 의미"
+      ],
+      "nodes": {
+        "eng": "ok",
+        "hcl": "ok",
+        "tf": "active",
+        "state": "ok",
+        "lock": "ok",
+        "aws": "ok",
+        "manual": "idle"
+      },
+      "edges": {
+        "read": "ok",
+        "plan": "active",
+        "remote": "idle",
+        "lock": "idle",
+        "apply": "ok",
+        "manual": "idle"
+      },
+      "packets": [
+        {
+          "edge": "plan",
+          "count": 2,
+          "duration": 1000,
+          "label": "PR에 plan",
+          "color": "accent"
+        },
+        {
+          "edge": "apply",
+          "count": 1,
+          "duration": 1100,
+          "label": "승인 후 apply",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "cover": 100,
+        "drift": 0,
+        "repro": 30,
+        "conflict": 0
+      },
+      "highlights": [
+        "hcl",
+        "tf"
+      ],
+      "callouts": [
+        {
+          "node": "tf",
+          "text": "승인 후 apply",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    }
+  ]
+}

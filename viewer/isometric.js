@@ -78,6 +78,53 @@ const storyboards={
   ["api search rerank llm","검색과 재순위는 별도 단계"],
   ["rerank llm guard","모델이 후보 밖 코드를 내놓는지 검사"],
   ["user api / llm guard","후보 안에서만 채택하고 벗어나면 보류"]
+ ]},
+ "redis-deep-dive":{accent:"#ff9e9e",shots:[
+  ["client api db","캐시 없이 매 조회가 DB로"],
+  ["client api redis / db","먼저 캐시, 없을 때만 DB에서 채운다"],
+  ["client api redis / db","인기 키가 만료된 순간 · 요청이 한꺼번에 DB로"],
+  ["client api lock / redis db","재계산은 한 요청만, 나머지는 결과를 기다린다"],
+  ["client api redis / db","만료 시각을 흩뿌려 동시 만료를 피한다"],
+  ["writer api / redis db","쓰기는 DB 먼저, 캐시는 삭제"],
+  ["client api redis / db","메모리가 차면 LRU가 오래된 키를 밀어낸다"]
+ ]},
+ "kafka-deep-dive":{accent:"#9fb4ff",shots:[
+  ["producer topic group","컨슈머 하나가 순서대로 읽는다"],
+  ["producer topic group","3 파티션 · 컨슈머 3대가 나눠 읽는다"],
+  ["producer topic group","같은 key는 같은 파티션으로 간다"],
+  ["producer topic group","핫 키 하나가 파티션 하나를 막는다"],
+  ["producer topic group / offset monitor","컨슈머가 바뀌면 그룹이 다시 나눈다"],
+  ["producer topic group / offset","처리한 뒤에 오프셋을 커밋한다"],
+  ["producer topic group / monitor dlq","랙은 알람, 실패는 DLQ로 격리"]
+ ]},
+ "cicd-docker-eks-elb":{accent:"#8fd8ff",shots:[
+  ["dev ci","푸시하면 CI가 테스트와 빌드를 시작한다"],
+  ["ci image","docker build · 결과를 이미지로 고정"],
+  ["ci image","multi-stage로 1.15GB → 180MB"],
+  ["image registry","커밋 SHA를 태그로 GHCR에 푸시"],
+  ["registry cluster / alb users","새 Pod는 Readiness를 통과해야 트래픽을 받는다"],
+  ["registry cluster / alb users","Readiness 실패 · 기존 Pod가 계속 받는다"],
+  ["cluster alb / users","준비된 Pod부터 차례로 트래픽 전환"]
+ ]},
+ "terraform-iac-state":{accent:"#c3a7ff",shots:[
+  ["eng manual aws","콘솔에서 손으로 만든 인프라"],
+  ["eng hcl / tf","원하는 상태를 HCL로 선언한다"],
+  ["tf state / lock","state는 S3, 잠금은 DynamoDB"],
+  ["hcl tf / state aws","plan이 코드와 실제의 차이를 보여 준다"],
+  ["tf state / aws lock","apply는 리소스를 만든 뒤 state를 쓴다"],
+  ["manual aws / tf","콘솔에서 고치면 다음 plan이 알려준다"],
+  ["tf state / aws","import로 실제 리소스를 코드 아래로"],
+  ["eng hcl / tf aws","PR마다 plan, 승인 후 apply"]
+ ]},
+ "msa-communication-patterns":{accent:"#86e3c8",shots:[
+  ["user mono","모든 기능이 한 프로세스 안에 있다"],
+  ["user gw / order pay stock","서비스별 배포 단위로 나눈다"],
+  ["user gw / order pay stock","동기 호출은 지연이 합해진다"],
+  ["user gw / order pay stock","결제 지연이 앞단을 막는다"],
+  ["user gw / order pay stock","타임아웃을 줄이고 재시도를 제한한다"],
+  ["user gw / breaker order pay","서킷을 열어 즉시 실패시킨다"],
+  ["gw order / broker stock","재고 차감은 이벤트로 넘긴다"],
+  ["gw order / broker stock","같은 이벤트가 두 번 와도 한 번만 처리"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -487,15 +534,248 @@ function artBrowser(c) {
   return s;
 }
 
+/* --- infrastructure / tech illustrations ------------------------------- */
+
+/* TTL clock: how long a cache entry lives */
+function artClock(c) {
+  let s = '';
+  s += ground(c, 22, 8);
+  s += bxg(16, 8, 6, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M-3.5 -10 L-3.5 -19 L3.5 -19 L3.5 -10" fill="url(#isoMetal)" ' + st(AC.edge, .35) + "/>";
+  s += '<circle cx="0" cy="-42" r="23" fill="url(#isoGlassDark)" ' + st("#d5e8ff", .55, 1.3) + "/>";
+  s += '<circle cx="0" cy="-42" r="18.5" ' + sr(c, .35, 1) + "/>";
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, rr = i % 3 === 0 ? 13 : 15.5;
+    s += '<path d="M' + r1(Math.sin(a) * rr) + " " + r1(-42 - Math.cos(a) * rr) + " L" + r1(Math.sin(a) * 17.5) + " " + r1(-42 - Math.cos(a) * 17.5) + '" ' + sr(i % 3 === 0 ? "#e6f2ff" : AC.edge, i % 3 === 0 ? .5 : .26, 1) + "/>";
+  }
+  s += '<path d="M0 -42 L0 -56" ' + sr("#f2f9ff", .9, 2.2) + "/>" + '<path d="M0 -42 L9 -36" ' + sr(c, .95, 2.6) + "/>";
+  s += '<circle cx="0" cy="-42" r="2.4" fill="' + c + '"/>';
+  s += '<circle cx="0" cy="-42" r="7" fill="' + c + '" opacity=".28" filter="url(#isoGlow)"/>';
+  s += '<path d="M-20 -30 A23 23 0 0 1 8 -61" ' + sr(c, .8, 2) + "/>";
+  return s;
+}
+
+/* container image: stacked corrugated crates */
+function artContainer(c) {
+  let s = '';
+  s += ground(c, 30, 10);
+  const w = 26, d = 12;
+  const b1 = BASE, b2 = b1 - 14, b3 = b2 - 13;
+  s += bxg(w, d, 14, b1, { top: "url(#isoTop)" });
+  s += rim(w, d, b1 - d - 14, .5);
+  s += slots(w, d, b1 - d - 14, 14, 5, AC.edge, .2);
+  s += bxg(w, d, 13, b2, { top: "url(#isoTop)" });
+  s += rim(w, d, b2 - d - 13, .5);
+  s += slots(w, d, b2 - d - 13, 13, 5, AC.edge, .2);
+  s += bxg(20, 9, 11, b3, { top: "url(#isoMetal)" });
+  s += rim(20, 9, b3 - 9 - 11, .55);
+  s += slots(20, 9, b3 - 9 - 11, 11, 3, c, .3);
+  s += '<path d="M' + (-w + 4) + " " + r1(b2 - d - 13 + 6) + " L" + (w - 4) + " " + r1(b2 - 13 + 6) + '" ' + sr("#e6f2ff", .22, 1) + "/>";
+  s += led(w - 6, b2 - 6, c, 1.8);
+  s += '<path d="M-' + w + " " + r1(b1 - d - 11) + " L-" + w + " " + r1(b1 - 3) + '" ' + sr(c, .45, 1.8) + "/>";
+  const hook = b3 - 9 - 11;
+  s += '<path d="M0 ' + r1(hook - 4) + ' L0 ' + r1(hook - 16) + '" ' + sr("#cfe4ff", .35, 1.4) + "/>" +
+    '<path d="M-7 ' + r1(hook - 20) + ' A7 7 0 1 0 7 ' + r1(hook - 20) + '" ' + sr(c, .65, 1.6) + "/>";
+  return s;
+}
+
+/* registry: image layers kept in a pull-through store */
+function artRegistry(c) {
+  let s = '';
+  s += ground(c, 26, 9);
+  s += bxg(26, 12, 5, BASE, { top: "url(#isoDeep)" });
+  s += rim(26, 12, BASE - 17, .4);
+  for (let i = 0; i < 4; i++) {
+    const bottom = BASE - 9 - i * 12;
+    s += bxg(18, 9, 3.6, bottom, { top: "url(#isoGlass)", left: "url(#isoGlassDark)" });
+    s += '<path d="M-18 ' + r1(bottom - 9 - 3.6) + " L0 " + r1(bottom - 3.6) + " L18 " + r1(bottom - 9 - 3.6) + '" ' + sr(i === 3 ? c : "#dbeaff", i === 3 ? .8 : .35, 1.2) + "/>";
+  }
+  const top = BASE - 9 - 3 * 12 - 12.6 - 8;
+  s += '<ellipse cx="0" cy="' + r1(top) + '" rx="19" ry="9.5" ' + sr(c, .4, 1) + "/>";
+  s += '<path d="M-19 ' + r1(top) + " L-19 " + (BASE - 7) + '" ' + sr("#dbeaff", .28, 1) + "/>" +
+    '<path d="M19 ' + r1(top) + " L19 " + (BASE - 7) + '" ' + sr("#dbeaff", .28, 1) + "/>";
+  s += '<g transform="translate(24,4)">' + bxg(7, 4, 9, BASE, { top: "url(#isoPaper)" }) +
+    '<path d="M-4 -8 L3 -8" ' + sr("#48668c", .5, 1.2) + "/>" + '<path d="M-4 -5 L2 -5" ' + sr("#48668c", .35, 1.2) + "/></g>";
+  return s;
+}
+
+/* kubernetes cluster: pods scheduled inside a boundary */
+function artCluster(c) {
+  let s = '';
+  s += ground(c, 34, 11);
+  const w = 30, d = 15, h = 42, y = BASE - d - h;
+  s += '<ellipse cx="0" cy="' + (BASE - 2) + '" rx="26" ry="12" fill="' + c + '" opacity=".1"/>';
+  [-14, 0, 14].forEach(function (dx) {
+    s += '<g transform="translate(' + dx + ',' + r1(dx * .5) + ')">' + bxg(6.5, 3.2, 9, BASE - 3, { top: "url(#isoMetal)" }) +
+      '<circle cx="0" cy="-12" r="1.6" fill="' + c + '"/>' +
+      '<circle cx="0" cy="-12" r="4.6" fill="' + c + '" opacity=".35" filter="url(#isoGlow)"/></g>';
+  });
+  s += bx(w, d, y, h, { top: "none", left: "none", right: "none", so: .55, sw: 1.25 });
+  s += '<path d="M0 ' + r1(y - d) + ' L0 ' + r1(y + d) + '" ' + sr("#dbeaff", .14, 1) + "/>";
+  const hy = y - d - 18;
+  let hex = '';
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 3 * i - Math.PI / 2;
+    hex += r1(Math.cos(a) * 11) + "," + r1(hy + Math.sin(a) * 11) + " ";
+  }
+  s += pg(hex.trim(), "url(#isoGlass)", st(c, .7, 1.3));
+  s += '<circle cx="0" cy="' + r1(hy) + '" r="3" fill="' + c + '"/>';
+  s += '<circle cx="0" cy="' + r1(hy) + '" r="8" fill="' + c + '" opacity=".3" filter="url(#isoGlow)"/>';
+  return s;
+}
+
+/* load balancer: one line in, three lines out */
+function artBalancer(c) {
+  let s = '';
+  s += ground(c, 30, 10);
+  s += bxg(24, 11, 10, BASE, { top: "url(#isoDeep)" });
+  s += rim(24, 11, BASE - 21, .45);
+  s += slots(24, 11, BASE - 21, 10, 2, AC.edge, .2);
+  s += led(-16, BASE - 6, c, 1.7);
+  const top = BASE - 21;
+  s += panel(-16, top - 1, 32, 26, "url(#isoGlassDark)", c, .7);
+  s += '<path d="M-16 ' + r1(top - 22) + ' L16 ' + r1(top - 6) + '" ' + sr("#e9f5ff", .5, 1.3) + "/>";
+  s += '<path d="M-14 ' + r1(top - 16) + ' L14 ' + r1(top - 1) + '" ' + sr("#e9f5ff", .28, 1.1) + "/>";
+  s += '<path d="M-34 ' + r1(top - 20) + ' L-16 ' + r1(top - 20) + '" ' + sr(c, .9, 2.2) + "/>";
+  s += '<path d="M-21 ' + r1(top - 24) + ' L-15 ' + r1(top - 20) + ' L-21 ' + r1(top - 16) + '" ' + sr(c, .9, 2.2) + "/>";
+  [-13, -9, -5].forEach(function (o) {
+    s += '<path d="M16 ' + r1(top - 10) + ' L30 ' + r1(top - 10 + o * .8) + '" ' + sr(c, .6, 1.6) + "/>" +
+      '<circle cx="31" cy="' + r1(top - 10 + o * .8) + '" r="2.2" fill="' + c + '"/>';
+  });
+  s += '<circle cx="0" cy="' + r1(top - 12) + '" r="5" fill="' + c + '" opacity=".28" filter="url(#isoGlow)"/>';
+  return s;
+}
+
+/* infrastructure as code: blocks joined like a resource graph */
+function artInfra(c) {
+  let s = '';
+  s += ground(c, 30, 10);
+  s += bx(28, 14, BASE - 14, 4, { top: "url(#isoPlate)" });
+  for (let i = -2; i <= 2; i++) s += topLine(28, 14, BASE - 14, i * 9, "#cfe4ff", .13, 2);
+  s += bxg(11, 6, 16, BASE - 3, { top: "url(#isoTop)" });
+  s += rim(11, 6, BASE - 19, .55);
+  s += slots(11, 6, BASE - 19, 16, 3, AC.edge, .2);
+  s += '<path d="M-11 ' + r1(BASE - 16) + " L-11 " + r1(BASE - 6) + '" ' + sr(c, .5, 1.8) + "/>";
+  s += '<g transform="translate(17,8)">' + bxg(8, 4.5, 10, BASE - 3, { top: "url(#isoTop)" }) +
+    rim(8, 4.5, BASE - 17.5, .5) + slots(8, 4.5, BASE - 17.5, 10, 2, c, .3) + '</g>';
+  s += '<g transform="translate(-4,-4)">' + bxg(7, 4, 7, BASE - 19, { top: "url(#isoMetal)" }) +
+    '<circle cx="0" cy="-5" r="1.5" fill="' + c + '"/></g>';
+  s += '<path d="M0 ' + r1(BASE - 30) + ' L17 ' + r1(BASE - 19) + '" ' + sr(c, .55, 1.2) + "/>";
+  s += '<path d="M-4 ' + r1(BASE - 27) + ' L-11 ' + r1(BASE - 14) + '" ' + sr(c, .4, 1.1) + "/>";
+  let hex = '';
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 3 * i - Math.PI / 2;
+    hex += r1(Math.cos(a) * 10) + "," + r1(-58 + Math.sin(a) * 10) + " ";
+  }
+  s += pg(hex.trim(), "url(#isoGlass)", st(c, .65, 1.3));
+  s += '<path d="M-4 -60 L0 -52 L4 -60" ' + sr(c, .85, 1.8) + "/>";
+  s += '<circle cx="0" cy="-58" r="7" fill="' + c + '" opacity=".26" filter="url(#isoGlow)"/>';
+  return s;
+}
+
+/* circuit breaker: the switch that opens a call path */
+function artBreaker(c) {
+  let s = '';
+  s += ground(c, 24, 8);
+  const w = 20, d = 10, h = 30, y = BASE - d - h;
+  s += bx(w, d, y, h, { top: "url(#isoTop)" });
+  s += rim(w, d, y, .5);
+  s += slots(w, d, y, h, 4, AC.edge, .14);
+  s += '<circle cx="-9" cy="' + r1(y + 10) + '" r="2.6" fill="url(#isoMetal)" ' + st(c, .7) + "/>";
+  s += '<circle cx="9" cy="' + r1(y + 10) + '" r="2.6" fill="url(#isoMetal)" ' + st(c, .7) + "/>";
+  s += '<path d="M-9 ' + r1(y + 10) + ' L10 ' + r1(y + 1) + '" ' + sr("#263a52", .9, 5) + "/>";
+  s += '<path d="M-9 ' + r1(y + 10) + ' L10 ' + r1(y + 1) + '" ' + sr("url(#isoMetal)", .95, 2.4) + "/>";
+  s += '<circle cx="10" cy="' + r1(y + 1) + '" r="3.4" fill="' + c + '"/>';
+  s += '<path d="M-4 ' + r1(y + 8) + ' L-1 ' + r1(y + 12) + ' L2 ' + r1(y + 7) + '" ' + sr(c, .9, 1.6) + "/>";
+  s += '<circle cx="0" cy="' + r1(y + 9) + '" r="7" fill="' + c + '" opacity=".3" filter="url(#isoGlow)"/>';
+  s += '<path d="M-' + w + " " + r1(y + 3) + " L-" + w + " " + r1(BASE - 4) + '" ' + sr(c, .45, 1.8) + "/>";
+  return s;
+}
+
+/* broker rack: log segments with commit points */
+function artBroker(c) {
+  let s = '';
+  s += ground(c, 26, 9);
+  const w = 22, d = 11, h = 46, y = BASE - d - h;
+  s += bx(w, d, y, h);
+  s += rim(w, d, y, .55);
+  s += slots(w, d, y, h, 7, AC.edge, .13);
+  for (let i = 0; i < 3; i++) {
+    const y0 = y + 7 + i * 13, a = 5, bh = 8;
+    s += pg(r1(a) + "," + r1(y0 + d - d * a / w) + " " + r1(w - a) + "," + r1(y0 + d * a / w) + " " + r1(w - a) + "," + r1(y0 + bh + d * a / w) + " " + r1(a) + "," + r1(y0 + d - d * a / w + bh),
+      "url(#isoDeep)", 'opacity=".7" stroke="' + c + '" stroke-opacity=".3" stroke-width="1"');
+    for (let t = 1; t <= 3; t++) {
+      const k = bh * t / 4;
+      s += '<path d="M' + (a + 2) + " " + r1(y0 + d - d * a / w + k) + " L" + (w - a - 4) + " " + r1(y0 + d * a / w + k) + '" ' + sr(t === 3 ? c : "#cfe4ff", t === 3 ? .8 : .2, 1) + "/>";
+    }
+    s += led(w - a - 2, y0 + d * a / w + 3, c, 1.7);
+  }
+  s += topLine(w, d, y, -10, "#e6f2ff", .28, 3) + topLine(w, d, y, 7, "#e6f2ff", .2, 3);
+  return s;
+}
+
+/* append-only log: records standing in order */
+function artLog(c) {
+  let s = '';
+  s += ground(c, 32, 9);
+  const w = 32, d = 11, h = 7, y = BASE - d - h;
+  s += bx(w, d, y, h, { top: "url(#isoDeep)" });
+  s += rim(w, d, y, .45);
+  s += slots(w, d, y, h, 1, AC.edge, .2);
+  for (let i = 0; i < 6; i++) {
+    const x = -24 + i * 9.5, t = Math.min(Math.abs(x), w), k = d * t / w, hh = 11 + (i % 3) * 5;
+    s += '<path d="M' + r1(x) + " " + r1(y - k) + " L" + r1(x) + " " + r1(y - k - hh) + '" ' + sr(i === 5 ? c : "#cfe4ff", i === 5 ? .95 : .34, i === 5 ? 3 : 2) + "/>";
+  }
+  s += '<path d="M-26 ' + r1(y - d - 24) + ' L16 ' + r1(y - d - 24) + '" ' + sr(c, .7, 1.5) + "/>";
+  s += '<path d="M11 ' + r1(y - d - 28) + ' L19 ' + r1(y - d - 24) + ' L11 ' + r1(y - d - 20) + '" ' + sr(c, .7, 1.5) + "/>";
+  s += led(w - 6, y + 3, c, 1.7);
+  return s;
+}
+
+/* remote state: the state file kept in shared storage */
+function artState(c) {
+  let s = '';
+  s += ground(c, 26, 9);
+  const w = 24, d = 12, h = 30, y = BASE - d - h;
+  s += '<ellipse cx="0" cy="' + (BASE - 2) + '" rx="21" ry="9" fill="' + c + '" opacity=".12"/>';
+  s += panel(-9, BASE - 6, 17, 22, "url(#isoPaper)", "#ffffff", .55);
+  for (let i = 0; i < 3; i++) {
+    s += '<path d="M-5 ' + r1(BASE - 12 - i * 4) + ' L5 ' + r1(BASE - 16.5 - i * 4) + '" ' + sr("#48668c", .4 - i * .08, 1.2) + "/>";
+  }
+  s += bx(w, d, y, h, { top: "none", left: "none", right: "none", so: .5, sw: 1.1 });
+  s += '<path d="M' + w + " " + r1(y + 4) + " L" + w + " " + r1(BASE - 2) + '" ' + sr(c, .55, 1.6) + "/>";
+  s += '<g transform="translate(26,6)">' + bxg(6, 3.4, 7, BASE, { top: "url(#isoMetal)" }) +
+    '<circle cx="0" cy="-2" r="1.4" fill="' + c + '"/></g>';
+  s += '<path d="M0 ' + r1(y - d - 6) + ' L0 ' + r1(y - d - 14) + '" ' + sr(c, .6, 1.6) + "/>" +
+    '<circle cx="0" cy="' + r1(y - d - 17) + '" r="2.6" fill="' + c + '"/>' +
+    '<circle cx="0" cy="' + r1(y - d - 17) + '" r="7" fill="' + c + '" opacity=".3" filter="url(#isoGlow)"/>';
+  return s;
+}
+
 /* --- node kind resolution --------------------------------------------- */
 
 const ART = {
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
-  bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser
+  bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
+  clock: artClock, container: artContainer, registry: artRegistry, cluster: artCluster,
+  balancer: artBalancer, infra: artInfra, breaker: artBreaker, broker: artBroker,
+  log: artLog, state: artState
 };
 
+/* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
+const ART_OVERRIDE = {
+  "redis-deep-dive": { redis: "cache" },
+  "kafka-deep-dive": { topic: "log" },
+  "cicd-docker-eks-elb": { image: "container", registry: "registry", cluster: "cluster", alb: "balancer" },
+  "terraform-iac-state": { state: "state", aws: "infra" },
+  "msa-communication-patterns": { breaker: "breaker", broker: "broker" }
+};
+let activeLessonId = null;
+
 function kindOf(id, icon, custom) {
+  const ov = ART_OVERRIDE[activeLessonId];
+  if (ov && ov[id]) return ov[id];
   if (custom) {
     if (id === "browser") return "browser";
     if (id === "db") return "database";
@@ -617,6 +897,7 @@ function layoutShot(shot, compact){
 function render(lesson, step, idx, playTransition){
  const compact=mobile.matches;
  custom=usesUrlScenes(lesson);
+ activeLessonId=lesson.id;
  const board=storyboards[lesson.id];
  const shot=board?.shots.length===lesson.steps.length?board.shots[idx]:null;
  const layout=shot?layoutShot(shot,compact):null;
@@ -686,8 +967,9 @@ function render(lesson, step, idx, playTransition){
    '<text x="0" y="54" text-anchor="middle" font-size="'+(custom?(compact?19:15):18)+'" font-weight="720" fill="'+(st==='idle'?'#d0daea':c)+'" stroke="#172130" stroke-width="5" paint-order="stroke">'+
    lines.map((label,i)=>'<tspan x="0" dy="'+(i?19:0)+'">'+esc(label)+'</tspan>').join('')+'</text></g>';
  }).join('');
- out+=labelOut;
- svg.innerHTML=out+'<g id="packets"></g>';
+ // Packets sit under the label layer so a moving dot never hides an edge label.
+ out+='<g id="packets"></g>'+labelOut;
+ svg.innerHTML=out;
  nodesView=Array.from(svg.querySelectorAll('[data-node]'),group=>({id:group.dataset.node,group}));
  edgesView=Array.from(svg.querySelectorAll('[data-route]'),(group,i)=>{
    const e=lesson.stage.edges[i];

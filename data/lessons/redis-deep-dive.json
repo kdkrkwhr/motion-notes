@@ -1,0 +1,602 @@
+{
+  "id": "redis-deep-dive",
+  "title": "Redis 캐시: 5ms의 응답과 오래된 데이터 사이",
+  "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
+  "summary": "캐시를 붙이면 조회는 빨라지지만, 그 순간부터 '언제 낡는가'를 관리해야 합니다. 캐시 미스 경로와 만료 폭주, 재계산 잠금, 쓰기 순서, LRU eviction까지 일곱 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 13,
+  "tags": [
+    "redis",
+    "cache",
+    "ttl",
+    "eviction",
+    "stampede",
+    "bff"
+  ],
+  "stage": {
+    "width": 1100,
+    "height": 640,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "sub": "상품 조회",
+        "icon": "user",
+        "x": 30,
+        "y": 290
+      },
+      {
+        "id": "api",
+        "label": "상품 API",
+        "sub": "Cache-Aside",
+        "icon": "server",
+        "x": 270,
+        "y": 290
+      },
+      {
+        "id": "redis",
+        "label": "Redis",
+        "sub": "메모리 캐시",
+        "icon": "database",
+        "x": 510,
+        "y": 110
+      },
+      {
+        "id": "db",
+        "label": "원본 DB",
+        "sub": "PostgreSQL",
+        "icon": "database",
+        "x": 750,
+        "y": 290
+      },
+      {
+        "id": "lock",
+        "label": "재계산 잠금",
+        "sub": "SET NX · single-flight",
+        "icon": "lock",
+        "x": 270,
+        "y": 480
+      },
+      {
+        "id": "writer",
+        "label": "쓰기 API",
+        "sub": "DB 먼저 · 캐시 삭제",
+        "icon": "server",
+        "x": 510,
+        "y": 480
+      }
+    ],
+    "edges": [
+      {
+        "id": "read",
+        "from": "client",
+        "to": "api",
+        "label": "조회",
+        "kind": "sync"
+      },
+      {
+        "id": "cache",
+        "from": "api",
+        "to": "redis",
+        "label": "GET / SET",
+        "kind": "sync"
+      },
+      {
+        "id": "origin",
+        "from": "api",
+        "to": "db",
+        "label": "miss 조회",
+        "kind": "sync"
+      },
+      {
+        "id": "only",
+        "from": "api",
+        "to": "lock",
+        "label": "SET NX",
+        "kind": "sync"
+      },
+      {
+        "id": "write",
+        "from": "writer",
+        "to": "db",
+        "label": "UPDATE",
+        "kind": "data"
+      },
+      {
+        "id": "bust",
+        "from": "writer",
+        "to": "redis",
+        "label": "DEL",
+        "kind": "async"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "p95",
+      "label": "조회 p95",
+      "unit": "ms",
+      "format": "int",
+      "max": 400,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "dbr",
+      "label": "DB 읽기",
+      "unit": "rps",
+      "format": "int",
+      "max": 1600,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "hit",
+      "label": "캐시 적중률",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "stale",
+      "label": "오래된 응답",
+      "unit": "%",
+      "format": "float1",
+      "max": 5,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "캐시 없이 조회마다 DB를 읽는다",
+      "subtitle": "가장 단순한 구현 · 항상 최신, 항상 느림",
+      "narrative": "가장 단순한 구현은 조회가 올 때마다 DB를 읽습니다. 캐시가 없으니 응답 시간은 DB의 읽기 지연을 그대로 물려받고, 트래픽은 고스란히 원본 DB로 갑니다. 데이터는 언제나 최신이지만 DB가 모든 조회를 감당해야 합니다.",
+      "keyIdea": "캐시가 없으면 최신성은 보장되지만 모든 조회가 DB의 한계를 함께 쓴다.",
+      "learn": [
+        "캐시 없이 조회 한 건이 지나는 경로",
+        "DB 읽기 부하가 응답 시간이 되는 구조"
+      ],
+      "nodes": {
+        "client": "active",
+        "api": "active",
+        "redis": "idle",
+        "db": "ok",
+        "lock": "idle",
+        "writer": "idle"
+      },
+      "edges": {
+        "read": "ok",
+        "cache": "idle",
+        "origin": "ok",
+        "only": "idle",
+        "write": "idle",
+        "bust": "idle"
+      },
+      "packets": [
+        {
+          "edge": "read",
+          "count": 2,
+          "duration": 900,
+          "label": "조회",
+          "color": "accent"
+        },
+        {
+          "edge": "origin",
+          "count": 2,
+          "duration": 1200,
+          "label": "SELECT",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "p95": 42,
+        "dbr": 900,
+        "hit": 0,
+        "stale": 0
+      },
+      "highlights": [
+        "api",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "매 요청이 여기까지 온다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "읽기 전에 캐시를 먼저 본다",
+      "subtitle": "Cache-Aside · 82%는 DB에 닿지 않는다",
+      "narrative": "조회 전에 Redis를 먼저 봅니다. 값이 있으면 그대로 돌려주고, 없을 때만 DB를 읽어 캐시에 채웁니다. 이 한 번의 분기로 대부분의 요청이 DB에 닿지 않게 되고, 응답 시간도 메모리 왕복 수준으로 내려갑니다.",
+      "keyIdea": "Cache-Aside는 '먼저 캐시, 없으면 DB'라는 순서 하나로 DB 읽기를 줄인다.",
+      "learn": [
+        "Cache-Aside의 읽기 순서",
+        "적중률이 DB 부하로 바뀌는 지점"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "active",
+        "redis": "active",
+        "db": "ok",
+        "lock": "idle",
+        "writer": "idle"
+      },
+      "edges": {
+        "read": "ok",
+        "cache": "active",
+        "origin": "ok",
+        "only": "idle",
+        "write": "idle",
+        "bust": "idle"
+      },
+      "packets": [
+        {
+          "edge": "cache",
+          "count": 2,
+          "duration": 620,
+          "label": "GET",
+          "color": "accent"
+        },
+        {
+          "edge": "cache",
+          "count": 2,
+          "duration": 620,
+          "label": "HIT 82%",
+          "color": "ok",
+          "direction": "reverse"
+        },
+        {
+          "edge": "origin",
+          "count": 1,
+          "duration": 1100,
+          "label": "miss만",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "p95": 18,
+        "dbr": 180,
+        "hit": 82,
+        "stale": 0.1
+      },
+      "highlights": [
+        "redis",
+        "api"
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "먼저 여기를 본다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "title": "인기 키가 만료되는 순간",
+      "subtitle": "Cache Stampede · 캐시가 없을 때보다 느려진다",
+      "narrative": "인기 상품 키의 TTL이 만료되는 순간, 그 키를 보던 요청이 모두 동시에 miss가 됩니다. 각자 DB를 읽고 각자 캐시를 채우려 하니 같은 쿼리가 수백 번 겹칩니다. 캐시가 있던 순간보다 DB가 더 바빠지는 역전이 여기서 일어납니다.",
+      "keyIdea": "캐시 만료는 트래픽이 몰리는 시각에 부하를 DB로 되돌려 준다.",
+      "learn": [
+        "Cache Stampede가 시작되는 조건",
+        "만료 시각이 겹칠 때 생기는 일"
+      ],
+      "nodes": {
+        "client": "warn",
+        "api": "warn",
+        "redis": "error",
+        "db": "warn",
+        "lock": "idle",
+        "writer": "idle"
+      },
+      "edges": {
+        "read": "warn",
+        "cache": "error",
+        "origin": "error",
+        "only": "idle",
+        "write": "idle",
+        "bust": "idle"
+      },
+      "packets": [
+        {
+          "edge": "cache",
+          "count": 5,
+          "duration": 700,
+          "label": "MISS",
+          "color": "error"
+        },
+        {
+          "edge": "origin",
+          "count": 8,
+          "duration": 900,
+          "label": "동시 재조회",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "p95": 310,
+        "dbr": 1500,
+        "hit": 61,
+        "stale": 0.1
+      },
+      "highlights": [
+        "redis",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "TTL 만료",
+          "tone": "error"
+        },
+        {
+          "node": "db",
+          "text": "같은 쿼리가 겹친다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "title": "재계산은 한 요청만 한다",
+      "subtitle": "single-flight · 나머지는 결과를 기다린다",
+      "narrative": "재계산 권한을 하나만 주면 나머지 요청은 계산을 기다렸다가 같은 결과를 받습니다. Redis의 SET NX로 짧은 잠금을 잡고, 잡은 요청만 DB를 읽어 캐시를 채웁니다. 대기 시간은 조금 늘지만 DB로 가는 요청 수가 다시 줄어듭니다.",
+      "keyIdea": "같은 키를 동시에 계산하지 않게 만드는 것만으로 만료 폭주가 잦아든다.",
+      "learn": [
+        "single-flight 잠금의 역할",
+        "대기 시간과 중복 계산의 트레이드오프"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "active",
+        "redis": "ok",
+        "db": "ok",
+        "lock": "active",
+        "writer": "idle"
+      },
+      "edges": {
+        "read": "ok",
+        "cache": "ok",
+        "origin": "ok",
+        "only": "active",
+        "write": "idle",
+        "bust": "idle"
+      },
+      "packets": [
+        {
+          "edge": "only",
+          "count": 1,
+          "duration": 600,
+          "label": "SET NX",
+          "color": "accent"
+        },
+        {
+          "edge": "origin",
+          "count": 1,
+          "duration": 1000,
+          "label": "한 번만",
+          "color": "ok"
+        },
+        {
+          "edge": "cache",
+          "count": 3,
+          "duration": 700,
+          "label": "결과 공유",
+          "color": "ok",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "p95": 64,
+        "dbr": 320,
+        "hit": 86,
+        "stale": 0.1
+      },
+      "highlights": [
+        "lock",
+        "api"
+      ],
+      "callouts": [
+        {
+          "node": "lock",
+          "text": "한 요청만 계산",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "title": "만료 시각을 흩뿌린다",
+      "subtitle": "TTL 지터 · 한꺼번에 죽지 않게",
+      "narrative": "같은 시각에 만들어진 키는 같은 시각에 만료됩니다. TTL에 몇 초의 지터를 더하면 만료가 시간축에 흩어지고, 한 순간에 몰리던 재계산이 여러 시점으로 나뉩니다. 만료 시각이 정확하지 않아도 되는 데이터라면 가장 싼 방어입니다.",
+      "keyIdea": "TTL을 흩뿌리면 큰 만료 폭주가 작은 미스 여러 번으로 바뀐다.",
+      "learn": [
+        "TTL 지터를 넣는 자리",
+        "만료를 흩는 것과 데이터 신선도의 관계"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "active",
+        "redis": "ok",
+        "db": "ok",
+        "lock": "idle",
+        "writer": "idle"
+      },
+      "edges": {
+        "read": "ok",
+        "cache": "ok",
+        "origin": "ok",
+        "only": "idle",
+        "write": "idle",
+        "bust": "idle"
+      },
+      "packets": [
+        {
+          "edge": "cache",
+          "count": 3,
+          "duration": 640,
+          "label": "TTL 60s ±10",
+          "color": "accent"
+        },
+        {
+          "edge": "origin",
+          "count": 1,
+          "duration": 1200,
+          "label": "드문 miss",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "p95": 55,
+        "dbr": 240,
+        "hit": 89,
+        "stale": 0.1
+      },
+      "highlights": [
+        "redis"
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "만료가 시간축에 흩어진다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "title": "쓰기는 DB 먼저, 캐시는 삭제",
+      "subtitle": "갱신 순서가 읽기 경로의 최신성을 정한다",
+      "narrative": "쓰기는 DB를 먼저 고치고 캐시를 삭제합니다. 캐시를 먼저 지우면 그 사이에 들어온 읽기가 옛 값을 다시 채워 넣을 수 있습니다. 순서를 지켜도 삭제 전 짧은 구간에는 오래된 값이 남으므로, TTL을 함께 두어 그 구간을 닫습니다. 캐시에 먼저 쓰는 Write-Through는 최신성이 좋지만, 캐시 장애가 곧 쓰기 실패가 되고 쓰지 않는 값까지 캐시에 남습니다.",
+      "keyIdea": "쓰기 경로의 순서가 읽기 경로가 보는 값의 나이를 결정한다.",
+      "learn": [
+        "Cache-Aside의 쓰기 순서",
+        "삭제 전 구간에 남는 오래된 값"
+      ],
+      "nodes": {
+        "client": "idle",
+        "api": "ok",
+        "redis": "warn",
+        "db": "active",
+        "lock": "idle",
+        "writer": "active"
+      },
+      "edges": {
+        "read": "idle",
+        "cache": "warn",
+        "origin": "idle",
+        "only": "idle",
+        "write": "active",
+        "bust": "active"
+      },
+      "packets": [
+        {
+          "edge": "write",
+          "count": 1,
+          "duration": 900,
+          "label": "UPDATE",
+          "color": "ok"
+        },
+        {
+          "edge": "bust",
+          "count": 1,
+          "duration": 800,
+          "label": "DEL",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "p95": 22,
+        "dbr": 200,
+        "hit": 90,
+        "stale": 0.3
+      },
+      "highlights": [
+        "writer",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "쓰기 먼저",
+          "tone": "ok"
+        },
+        {
+          "node": "redis",
+          "text": "삭제 전 0.3%",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 7,
+      "title": "메모리가 차면 LRU가 밀어낸다",
+      "subtitle": "Eviction · 무엇을 남길지 정하는 규칙",
+      "narrative": "메모리가 차면 Redis는 정해진 규칙으로 키를 내보냅니다. LRU는 가장 오래 쓰이지 않은 키부터 버리므로 인기 키는 남지만, 밀려난 키는 다시 DB에서 채워야 합니다. 캐시 크기와 적중률은 결국 같은 예산을 나눠 쓰는 문제입니다.",
+      "keyIdea": "Eviction은 무엇을 남길지 정하는 규칙이고, 그 선택이 적중률을 바꾼다.",
+      "learn": [
+        "LRU eviction이 일어나는 시점",
+        "캐시 크기와 적중률의 관계"
+      ],
+      "nodes": {
+        "client": "ok",
+        "api": "active",
+        "redis": "warn",
+        "db": "warn",
+        "lock": "idle",
+        "writer": "idle"
+      },
+      "edges": {
+        "read": "ok",
+        "cache": "warn",
+        "origin": "warn",
+        "only": "idle",
+        "write": "idle",
+        "bust": "idle"
+      },
+      "packets": [
+        {
+          "edge": "cache",
+          "count": 3,
+          "duration": 800,
+          "label": "LRU 밀려남",
+          "color": "warn"
+        },
+        {
+          "edge": "origin",
+          "count": 3,
+          "duration": 1000,
+          "label": "재조회",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "p95": 48,
+        "dbr": 420,
+        "hit": 84,
+        "stale": 0.1
+      },
+      "highlights": [
+        "redis",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "메모리 한계 · LRU",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    }
+  ]
+}

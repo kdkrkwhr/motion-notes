@@ -37,6 +37,11 @@ python3 -m http.server 8080
 | Foundations | [Napkin Math](data/lessons/napkin-math.json) | 6 |
 | Scaling | [Vertical vs Horizontal](data/lessons/vertical-horizontal.json) | 7 |
 | 백엔드 아키텍처 | [S3 업로드는 됐는데 왜 계속 처리 중일까?](data/lessons/s3-upload-stuck.json) | 9 |
+| Core Tech | [Redis 캐시: 5ms의 응답과 오래된 데이터 사이](data/lessons/redis-deep-dive.json) | 7 |
+| Core Tech | [Kafka: 주문 이벤트가 밀리지 않게](data/lessons/kafka-deep-dive.json) | 7 |
+| Core Tech | [코드 푸시에서 트래픽 전환까지](data/lessons/cicd-docker-eks-elb.json) | 7 |
+| Core Tech | [Terraform: plan이 말해 주는 인프라의 진짜 상태](data/lessons/terraform-iac-state.json) | 8 |
+| Core Tech | [MSA 통신: 타임아웃이 전파되는 순간](data/lessons/msa-communication-patterns.json) | 8 |
 | AI · LLM 서빙 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
 | AI · LLM 서빙 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |
 | AI · LLM 서빙 | [도메인 LLM LoRA 학습과 GPU 멀티 어댑터 서빙](data/lessons/llm-lora-vllm-gpu-serving.json) | 8 |

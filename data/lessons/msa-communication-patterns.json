@@ -1,0 +1,729 @@
+{
+  "id": "msa-communication-patterns",
+  "title": "MSA 통신: 타임아웃이 전파되는 순간",
+  "subtitle": "동기 호출 체인 · 연쇄 실패 · 서킷브레이커 · 비동기 이벤트",
+  "summary": "서비스를 나누면 배포와 확장은 자유로워지지만, 호출이 네트워크를 건너면서 지연과 실패가 함께 늘어납니다. 동기 체인이 막히는 장면부터 서킷브레이커와 Outbox 이벤트까지 여덟 장면으로 따라갑니다. 수치는 설명을 위한 가상 예시입니다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": [
+    "msa",
+    "circuit-breaker",
+    "grpc",
+    "outbox",
+    "timeout"
+  ],
+  "stage": {
+    "width": 900,
+    "height": 620,
+    "nodes": [
+      {
+        "id": "user",
+        "label": "사용자",
+        "sub": "주문 요청",
+        "icon": "globe",
+        "x": 20,
+        "y": 290
+      },
+      {
+        "id": "mono",
+        "label": "모놀리스",
+        "sub": "한 프로세스 · 한 DB",
+        "icon": "server",
+        "x": 20,
+        "y": 90
+      },
+      {
+        "id": "gw",
+        "label": "API 게이트웨이",
+        "sub": "라우팅 · 타임아웃",
+        "icon": "shield",
+        "x": 250,
+        "y": 290
+      },
+      {
+        "id": "breaker",
+        "label": "서킷브레이커",
+        "sub": "Open · Half-Open",
+        "icon": "lock",
+        "x": 250,
+        "y": 480
+      },
+      {
+        "id": "order",
+        "label": "주문 서비스",
+        "sub": "오케스트레이션",
+        "icon": "server",
+        "x": 480,
+        "y": 90
+      },
+      {
+        "id": "pay",
+        "label": "결제 서비스",
+        "sub": "외부 PG 호출",
+        "icon": "server",
+        "x": 480,
+        "y": 290
+      },
+      {
+        "id": "stock",
+        "label": "재고 서비스",
+        "sub": "차감 · 멱등 키",
+        "icon": "server",
+        "x": 480,
+        "y": 480
+      },
+      {
+        "id": "broker",
+        "label": "이벤트 브로커",
+        "sub": "Outbox · at-least-once",
+        "icon": "queue",
+        "x": 710,
+        "y": 290
+      }
+    ],
+    "edges": [
+      {
+        "id": "mono-req",
+        "from": "user",
+        "to": "mono",
+        "label": "요청",
+        "kind": "sync"
+      },
+      {
+        "id": "req",
+        "from": "user",
+        "to": "gw",
+        "label": "HTTPS",
+        "kind": "sync"
+      },
+      {
+        "id": "route",
+        "from": "gw",
+        "to": "order",
+        "label": "라우팅",
+        "kind": "sync"
+      },
+      {
+        "id": "call",
+        "from": "order",
+        "to": "pay",
+        "label": "결제 요청",
+        "kind": "sync"
+      },
+      {
+        "id": "protect",
+        "from": "order",
+        "to": "breaker",
+        "label": "서킷",
+        "kind": "sync"
+      },
+      {
+        "id": "forward",
+        "from": "breaker",
+        "to": "pay",
+        "label": "전달",
+        "kind": "sync"
+      },
+      {
+        "id": "stock-call",
+        "from": "order",
+        "to": "stock",
+        "label": "재고 요청",
+        "kind": "sync"
+      },
+      {
+        "id": "publish",
+        "from": "order",
+        "to": "broker",
+        "label": "이벤트 발행",
+        "kind": "async"
+      },
+      {
+        "id": "subscribe",
+        "from": "broker",
+        "to": "stock",
+        "label": "구독",
+        "kind": "async"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "p99",
+      "label": "주문 p99",
+      "unit": "ms",
+      "format": "int",
+      "max": 9000,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "err",
+      "label": "5xx 비율",
+      "unit": "%",
+      "format": "float1",
+      "max": 40,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "sync",
+      "label": "동기 호출 수",
+      "unit": "개",
+      "format": "int",
+      "max": 6,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "dup",
+      "label": "중복 처리",
+      "unit": "%",
+      "format": "float1",
+      "max": 5,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "모든 기능이 한 프로세스 안에 있다",
+      "subtitle": "모놀리스 · 호출은 함수 호출",
+      "narrative": "처음에는 모든 기능이 한 프로세스와 한 DB 안에 있습니다. 호출이 함수 호출이라 지연이 짧고 실패도 한 곳에서 보입니다. 대신 작은 수정 하나가 전체 재배포가 되고, 한 기능이 자원을 먹으면 나머지가 같이 느려집니다.",
+      "keyIdea": "모놀리스의 빠름은 네트워크가 없다는 데서 오고, 약점도 같은 곳에서 온다.",
+      "learn": [
+        "모놀리스에서 기능 간 호출 비용",
+        "작은 변경이 전체 재배포가 되는 이유"
+      ],
+      "nodes": {
+        "user": "ok",
+        "mono": "active",
+        "gw": "idle",
+        "breaker": "idle",
+        "order": "idle",
+        "pay": "idle",
+        "stock": "idle",
+        "broker": "idle"
+      },
+      "edges": {
+        "mono-req": "active",
+        "req": "idle",
+        "route": "idle",
+        "call": "idle",
+        "protect": "idle",
+        "forward": "idle",
+        "stock-call": "idle",
+        "publish": "idle",
+        "subscribe": "idle"
+      },
+      "packets": [
+        {
+          "edge": "mono-req",
+          "count": 2,
+          "duration": 900,
+          "label": "요청",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "p99": 120,
+        "err": 0.1,
+        "sync": 0,
+        "dup": 0
+      },
+      "highlights": [
+        "mono"
+      ],
+      "callouts": [
+        {
+          "node": "mono",
+          "text": "한 프로세스 · 한 DB",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "서비스별로 배포 단위를 나눈다",
+      "subtitle": "마이크로서비스 · 실패할 곳이 늘어난다",
+      "narrative": "서비스별로 배포 단위와 자원을 나눕니다. 재고 서비스가 느려져도 주문과 결제는 따로 배포되고 따로 확장됩니다. 대신 모든 호출이 네트워크를 건너면서 지연이 늘고, 실패할 수 있는 지점이 호출 수만큼 늘어납니다.",
+      "keyIdea": "MSA는 실패를 격리하는 대신 실패할 곳을 늘린다.",
+      "learn": [
+        "서비스 분리가 만드는 배포·확장 단위",
+        "네트워크 홉이 더하는 지연"
+      ],
+      "nodes": {
+        "user": "ok",
+        "mono": "idle",
+        "gw": "active",
+        "breaker": "idle",
+        "order": "ok",
+        "pay": "ok",
+        "stock": "ok",
+        "broker": "idle"
+      },
+      "edges": {
+        "mono-req": "idle",
+        "req": "active",
+        "route": "active",
+        "call": "ok",
+        "protect": "idle",
+        "forward": "idle",
+        "stock-call": "ok",
+        "publish": "idle",
+        "subscribe": "idle"
+      },
+      "packets": [
+        {
+          "edge": "req",
+          "count": 2,
+          "duration": 800,
+          "label": "HTTPS",
+          "color": "accent"
+        },
+        {
+          "edge": "route",
+          "count": 2,
+          "duration": 700,
+          "label": "라우팅",
+          "color": "accent"
+        },
+        {
+          "edge": "call",
+          "count": 1,
+          "duration": 1100,
+          "label": "결제 요청",
+          "color": "ok"
+        },
+        {
+          "edge": "stock-call",
+          "count": 1,
+          "duration": 1000,
+          "label": "재고 요청",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "p99": 180,
+        "err": 0.3,
+        "sync": 2,
+        "dup": 0
+      },
+      "highlights": [
+        "gw"
+      ],
+      "callouts": [
+        {
+          "node": "gw",
+          "text": "서비스로 나뉨",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "title": "동기 호출은 지연이 합해진다",
+      "subtitle": "호출 체인 · 60 + 80 + 70",
+      "narrative": "주문 하나가 결제와 재고를 동기로 호출하면 응답 시간은 두 호출의 합이 됩니다. 중간 서비스가 느려지면 앞단의 스레드가 그만큼 붙잡히고, 타임아웃은 어디에 걸려 있느냐에 따라 다른 결과를 냅니다. 이 체인은 다음 장면에서 그대로 문제가 됩니다. REST 대신 gRPC로 계약을 고정해도 홉이 늘어나는 구조는 같습니다.",
+      "keyIdea": "동기 체인에서 전체 지연은 가장 느린 구간이 아니라 경로의 합이다.",
+      "learn": [
+        "호출 체인에서 지연이 합해지는 구조",
+        "타임아웃을 거는 위치가 바꾸는 결과"
+      ],
+      "nodes": {
+        "user": "ok",
+        "mono": "idle",
+        "gw": "ok",
+        "breaker": "idle",
+        "order": "active",
+        "pay": "ok",
+        "stock": "ok",
+        "broker": "idle"
+      },
+      "edges": {
+        "mono-req": "idle",
+        "req": "ok",
+        "route": "ok",
+        "call": "active",
+        "protect": "idle",
+        "forward": "idle",
+        "stock-call": "active",
+        "publish": "idle",
+        "subscribe": "idle"
+      },
+      "packets": [
+        {
+          "edge": "call",
+          "count": 1,
+          "duration": 1300,
+          "label": "결제 80ms",
+          "color": "accent"
+        },
+        {
+          "edge": "stock-call",
+          "count": 1,
+          "duration": 1200,
+          "label": "재고 70ms",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "p99": 210,
+        "err": 0.4,
+        "sync": 2,
+        "dup": 0
+      },
+      "highlights": [
+        "order",
+        "pay"
+      ],
+      "callouts": [
+        {
+          "node": "order",
+          "text": "두 번 기다린다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "title": "결제가 느려지면 앞단이 막힌다",
+      "subtitle": "연쇄 실패 · 스레드 풀 고갈",
+      "narrative": "결제 서비스가 느려지면 주문 서비스의 스레드가 결제 응답을 기다리며 쌓입니다. 풀이 차면 결제와 무관한 요청까지 대기하고, 게이트웨이의 타임아웃이 먼저 끊겨 사용자에게는 5xx로 보입니다. 한 서비스의 지연이 전체 실패로 번지는 것이 연쇄 실패입니다.",
+      "keyIdea": "느린 서비스 하나가 앞단의 작업 슬롯을 모두 잡아먹으면 전체가 멈춘다.",
+      "learn": [
+        "스레드 풀 고갈로 번지는 지연",
+        "사용자에게 보이는 5xx의 출처"
+      ],
+      "nodes": {
+        "user": "warn",
+        "mono": "idle",
+        "gw": "warn",
+        "breaker": "idle",
+        "order": "error",
+        "pay": "error",
+        "stock": "ok",
+        "broker": "idle"
+      },
+      "edges": {
+        "mono-req": "idle",
+        "req": "warn",
+        "route": "warn",
+        "call": "error",
+        "protect": "idle",
+        "forward": "idle",
+        "stock-call": "warn",
+        "publish": "idle",
+        "subscribe": "idle"
+      },
+      "packets": [
+        {
+          "edge": "call",
+          "count": 4,
+          "duration": 3000,
+          "label": "3s 타임아웃",
+          "color": "error"
+        },
+        {
+          "edge": "req",
+          "count": 2,
+          "duration": 1500,
+          "label": "5xx",
+          "color": "error",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "p99": 9000,
+        "err": 38,
+        "sync": 2,
+        "dup": 0
+      },
+      "highlights": [
+        "order",
+        "pay"
+      ],
+      "callouts": [
+        {
+          "node": "order",
+          "text": "스레드가 쌓인다",
+          "tone": "error"
+        },
+        {
+          "node": "pay",
+          "text": "응답 없음",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "title": "타임아웃을 줄이고 재시도를 제한한다",
+      "subtitle": "지수 백오프 · 재시도 예산",
+      "narrative": "짧은 타임아웃과 지수 백오프를 걸면 기다리는 시간이 줄어 앞단이 덜 막힙니다. 다만 재시도는 실패한 서비스에 부하를 더하므로, 재시도 예산을 정해 두지 않으면 장애 중에 트래픽이 몇 배로 늘어납니다. 이 장면에서는 아직 느린 호출을 계속 시도합니다.",
+      "keyIdea": "재시도는 지연을 줄이는 대신 실패 중인 서비스의 부하를 키운다.",
+      "learn": [
+        "타임아웃과 백오프를 함께 쓰는 이유",
+        "재시도 예산이 막는 부하 증폭"
+      ],
+      "nodes": {
+        "user": "warn",
+        "mono": "idle",
+        "gw": "ok",
+        "breaker": "idle",
+        "order": "warn",
+        "pay": "warn",
+        "stock": "ok",
+        "broker": "idle"
+      },
+      "edges": {
+        "mono-req": "idle",
+        "req": "ok",
+        "route": "ok",
+        "call": "warn",
+        "protect": "idle",
+        "forward": "idle",
+        "stock-call": "ok",
+        "publish": "idle",
+        "subscribe": "idle"
+      },
+      "packets": [
+        {
+          "edge": "call",
+          "count": 5,
+          "duration": 2200,
+          "label": "retry ×3",
+          "color": "warn"
+        },
+        {
+          "edge": "req",
+          "count": 2,
+          "duration": 1600,
+          "label": "느린 응답",
+          "color": "warn",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "p99": 2400,
+        "err": 12,
+        "sync": 2,
+        "dup": 0
+      },
+      "highlights": [
+        "order"
+      ],
+      "callouts": [
+        {
+          "node": "order",
+          "text": "여전히 기다린다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "title": "실패하는 호출은 빨리 돌려준다",
+      "subtitle": "서킷브레이커 · Open과 Half-Open",
+      "narrative": "연속 실패가 임계치를 넘으면 서킷을 열어 호출을 즉시 실패시킵니다. 기다리지 않으니 앞단의 슬롯이 풀리고, 일정 시간 뒤 Half-Open으로 소량만 보내 회복을 확인합니다. 실패를 감추는 것이 아니라 실패하는 데 쓰는 시간을 줄이는 장치입니다.",
+      "keyIdea": "서킷브레이커는 실패를 없애지 않고, 실패에 쓰는 시간을 줄인다.",
+      "learn": [
+        "Open과 Half-Open의 역할 차이",
+        "서킷이 앞단의 여유를 되돌려 주는 방식"
+      ],
+      "nodes": {
+        "user": "ok",
+        "mono": "idle",
+        "gw": "ok",
+        "breaker": "active",
+        "order": "ok",
+        "pay": "error",
+        "stock": "idle",
+        "broker": "idle"
+      },
+      "edges": {
+        "mono-req": "idle",
+        "req": "idle",
+        "route": "ok",
+        "call": "idle",
+        "protect": "active",
+        "forward": "idle",
+        "stock-call": "idle",
+        "publish": "idle",
+        "subscribe": "idle"
+      },
+      "packets": [
+        {
+          "edge": "protect",
+          "count": 3,
+          "duration": 400,
+          "label": "즉시 실패",
+          "color": "error"
+        },
+        {
+          "edge": "forward",
+          "count": 1,
+          "duration": 700,
+          "label": "차단",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "p99": 620,
+        "err": 3.5,
+        "sync": 2,
+        "dup": 0
+      },
+      "highlights": [
+        "breaker"
+      ],
+      "callouts": [
+        {
+          "node": "breaker",
+          "text": "Open · 30초",
+          "tone": "error"
+        },
+        {
+          "node": "order",
+          "text": "기다리지 않는다",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 7,
+      "title": "결과가 필요 없는 일은 이벤트로 넘긴다",
+      "subtitle": "Outbox · 최종 일관성",
+      "narrative": "재고 차감처럼 즉시 결과가 필요 없는 일은 이벤트로 넘깁니다. 주문 서비스는 Outbox에 이벤트를 남기고 커밋하면 끝나므로 결제·재고의 지연이 응답 시간에서 빠집니다. 대신 결과는 곧바로 반영되지 않고, 최종 일관성이라는 새 문제가 생깁니다.",
+      "keyIdea": "동기 호출을 이벤트로 바꾸면 지연은 줄고 확정 시점은 늦어진다.",
+      "learn": [
+        "Outbox로 이벤트를 남기는 이유",
+        "최종 일관성이 사용자 화면에 생기는 지점"
+      ],
+      "nodes": {
+        "user": "idle",
+        "mono": "idle",
+        "gw": "active",
+        "breaker": "idle",
+        "order": "active",
+        "pay": "ok",
+        "stock": "ok",
+        "broker": "active"
+      },
+      "edges": {
+        "mono-req": "idle",
+        "req": "ok",
+        "route": "ok",
+        "call": "ok",
+        "protect": "idle",
+        "forward": "idle",
+        "stock-call": "idle",
+        "publish": "active",
+        "subscribe": "active"
+      },
+      "packets": [
+        {
+          "edge": "publish",
+          "count": 2,
+          "duration": 900,
+          "label": "Outbox 이벤트",
+          "color": "accent"
+        },
+        {
+          "edge": "subscribe",
+          "count": 2,
+          "duration": 1100,
+          "label": "재고 차감",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "p99": 240,
+        "err": 1.2,
+        "sync": 1,
+        "dup": 0.8
+      },
+      "highlights": [
+        "broker",
+        "order"
+      ],
+      "callouts": [
+        {
+          "node": "broker",
+          "text": "최종 일관성",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 8,
+      "title": "두 번 와도 한 번만 처리한다",
+      "subtitle": "멱등 소비 · '아직 반영 중'을 보여 주기",
+      "narrative": "이벤트는 최소 한 번 전달되므로 같은 메시지가 두 번 올 수 있습니다. 주문 ID 같은 키로 처리 이력을 남겨 두 번째 처리를 건너뛰면 중복 영향이 거의 사라집니다. 남은 확인은 '주문은 완료인데 재고는 아직'인 구간을 사용자에게 어떻게 보여 줄지입니다.",
+      "keyIdea": "비동기로 바꾼 뒤의 마지막 숙제는 중복과 '아직 반영 중'인 상태다.",
+      "learn": [
+        "멱등 소비가 중복을 흡수하는 방식",
+        "최종 일관성을 사용자에게 보여 주는 법"
+      ],
+      "nodes": {
+        "user": "ok",
+        "mono": "idle",
+        "gw": "ok",
+        "breaker": "idle",
+        "order": "ok",
+        "pay": "ok",
+        "stock": "active",
+        "broker": "ok"
+      },
+      "edges": {
+        "mono-req": "idle",
+        "req": "ok",
+        "route": "ok",
+        "call": "ok",
+        "protect": "idle",
+        "forward": "idle",
+        "stock-call": "idle",
+        "publish": "ok",
+        "subscribe": "active"
+      },
+      "packets": [
+        {
+          "edge": "publish",
+          "count": 1,
+          "duration": 900,
+          "label": "중복 이벤트",
+          "color": "warn"
+        },
+        {
+          "edge": "subscribe",
+          "count": 2,
+          "duration": 1100,
+          "label": "한 번만 처리",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "p99": 230,
+        "err": 0.6,
+        "sync": 1,
+        "dup": 0.05
+      },
+      "highlights": [
+        "stock",
+        "broker"
+      ],
+      "callouts": [
+        {
+          "node": "stock",
+          "text": "멱등 키로 차단",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    }
+  ]
+}

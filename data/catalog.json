@@ -81,6 +81,53 @@
       ]
     },
     {
+      "id": "core-tech",
+      "title": "Core Tech · 핵심 기술 딥다이브",
+      "description": "매일 쓰는 인프라가 어디서 깨지는지, 캐시·브로커·배포·IaC·서비스 통신 다섯 기술을 장면으로 뜯어봅니다.",
+      "lessons": [
+        {
+          "id": "redis-deep-dive",
+          "title": "Redis 캐시: 5ms의 응답과 오래된 데이터 사이",
+          "subtitle": "Cache-Aside · TTL · single-flight · LRU eviction",
+          "level": "intermediate",
+          "minutes": 13,
+          "path": "data/lessons/redis-deep-dive.json"
+        },
+        {
+          "id": "kafka-deep-dive",
+          "title": "Kafka: 주문 이벤트가 밀리지 않게",
+          "subtitle": "토픽 · 파티션 · 키 해싱 · 리밸런싱 · 오프셋 · 랙",
+          "level": "intermediate",
+          "minutes": 14,
+          "path": "data/lessons/kafka-deep-dive.json"
+        },
+        {
+          "id": "cicd-docker-eks-elb",
+          "title": "코드 푸시에서 트래픽 전환까지",
+          "subtitle": "Docker · GHCR · EKS 롤링 배포 · ALB 헬스체크",
+          "level": "intermediate",
+          "minutes": 14,
+          "path": "data/lessons/cicd-docker-eks-elb.json"
+        },
+        {
+          "id": "terraform-iac-state",
+          "title": "Terraform: plan이 말해 주는 인프라의 진짜 상태",
+          "subtitle": "HCL · Remote State · plan 드리프트 · apply · import",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/terraform-iac-state.json"
+        },
+        {
+          "id": "msa-communication-patterns",
+          "title": "MSA 통신: 타임아웃이 전파되는 순간",
+          "subtitle": "동기 호출 체인 · 연쇄 실패 · 서킷브레이커 · 비동기 이벤트",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/msa-communication-patterns.json"
+        }
+      ]
+    },
+    {
       "id": "llm-engineering",
       "title": "AI · LLM 서빙",
       "description": "검색하고, 학습하고, 서빙한다. RAG의 품질·지연 트레이드오프와 GPU 처리량을 같은 다이어그램에서 본다.",

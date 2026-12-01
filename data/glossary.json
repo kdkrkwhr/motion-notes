@@ -33,6 +33,14 @@
         {
           "lessonId": "http-request-journey",
           "step": 6
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 3
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 5
         }
       ]
     },
@@ -131,6 +139,14 @@
         {
           "lessonId": "http-request-journey",
           "step": 3
+        },
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 5
+        },
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 7
         }
       ]
     },
@@ -145,6 +161,14 @@
         {
           "lessonId": "http-request-journey",
           "step": 4
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 1
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 2
         }
       ]
     },
@@ -166,6 +190,10 @@
         {
           "lessonId": "http-request-journey",
           "step": 6
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 2
         }
       ]
     },
@@ -211,6 +239,10 @@
         {
           "lessonId": "http-request-journey",
           "step": 6
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 2
         }
       ]
     },
@@ -638,6 +670,10 @@
         {
           "lessonId": "s3-upload-stuck",
           "step": 3
+        },
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 7
         }
       ]
     },
@@ -694,6 +730,10 @@
         {
           "lessonId": "review-migration-cache-invalidation",
           "step": 3
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 6
         }
       ]
     },
@@ -709,6 +749,14 @@
         {
           "lessonId": "outbox-distributed-lock",
           "step": 6
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 1
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 2
         }
       ]
     },
@@ -724,6 +772,14 @@
         {
           "lessonId": "outbox-distributed-lock",
           "step": 6
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 2
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 5
         }
       ]
     },
@@ -744,6 +800,14 @@
         {
           "lessonId": "s3-upload-stuck",
           "step": 5
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 1
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 7
         }
       ]
     },
@@ -763,6 +827,10 @@
         {
           "lessonId": "s3-upload-stuck",
           "step": 6
+        },
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 8
         }
       ]
     },
@@ -778,6 +846,10 @@
         {
           "lessonId": "outbox-distributed-lock",
           "step": 7
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 4
         }
       ]
     },
@@ -820,6 +892,10 @@
         {
           "lessonId": "outbox-distributed-lock",
           "step": 8
+        },
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 7
         }
       ]
     },
@@ -909,6 +985,10 @@
         {
           "lessonId": "review-migration-cache-invalidation",
           "step": 7
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 6
         }
       ]
     },
@@ -1002,6 +1082,10 @@
         {
           "lessonId": "review-migration-cache-invalidation",
           "step": 5
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 3
         }
       ]
     },
@@ -1018,6 +1102,10 @@
         {
           "lessonId": "review-migration-cache-invalidation",
           "step": 6
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 4
         }
       ]
     },
@@ -1032,6 +1120,10 @@
         {
           "lessonId": "review-migration-cache-invalidation",
           "step": 6
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 5
         }
       ]
     },
@@ -1047,6 +1139,10 @@
         {
           "lessonId": "review-migration-cache-invalidation",
           "step": 7
+        },
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 6
         }
       ]
     },
@@ -1682,6 +1778,14 @@
         {
           "lessonId": "multi-agent-ssot-llm-wiki",
           "step": 5
+        },
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 4
+        },
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 6
         }
       ]
     },
@@ -1770,6 +1874,613 @@
         {
           "lessonId": "multi-agent-ssot-llm-wiki",
           "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Cache-Aside",
+      "aliases": [
+        "look-aside",
+        "lazy loading"
+      ],
+      "shortDef": "읽을 때 캐시를 먼저 보고, 없을 때만 DB에서 채워 넣는 방식",
+      "detail": "애플리케이션이 캐시를 직접 관리한다. 쓰기는 DB를 먼저 고치고 캐시를 지우는 순서가 안전하다.",
+      "lessons": [
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Write-Through",
+      "aliases": [
+        "write through"
+      ],
+      "shortDef": "쓸 때 캐시에도 같이 써서 캐시를 항상 최신으로 유지하는 방식",
+      "detail": "읽기는 항상 히트에 가깝지만, 캐시 장애가 곧 쓰기 실패가 되고 쓰지 않는 값까지 캐시에 남는다.",
+      "lessons": [
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "SET NX",
+      "aliases": [
+        "SETNX",
+        "SET NX PX"
+      ],
+      "shortDef": "키가 없을 때만 값을 쓰는 Redis 명령 (없으면 성공, 있으면 실패)",
+      "detail": "만료 시간(PX)과 함께 걸면 짧은 분산 잠금이 된다. 잡은 쪽이 죽어도 시간이 지나면 풀린다.",
+      "lessons": [
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Eviction / LRU",
+      "aliases": [
+        "LRU",
+        "eviction",
+        "축출"
+      ],
+      "shortDef": "메모리가 찼을 때 어떤 키를 내보낼지 정하는 규칙",
+      "detail": "LRU는 가장 오래 쓰이지 않은 키부터 버린다. 인기 키는 남지만 밀려난 키는 다시 DB에서 채워야 한다.",
+      "lessons": [
+        {
+          "lessonId": "redis-deep-dive",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "토픽 (Topic)",
+      "aliases": [
+        "topic"
+      ],
+      "shortDef": "메시지를 종류별로 모아 두는 이름 붙은 로그",
+      "detail": "소비자는 토픽을 구독해 읽는다. 토픽은 다시 파티션으로 나뉘어 저장된다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "파티션 (Partition)",
+      "aliases": [
+        "partition"
+      ],
+      "shortDef": "토픽을 나눈 순서 보장 단위이자 병렬 처리 단위",
+      "detail": "파티션 안에서는 순서가 지켜지고, 파티션마다 소비자를 하나씩 붙일 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "키 해싱 (Key Hashing)",
+      "aliases": [
+        "key hash",
+        "프로듀서 키"
+      ],
+      "shortDef": "메시지 키로 어느 파티션에 넣을지 정하는 것",
+      "detail": "같은 키는 항상 같은 파티션으로 가므로 그 키의 이벤트 순서가 유지된다. 분산은 파티션 사이에서만 일어난다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "파티션 편중 (Skew)",
+      "aliases": [
+        "skew",
+        "핫 파티션"
+      ],
+      "shortDef": "특정 키나 파티션에만 메시지가 몰리는 현상",
+      "detail": "한 파티션만 밀리면 컨슈머를 더 붙여도 풀리지 않는다. 키를 쪼개거나 파티션 수를 다시 설계해야 한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "리밸런싱 (Rebalance)",
+      "aliases": [
+        "rebalance",
+        "재분배"
+      ],
+      "shortDef": "컨슈머 그룹이 파티션 배정을 다시 나누는 과정",
+      "detail": "컨슈머가 늘거나 죽을 때 일어난다. 그동안 소비가 잠깐 멈추고 중복 처리가 늘 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "오프셋 (Offset)",
+      "aliases": [
+        "offset",
+        "커밋 위치"
+      ],
+      "shortDef": "파티션에서 어디까지 읽었는지를 가리키는 위치 값",
+      "detail": "처리 후에 커밋하면 최소 한 번 전달, 먼저 커밋하면 유실 위험이 생긴다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-deep-dive",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "CI/CD",
+      "aliases": [
+        "지속적 통합",
+        "지속적 배포",
+        "파이프라인"
+      ],
+      "shortDef": "코드를 합치고 이미지로 만들어 배포까지 자동으로 잇는 흐름",
+      "detail": "CI는 빌드·테스트로 결과물을 고정하고, CD는 그 결과물을 서비스에 올린다. 손으로 하던 순서를 파이프라인으로 옮긴 것뿐이다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "도커 이미지 (Docker Image)",
+      "aliases": [
+        "Docker",
+        "컨테이너 이미지"
+      ],
+      "shortDef": "코드와 실행 환경을 한 덩어리로 묶은 배포 단위",
+      "detail": "같은 이미지가 어디서나 같은 결과를 낸다. 레이어로 쌓여 빌드 캐시와 전송량을 줄인다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "multi-stage 빌드",
+      "aliases": [
+        "멀티스테이지",
+        "multi stage"
+      ],
+      "shortDef": "빌드용 단계와 실행용 단계를 나눠 실행 이미지만 남기는 방법",
+      "detail": "빌드 도구와 소스를 이미지에서 빼면 크기와 시작 시간이 함께 줄어든다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "GHCR",
+      "aliases": [
+        "GitHub Container Registry",
+        "이미지 레지스트리"
+      ],
+      "shortDef": "GitHub에서 제공하는 컨테이너 이미지 레지스트리",
+      "detail": "이미지를 태그와 함께 저장한다. 클러스터는 여기서 이미지를 내려받아 실행한다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "이미지 태그",
+      "aliases": [
+        "tag",
+        "latest"
+      ],
+      "shortDef": "이미지의 버전을 가리키는 이름표",
+      "detail": "커밋 SHA를 쓰면 배포된 이미지와 코드가 한 줄로 연결된다. latest는 무엇이 떠 있는지 알려 주지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "EKS",
+      "aliases": [
+        "Elastic Kubernetes Service",
+        "Kubernetes",
+        "k8s"
+      ],
+      "shortDef": "AWS의 관리형 Kubernetes 서비스",
+      "detail": "컨트롤 플레인은 AWS가 관리하고, 사용자는 노드와 워크로드를 운영한다. Pod를 원하는 수만큼 유지한다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Pod",
+      "aliases": [
+        "파드"
+      ],
+      "shortDef": "쿠버네티스가 배포하는 가장 작은 실행 단위",
+      "detail": "컨테이너 하나 이상이 함께 뜬다. 새 Pod는 준비를 마쳐야 트래픽 대상이 된다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Readiness Probe",
+      "aliases": [
+        "readiness",
+        "준비 상태 검사"
+      ],
+      "shortDef": "이 Pod가 요청을 받을 준비가 됐는지 확인하는 검사",
+      "detail": "통과해야 Service 엔드포인트에 들어간다. 실패하면 Running이어도 트래픽을 받지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 5
+        },
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "롤링 배포 (Rolling Update)",
+      "aliases": [
+        "rolling update",
+        "무중단 배포"
+      ],
+      "shortDef": "Pod를 조금씩 바꿔 가며 새 버전으로 옮기는 배포 방식",
+      "detail": "maxSurge와 maxUnavailable로 한 번에 몇 개를 바꿀지 정한다. 실패하면 그 자리에서 멈출 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 5
+        },
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "ALB / ELB",
+      "aliases": [
+        "ALB",
+        "ELB",
+        "Application Load Balancer"
+      ],
+      "shortDef": "들어온 트래픽을 건강한 대상에게만 나눠 주는 AWS 로드밸런서",
+      "detail": "ALB는 L7에서 경로·호스트로 라우팅하고 대상 그룹의 헬스체크를 통과한 대상에게만 보낸다.",
+      "lessons": [
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 5
+        },
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 6
+        },
+        {
+          "lessonId": "cicd-docker-eks-elb",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "IaC",
+      "aliases": [
+        "Infrastructure as Code",
+        "코드형 인프라"
+      ],
+      "shortDef": "인프라를 코드로 적어 같은 상태를 다시 만들 수 있게 하는 방식",
+      "detail": "콘솔 클릭은 남지 않지만 코드는 리뷰되고 이력이 남는다. 재현할 수 있어야 고칠 수도 있다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 1
+        },
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "HCL",
+      "aliases": [
+        "HashiCorp Configuration Language"
+      ],
+      "shortDef": "Terraform이 쓰는 선언형 설정 언어",
+      "detail": "절차가 아니라 원하는 최종 상태를 적는다. 리소스와 변수, 모듈을 파일로 나눠 관리한다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Terraform State",
+      "aliases": [
+        "tfstate",
+        "state 파일"
+      ],
+      "shortDef": "코드의 리소스와 실제 인프라를 연결해 두는 기록 파일",
+      "detail": "Terraform은 이 파일을 지도로 삼아 무엇이 있고 무엇이 바뀌었는지 판단한다. 그래서 지도가 틀리면 plan도 틀린다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Remote State",
+      "aliases": [
+        "원격 상태"
+      ],
+      "shortDef": "state 파일을 S3 같은 공용 저장소에 두고 팀이 함께 쓰는 구성",
+      "detail": "각자 로컬에 두면 동시 apply에서 서로 덮어쓴다. 버전 관리와 잠금을 함께 두는 것이 보통이다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "State Lock",
+      "aliases": [
+        "lock",
+        "동시 실행 방지"
+      ],
+      "shortDef": "한 번에 한 사람만 state를 바꾸도록 잡는 잠금",
+      "detail": "DynamoDB 같은 저장소로 구현한다. 잠금이 없으면 두 apply가 같은 리소스를 동시에 건드린다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "terraform plan",
+      "aliases": [
+        "plan",
+        "실행 계획"
+      ],
+      "shortDef": "코드와 실제 상태의 차이를 미리 계산해 보여 주는 명령",
+      "detail": "+, ~, − 로 만들 것·바꿀 것·지울 것을 보여 준다. 콘솔에서 생긴 드리프트도 여기서 드러난다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 4
+        },
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "terraform apply",
+      "aliases": [
+        "apply"
+      ],
+      "shortDef": "plan에서 확인한 변경을 실제 인프라에 반영하는 명령",
+      "detail": "리소스를 만든 뒤 state를 갱신한다. 중간에 실패하면 만든 것까지 state에 남아 다음 plan이 이어받는다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "terraform import",
+      "aliases": [
+        "import",
+        "리소스 편입"
+      ],
+      "shortDef": "이미 존재하는 리소스를 Terraform 관리 아래로 데려오는 명령",
+      "detail": "콘솔에서 만든 리소스를 코드에 맞춰 편입한다. 데려온 뒤 코드와 실제 속성이 맞는지 plan으로 확인해야 한다.",
+      "lessons": [
+        {
+          "lessonId": "terraform-iac-state",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "모놀리스",
+      "aliases": [
+        "monolith",
+        "단일 애플리케이션"
+      ],
+      "shortDef": "모든 기능이 한 프로세스와 한 DB 안에 있는 구조",
+      "detail": "호출이 함수 호출이라 빠르고 실패 지점이 적다. 대신 작은 변경도 전체 재배포가 되고 자원을 함께 쓴다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "마이크로서비스 (MSA)",
+      "aliases": [
+        "MSA",
+        "microservices",
+        "서비스 분리"
+      ],
+      "shortDef": "기능을 독립 배포·확장 단위의 서비스로 나눈 구조",
+      "detail": "실패를 격리하고 따로 확장할 수 있다. 대신 네트워크 지연과 실패 지점이 서비스 수만큼 늘어난다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "동기 호출 (REST/gRPC)",
+      "aliases": [
+        "REST",
+        "동기 요청"
+      ],
+      "shortDef": "응답이 올 때까지 기다리는 서비스 간 호출",
+      "detail": "체인에서 지연이 합해지고, 한 구간이 느리면 앞단의 작업 슬롯이 함께 묶인다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "gRPC",
+      "aliases": [
+        "Protocol Buffers",
+        "protobuf"
+      ],
+      "shortDef": "HTTP/2 위에서 계약(IDL)으로 정의하는 고성능 원격 호출",
+      "detail": "스키마가 고정되어 형식 오류가 줄고 스트리밍을 지원한다. 다만 호출이 늘어나는 구조적 비용은 같다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "타임아웃 전파",
+      "aliases": [
+        "timeout 전파",
+        "지연 전파"
+      ],
+      "shortDef": "한 구간의 지연이 앞단의 대기 시간으로 이어지는 현상",
+      "detail": "앞단 타임아웃이 뒤 서비스의 처리 시간보다 짧으면, 뒤에서는 일이 끝났는데 응답은 버려진다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "연쇄 실패 (Cascade Failure)",
+      "aliases": [
+        "cascade",
+        "장애 전파"
+      ],
+      "shortDef": "한 서비스의 지연·실패가 호출을 따라 전체로 번지는 현상",
+      "detail": "스레드 풀이 느린 호출에 잡혀 무관한 요청까지 대기한다. 서킷브레이커와 타임아웃으로 끊는다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "재시도 예산",
+      "aliases": [
+        "retry budget",
+        "재시도 폭주"
+      ],
+      "shortDef": "전체 요청 중 재시도로 쓸 수 있는 비율을 미리 정해 두는 것",
+      "detail": "장애 중에 재시도가 몇 배로 늘어나는 것을 막는다. 예산을 넘으면 재시도를 멈춘다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "서킷브레이커",
+      "aliases": [
+        "circuit breaker",
+        "서킷"
+      ],
+      "shortDef": "연속 실패가 임계치를 넘으면 호출을 즉시 실패시키는 장치",
+      "detail": "기다리지 않으니 앞단의 여유가 돌아온다. 실패를 감추는 것이 아니라 빨리 돌려주는 것이다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "Half-Open",
+      "aliases": [
+        "half open",
+        "반열림"
+      ],
+      "shortDef": "서킷이 열린 뒤 회복을 확인하려고 소량만 보내 보는 상태",
+      "detail": "성공하면 닫고, 실패하면 다시 연다. 완전히 닫기 전에 실제 트래픽으로 확인하는 단계다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "최종 일관성",
+      "aliases": [
+        "eventual consistency",
+        "결과적 일관성"
+      ],
+      "shortDef": "잠깐 값이 어긋나도 결국 같은 상태로 수렴하는 성질",
+      "detail": "비동기 이벤트로 결합을 낮추면 생긴다. 사용자에게 '아직 반영 중'을 어떻게 보여 줄지가 남는다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "멱등 소비",
+      "aliases": [
+        "idempotent consumer",
+        "중복 방지"
+      ],
+      "shortDef": "같은 이벤트를 두 번 받아도 한 번만 처리하는 소비 방식",
+      "detail": "메시지 키나 처리 이력을 남겨 중복을 걸러 낸다. at-least-once에서 중복을 흡수하는 마지막 방어선이다.",
+      "lessons": [
+        {
+          "lessonId": "msa-communication-patterns",
+          "step": 8
         }
       ]
     }
