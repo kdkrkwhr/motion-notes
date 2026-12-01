@@ -497,18 +497,100 @@ function artRefresh(c) {
   return s;
 }
 
-function artUser(c) {
-  let s = '';
-  s += ground(c, 18, 7);
-  s += bxg(17, 9, 5, BASE);
-  s += '<path d="M-14 -11 C-14 -23 -7 -30 0 -30 C7 -30 14 -23 14 -11 Z" fill="url(#isoLeft)" ' + st(AC.edge, .45) + "/>";
-  s += '<path d="M0 -30 C7 -30 14 -23 14 -11 L0 -11 Z" fill="url(#isoRight)" opacity=".55"/>';
-  s += '<circle cx="0" cy="-44" r="10.5" fill="url(#isoSphere)" ' + st("#e2f0ff", .5) + "/>";
-  s += '<path d="M-7 -49 A10.5 10.5 0 0 1 4 -53" ' + sr("#ffffff", .5, 1.4) + "/>";
-  s += '<ellipse cx="0" cy="-11" rx="14" ry="4.5" fill="#0d1a29" opacity=".5"/>';
-  s += '<path d="M-10 -21 L-5 -21" ' + sr(c, .8, 1.6) + "/>" + '<path d="M5 -21 L10 -21" ' + sr(c, .8, 1.6) + "/>";
-  return s;
+function personFigure(jacket) {
+  const edge=' stroke="#e5ecf8" stroke-width="1.3" stroke-linejoin="round"';
+  return '<ellipse cy="-3" rx="19" ry="6" fill="#07111f" opacity=".63"/>'+
+    '<path class="person-legs" d="M-11 -25H12L11 -7Q10 -3 14 -2V1H4Q1 1 1 -3L0 -18 -3 -4Q-4 1 -7 1H-16v-3l4 -5Z" fill="#445570"'+edge+'/>'+
+    '<path d="M-17 -40q3 -5 11 -6h13q9 0 12 7l5 16q0 4 -5 5l-5 -2 -3 -12 2 14h-26l1 -14 -3 12q-7 4 -10 -2Z" fill="'+jacket+'"'+edge+'/>'+
+    '<path d="M-23 -24q-3 7 2 8l4 -2 2 -6m33 0 1 6q6 3 6 -4l-1 -3" fill="#e4b99b" stroke="#f5decc" stroke-width="1.1"/>'+
+    '<rect x="-5" y="-48" width="10" height="7" rx="3" fill="#d9ac93"/>'+
+    '<circle cx="0" cy="-55" r="10.5" fill="#e8bfa4" stroke="#f8e6d0" stroke-width="1.45"/>'+
+    '<path d="M-10 -55q-3 -9 6 -11q7 -2 12 4l2 4q-6 -1 -13 -4q-3 4 -7 7Z" fill="#374256"/>'+
+    '<path d="M3 -54h.6m4 0h.6" stroke="#504052" stroke-width="1.7" stroke-linecap="round"/>'+
+    '<path d="M0 -43v16m-9 -7h4" fill="none" stroke="#e7fff8" opacity=".45" stroke-width="1.4"/>';
 }
+function artUser() { return personFigure("#58b9a4"); }
+function artPeople() {
+  return '<g transform="translate(-21,-12) scale(.64)">'+personFigure("#96a9ea")+'</g>'+
+    '<g transform="translate(22,-10) scale(.66)">'+personFigure("#dc9d6b")+'</g>'+
+    '<g transform="scale(.84)">'+personFigure("#5cbcad")+'</g>';
+}
+function artCustodian() {
+  return '<g transform="translate(-8,0) scale(.86)">'+personFigure("#7797cc")+'</g>'+
+    '<g transform="translate(21,-22) scale(.64)"><path d="M-7 -6h29v7h-6v5h-5v-5h-18" fill="#e9b964" stroke="#ffe4a5" stroke-width="2"/>'+
+    '<circle cx="-10" cy="-3" r="9" fill="#e9b964" stroke="#ffe4a5" stroke-width="2"/><circle cx="-11" cy="-3" r="3.4" fill="#443323"/></g>';
+}
+function artBot(c) {
+  return ground(c,28,10)+
+    '<path d="M-15 -23v13q0 8 14 9 15 0 16-9v-13Z" fill="url(#isoPlate)" stroke="#bddbf2" stroke-width="1.2"/>'+
+    '<path d="M-24 -30v11m48 -11v11" stroke="#c2d5eb" stroke-width="6" stroke-linecap="round"/>'+
+    '<path d="M-20 -46L-8 -55H16L25 -47 20 -37Z" fill="url(#isoTop)" stroke="#d8edff" stroke-width="1.25"/>'+
+    '<path d="M19 -48l7 1v16l-8 7Z" fill="url(#isoRight)" stroke="#b9d6ed" stroke-width="1.25"/>'+
+    '<rect x="-23" y="-47" width="44" height="26" rx="8" fill="url(#isoGlassDark)" stroke="#e1f2fb" stroke-width="1.5"/>'+
+    '<rect x="-17" y="-42" width="31" height="15" rx="6" fill="#10263a"/>'+
+    '<circle cx="-10" cy="-35" r="3" fill="#a1f4d4"/><circle cx="6" cy="-35" r="3" fill="#a1f4d4"/>'+
+    '<path d="M-4 -30h4M2 -55v-7" fill="none" stroke="#b9f5e2" stroke-width="2" stroke-linecap="round"/>'+
+    '<circle cx="2" cy="-63" r="3" fill="'+c+'"/><path d="M-4 -12h8" stroke="#9af2dd" stroke-width="2.5" stroke-linecap="round"/>';
+}
+function artSearch(c) {
+  return ground(c,25,8)+
+    '<path d="M7 -24l21 23" stroke="#a4c4df" stroke-width="11" stroke-linecap="round"/>'+
+    '<path d="M11 -21l16 18" stroke="#e3f1fa" stroke-width="2.5" stroke-linecap="round"/>'+
+    '<ellipse cx="-9" cy="-39" rx="20" ry="21" transform="rotate(-18 -9 -39)" fill="#2a6c82" stroke="#e3eff8" stroke-width="5"/>'+
+    '<path d="M-23 -39q3 -12 14 -12" fill="none" stroke="#a9f2db" stroke-width="3" stroke-linecap="round"/>'+
+    '<path d="M-15 -38h14m-14 7h10" stroke="#cbe3ed" stroke-width="2" stroke-linecap="round"/>';
+}
+function artDocument(c) {
+  return ground(c,25,9)+
+    '<path d="M-18 4V-58H9l12 13V2l-7 5Z" fill="url(#isoGlassDark)" stroke="#aebed4" stroke-width="1.4"/>'+
+    '<path d="M-23 0v-59H5l13 13V0Z" fill="#dce9f5" stroke="#f0f5ff" stroke-width="1.4"/>'+
+    '<path d="M5 -59v13h13" fill="#8faccc" stroke="#f0f5ff" stroke-width="1.1"/>'+
+    '<path d="M-16 -38h24m-24 8h27m-27 8h19m-19 8h24" stroke="#527197" stroke-width="2.4" stroke-linecap="round"/>'+
+    '<path d="M-16 -8h12" stroke="'+c+'" stroke-width="3" stroke-linecap="round"/>';
+}
+function artIndex(c) {
+  return ground(c,29,10)+
+    '<path d="M-28 -13V-41H-7l5 -8h20q9 0 9 8v38l-8 6Z" fill="url(#isoGlassDark)" stroke="#d9e5f6" stroke-width="1.4"/>'+
+    '<path d="M-19 -21v-21H18v20m-27 1v-26h18v26" fill="#dbe8f4" stroke="#8da7c7" stroke-width="1.2"/>'+
+    '<path d="M-33 -8l6 -25h56L22 0-26 2Z" fill="url(#isoTop)" stroke="#deedf9" stroke-width="1.4"/>'+
+    '<path d="M-12 -18H9v10h-21Z" fill="#20324b" stroke="#b7cbeb" stroke-width="1.4"/>'+
+    '<path d="M-8 -13H5" stroke="'+c+'" stroke-width="2"/>';
+}
+function artChecklist(c) {
+  return ground(c,28,9)+
+    '<rect x="-22" y="-54" width="44" height="57" rx="5" fill="#456278" stroke="#cfdeee" stroke-width="1.5"/>'+
+    '<rect x="-17" y="-48" width="34" height="45" rx="3" fill="#e3eef9"/>'+
+    '<rect x="-8" y="-58" width="16" height="10" rx="3" fill="#8ba5c8" stroke="#f0f5ff" stroke-width="1.35"/>'+
+    '<path d="M-12 -34l3 3 5 -6m-8 13 3 3 5 -6m-8 13 3 3 5 -6" fill="none" stroke="#148063" stroke-width="2" stroke-linecap="round"/>'+
+    '<path d="M1 -34h10M1 -24h10M1 -14h10" fill="none" stroke="#6783a1" stroke-width="2" stroke-linecap="round"/>';
+}
+function artSlider(c) {
+  return ground(c,27,9)+
+    '<rect x="-24" y="-48" width="50" height="49" rx="6" fill="url(#isoRight)" stroke="#d5e6fb" stroke-width="1.4"/>'+
+    '<path d="M-16 -36h34m-34 12h34m-34 12h34" stroke="#9dbedb" stroke-width="2"/>'+
+    '<circle cx="-4" cy="-36" r="4.8" fill="#f4c780"/><circle cx="10" cy="-24" r="4.8" fill="'+c+'"/><circle cx="-9" cy="-12" r="4.8" fill="#a4d4f4"/>';
+}
+function artWorker(c) {
+  const cog=Array.from({length:32},(_,i)=>{
+    const a=i*Math.PI/16,r=i%4===0||i%4===3?18:24;
+    return (i?'L':'M')+r1(Math.cos(a)*r)+' '+r1(Math.sin(a)*r);
+  }).join(' ')+'Z';
+  return ground(c,26,9)+bxg(26,13,8,BASE)+
+    '<g transform="translate(0,-32)"><path d="'+cog+'" fill="url(#isoGlassDark)" stroke="#e0edf9" stroke-width="1.7"/>'+
+    '<circle r="9" fill="#1a3146" stroke="'+c+'" stroke-width="3"/><circle r="3" fill="'+c+'"/></g>';
+}
+function artTransaction(c) {
+  return '<g transform="translate(-5,-2) scale(.86)">'+artDocument(c)+'</g>'+
+    '<rect x="0" y="-22" width="29" height="16" rx="5" fill="#245665" stroke="#c9edef" stroke-width="1.3"/>'+
+    '<path d="M6 -14h16m-4 -4 4 4 -4 4" fill="none" stroke="#b1eedc" stroke-width="2" stroke-linecap="round"/>';
+}
+function artTag(c) {
+  return ground(c,27,8)+
+    '<path d="M-18 -53H5l21 20L6 -13l-24 -24Z" fill="url(#isoGlassDark)" stroke="#d3e3f6" stroke-width="1.6"/>'+
+    '<circle cx="-10" cy="-45" r="4" fill="#132238" stroke="#d7eeff" stroke-width="1.4"/>'+
+    '<path d="M-2 -40l13 13m-18 -6L3 -23" fill="none" stroke="'+c+'" stroke-width="2.4" stroke-linecap="round"/>';
+}
+
 
 function artPhone(c) {
   let s = '';
@@ -854,33 +936,43 @@ const ART = {
   balancer: artBalancer, infra: artInfra, breaker: artBreaker, broker: artBroker,
   log: artLog, state: artState, columns: artColumnScan, sealed: artSealedValue,
   evidence: artEvidence, score: artScoreGrid, choice: artChoice, links: artHyperlinks,
-  snapshot: artSnapshot, event: artEventFork, console: artAgentConsole
+  snapshot: artSnapshot, event: artEventFork, console: artAgentConsole,
+  people: artPeople, custodian: artCustodian, bot: artBot, search: artSearch, document: artDocument,
+  index: artIndex, checklist: artChecklist, slider: artSlider, worker: artWorker,
+  transaction: artTransaction, tag: artTag
 };
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
- "ghcr-image-registry":{"registry":"registry","build":"container","digest":"sealed"},
- "docker-build-run-data":{"image":"registry","app":"container","newapp":"container","recipe":"evidence"},
- "eks-pod-rollout":{"plane":"cluster","one":"container","two":"container","svc":"balancer","registry":"registry"},
- "olap-duckdb":{"file":"columns","prune":"columns","result":"score"},
- "homomorphic-encryption":{"host":"sealed","key":"lock","gate":"shield"},
- "rag-foundations":{"doc":"evidence","chunk":"evidence","idx":"registry","guard":"evidence"},
- "local-agent-serving":{"agent":"console","model":"chip","policy":"shield"},
- "sft-dpo-learning":{"prefs":"choice","examples":"evidence","test":"score"},
- "model-evaluation-f1":{"counts":"score","test":"score","f1":"score"},
- "async-event-architecture":{"topic":"event","queue":"queue","dead":"tray"},
- "rest-api-design-levels":{"actions":"links","booking":"evidence","store":"registry"},
- "transaction-isolation-levels":{"view":"snapshot","ssi":"sealed","duty":"table"},
-  "redis-deep-dive": { redis: "cache" },
-  "kafka-deep-dive": { topic: "log" },
-  "cicd-docker-eks-elb": { image: "container", registry: "registry", cluster: "cluster", alb: "balancer" },
-  "terraform-iac-state": { state: "state", aws: "infra" },
-  "msa-communication-patterns": { breaker: "breaker", broker: "broker" }
+ "ghcr-image-registry":{"registry":"registry","build":"worker","digest":"sealed","tag":"tag"},
+ "docker-build-run-data":{"image":"registry","app":"container","newapp":"container","recipe":"document","client":"user"},
+ "eks-pod-rollout":{"plane":"cluster","one":"container","two":"container","svc":"balancer","registry":"registry","probe":"checklist"},
+ "olap-duckdb":{"file":"columns","prune":"search","result":"score"},
+ "homomorphic-encryption":{"a":"document","b":"document","host":"sealed","key":"custodian","gate":"shield","out":"document"},
+ "rag-foundations":{"doc":"document","chunk":"evidence","idx":"index","guard":"checklist","search":"search","llm":"bot"},
+ "domain-hybrid-rag-mapping":{"docs":"index","parser":"document","vec":"index","kw":"search","search":"search","llm":"bot","guard":"checklist"},
+ "rag-quality-vs-latency":{"query":"document","retrieve":"search","result":"document","rerank":"score"},
+ "local-agent-serving":{"agent":"bot","model":"bot","policy":"shield","clock":"clock","tool":"worker"},
+ "llm-lora-vllm-gpu-serving":{"base":"bot","vllm":"chip","registry":"index","parser":"document","eval":"checklist","trainer":"worker"},
+ "sft-dpo-learning":{"prefs":"choice","examples":"evidence","test":"checklist","base":"bot","ref":"bot","label":"checklist","outputs":"document","sft":"worker","dpo":"worker"},
+ "model-evaluation-f1":{"scores":"score","cutoff":"slider","match":"checklist","counts":"score","test":"checklist","f1":"score","group":"score"},
+ "async-event-architecture":{"topic":"event","queue":"queue","worker":"worker","dead":"tray","status":"log"},
+ "rest-api-design-levels":{"client":"browser","actions":"links","booking":"document","store":"index"},
+ "transaction-isolation-levels":{"ta":"transaction","tb":"transaction","view":"snapshot","ssi":"checklist","duty":"table","sql":"transaction"},
+ "redis-deep-dive":{"redis":"cache","client":"browser"},
+ "kafka-deep-dive":{"topic":"log","dlq":"tray"},
+ "cicd-docker-eks-elb":{"ci":"worker","image":"container","registry":"registry","cluster":"cluster","alb":"balancer","users":"people"},
+ "terraform-iac-state":{"hcl":"document","state":"state","aws":"infra","manual":"console","tf":"console"},
+ "msa-communication-patterns":{"user":"user","gw":"balancer","breaker":"breaker","broker":"broker"},
+ "multi-agent-ssot-llm-wiki":{"toola":"bot","toolb":"bot","toolc":"bot","hub":"console","wiki":"index","code":"index","ci":"checklist"},
+ "s3-upload-stuck":{"browser":"browser","worker":"worker","cache":"cache","kafka":"log"},
+ "outbox-distributed-lock":{"worker":"worker","kafka":"log"},
+ "review-migration-cache-invalidation":{"redis":"cache","projector":"worker"},
+ "vertical-horizontal":{"lb":"balancer"},
+ "napkin-math":{"logs":"log"}
 };
-let activeLessonId = null;
-
-function kindOf(id, icon, custom) {
-  const ov = ART_OVERRIDE[activeLessonId];
+function kindOf(id, icon, custom, lessonId) {
+  const ov = ART_OVERRIDE[lessonId];
   if (ov && ov[id]) return ov[id];
   if (custom) {
     if (id === "browser") return "browser";
@@ -888,15 +980,15 @@ function kindOf(id, icon, custom) {
     if (id === "cache") return "cache";
     if (id === "dns") return "globe";
     if (id === "cdn") return "cloud";
-    if (id === "lb") return "shield";
+    if (id === "lb") return "balancer";
     return "server";
   }
   return ART[icon] ? icon : "server";
 }
 
-function node3(id, c, icon, custom) {
-  const kind = kindOf(id, icon, custom);
-  return platform(c) + '<g transform="translate(0,3) scale(1.26)">' + ART[kind](c) + '</g>';
+function node3(id, c, icon, custom, lessonId) {
+  const kind = kindOf(id, icon, custom, lessonId);
+  return platform(c) + '<g data-art-kind="' + kind + '" transform="translate(0,3) scale(1.26)">' + ART[kind](c) + '</g>';
 }
 
 function supports(lesson){
@@ -1023,7 +1115,6 @@ function layoutShot(shot, compact){
 function render(lesson, step, idx, playTransition){
  const compact=mobile.matches;
  custom=usesUrlScenes(lesson);
- activeLessonId=lesson.id;
  const board=storyboards[lesson.id];
  const shot=board?.shots.length===lesson.steps.length?board.shots[idx]:null;
  const atlas=window.MotionNotesAtlas;
@@ -1034,6 +1125,10 @@ function render(lesson, step, idx, playTransition){
  const W=layout?.width??(custom?(compact?560:850):lesson.stage.width);
  const H=layout?.height??(custom?(compact?610:432):lesson.stage.height);
  const groupLayout=layout?.byId??(custom?(compact?compactScenes:scenes)[idx]:null);
+ // The tall EKS cluster needs extra headroom in the CI/CD storyboard.
+ if(!compact && lesson.id==="cicd-docker-eks-elb" && idx>=5 && groupLayout?.cluster){
+   groupLayout.cluster[1]+=28;
+ }
  shotWidth=W;shotHeight=H;
  const old=sceneCompact===compact&&lessonId===lesson.id?projected:Object.create(null);
  projected=Object.create(null);
@@ -1096,7 +1191,7 @@ function render(lesson, step, idx, playTransition){
  out+=lesson.stage.nodes.map(n=>{
    const st=(step.nodes||{})[n.id]||'idle',c=stateColor(st);
    const lines=custom||theme&&/^[a-zA-Z][a-zA-Z0-9 .-]{0,12}$/.test(n.label)?[n.label]:helpers.labelLines(n.label);
-   const illustration=node3(n.id,c,n.icon,custom);
+   const illustration=node3(n.id,c,n.icon,custom,lesson.id);
    return '<g data-node="'+esc(n.id)+'">'+
    (theme?atlas.paint(illustration,theme,n):illustration)+
    '<text x="0" y="54" text-anchor="middle" font-size="'+(custom?(compact?19:15):18)+'" font-weight="720" fill="'+(st==='idle'?'#d0daea':c)+'" stroke="#172130" stroke-width="5" paint-order="stroke">'+
