@@ -826,8 +826,16 @@
         (i === state.step ? ' aria-current="step"' : '') + ' title="' + esc(title) + '">' +
         '<span class="step-index">' + (i + 1) + '</span><span class="step-label">' + esc(label) + '</span></button>';
     }
+    var x = els.dots.scrollLeft;
     els.dots.innerHTML = html;
-    if (focused) { var selected = $("[aria-current=step]", els.dots); if (selected) selected.focus({preventScroll:true}); }
+    els.dots.scrollLeft = x;
+    var selected = $("[aria-current=step]", els.dots);
+    if (selected) {
+      if (focused) selected.focus({preventScroll:true});
+      var rail = els.dots.getBoundingClientRect(), item = selected.getBoundingClientRect();
+      if (item.left < rail.left) els.dots.scrollLeft += item.left - rail.left;
+      else if (item.right > rail.right) els.dots.scrollLeft += item.right - rail.right;
+    }
     $all(".dot", els.dots).forEach(function (btn) {
       btn.addEventListener("click", function () { goTo(parseInt(btn.getAttribute("data-step"), 10)); });
     });

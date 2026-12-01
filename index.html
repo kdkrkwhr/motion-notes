@@ -7,7 +7,7 @@
 <meta name="description" content="Motion Notes — 패킷이 흐르고 수치가 변하는 인터랙티브 레슨 뷰어. 패킷이 흐르고 수치가 변하는 애니메이션 다이어그램으로 시스템을 단계별로 배웁니다." />
 <meta name="color-scheme" content="dark light" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Cpath d='M24 18l24 14-24 14z' fill='%234cc9f0'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="viewer/styles.css?v=7" />
+<link rel="stylesheet" href="viewer/styles.css?v=8" />
 </head>
 <body>
 <div class="app" id="app">
@@ -72,14 +72,13 @@
 
       <div class="metric-row" id="metric-row" aria-live="polite"></div>
 
-      <div class="view-picker" id="view-picker" hidden>
-        <span>다이어그램 보기</span>
-        <div class="view-toggle" role="group" aria-label="다이어그램 보기 방식">
-          <button type="button" data-view="2d" aria-pressed="false">2D</button>
-          <button type="button" data-view="3d" aria-pressed="true">3D</button>
-        </div>
-      </div>
       <div class="stage-card">
+        <div class="view-picker" id="view-picker" hidden>
+          <div class="view-toggle" role="group" aria-label="다이어그램 보기 방식">
+            <button type="button" data-view="2d" aria-pressed="false">2D</button>
+            <button type="button" data-view="3d" aria-pressed="true">3D</button>
+          </div>
+        </div>
         <div class="stage-grid" aria-hidden="true"></div>
         <svg id="stage" viewBox="0 0 1400 760" role="img" aria-label="레슨 다이어그램"></svg>
         <div class="stage-empty" id="stage-empty" hidden></div>
@@ -163,6 +162,6 @@
 
 <noscript><p class="noscript">이 뷰어는 JavaScript가 필요합니다. <code>scripts/build_standalone.py</code>로 만든 단일 HTML도 같은 요구사항을 가집니다.</p></noscript>
 <script src="viewer/isometric.js?v=13" defer></script>
-<script src="viewer/app.js?v=9" defer></script>
+<script src="viewer/app.js?v=10" defer></script>
 </body>
 </html>

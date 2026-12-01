@@ -973,3 +973,44 @@ body.glossary-open { overflow: hidden; }
   .glossary-head, .glossary-list { padding-left: 14px; padding-right: 14px; }
   .glossary-search { margin-left: 14px; margin-right: 14px; }
 }
+
+/* Keep the diagram prominent; controls and metrics use the space they actually need. */
+.stage-col { gap: 8px; padding: 10px 12px 8px; }
+.lesson-head { gap: 10px; }
+.lesson-head .eyebrow { margin-bottom: 2px; line-height: 1.25; }
+.lesson-head h1 { font-size: clamp(18px, 1.7vw, 23px); line-height: 1.22; }
+.lesson-sub { margin-top: 3px; font-size: 12px; line-height: 1.35; }
+.lesson-meta { gap: 4px; padding-top: 1px; }
+.lesson-meta .pill { padding: 2px 7px; font-size: 10.5px; }
+.lesson-titles .lesson-source { margin-top: 2px; line-height: 1.3; }
+.metric-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr)); gap: 6px; }
+.metric { padding: 5px 8px; border-radius: 8px; }
+.m-label { font-size: 11px; line-height: 1.2; }
+.m-value { margin-top: 1px; font-size: 17px; }
+.m-bar { margin-top: 3px; height: 3px; }
+
+.stage-card { display: block; flex: 1 0 320px; min-height: 320px; padding: 0; border-radius: 13px; }
+.stage-card #stage, .stage-card.isometric #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage-card .stage-empty { position: absolute; inset: 0; align-content: center; text-align: center; padding: 24px; }
+.stage-card .view-picker { position: absolute; z-index: 2; top: 7px; right: 8px; }
+.view-toggle { padding: 2px; background: var(--panel); }
+.view-toggle button { min-height: 28px; padding: 2px 9px; }
+.controls { gap: 4px; padding: 4px 7px 5px; border-radius: 9px; flex: none; }
+.control-row { gap: 5px; }
+.ctl { min-height: 29px; gap: 4px; padding: 4px 8px; border-radius: 7px; font-size: 12px; }
+.step-dots { display: flex; align-items: stretch; gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.step-dots .dot { flex: 1 0 max-content; width: auto; min-height: 29px; padding: 3px 6px; gap: 4px; white-space: nowrap; }
+.step-dots .step-label { font-size: 10.5px; }
+.step-dots .step-index { width: 17px; height: 17px; font-size: 10px; }
+
+@media (min-width: 1101px) {
+  .layout { grid-template-columns: 218px minmax(0, 1fr) 305px; }
+  .info-inner { padding-inline: 17px; }
+}
+@media (max-width: 860px) {
+  .stage-col { gap: 6px; padding: 8px 6px; }
+  .stage-card { flex: none; min-height: 320px; height: clamp(320px, 54svh, 520px); }
+  .stage-card .view-picker { top: 5px; right: 5px; }
+  .view-toggle button, .ctl { min-height: 34px; }
+  .step-dots .dot { min-height: 36px; }
+}
