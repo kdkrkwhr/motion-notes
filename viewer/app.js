@@ -487,25 +487,28 @@
     var svg = "";
     svg += "<defs>" + MARKERS + "</defs>";
 
-    /* edges */
+    /* edges (라벨은 패킷 위에 다시 그린다) */
+    var labelLayer = "";
     svg += '<g class="edge-layer">';
     edges.forEach(function (edge) {
       var geo = edgeGeometry(edge, byId);
       if (!geo) return;
       var st = edgeStates[edge.id] || "idle";
-      var cls = "edge e-" + st;
-      svg += '<g class="' + cls + '" data-edge-group="' + esc(edge.id) + '">';
+      svg += '<g class="edge e-' + st + '" data-edge-group="' + esc(edge.id) + '">';
       svg += '<path class="edge-path' + (edge.dashed || edge.kind === "error" ? " dash" : "") + '" data-edge="' + esc(edge.id) + '" d="' + geo.d + '" marker-end="url(#arrow-' + st + ')"/>';
+      svg += "</g>";
       if (edge.label) {
         var lp = placeEdgeLabel(geo, edge.label, byId, W, H);
-        svg += '<text class="edge-label" x="' + r2(lp.x) + '" y="' + r2(lp.y) + '" text-anchor="middle">' + esc(edge.label) + "</text>";
+        labelLayer += '<text class="edge-label e-' + st + '" x="' + r2(lp.x) + '" y="' + r2(lp.y) + '" text-anchor="middle">' + esc(edge.label) + "</text>";
       }
-      svg += "</g>";
     });
     svg += "</g>";
 
     /* packets placeholder */
     svg += '<g class="packet-layer" id="packet-layer"></g>';
+
+    /* edge labels above packets */
+    svg += '<g class="edge-label-layer">' + labelLayer + "</g>";
 
     /* nodes */
     svg += '<g class="node-layer">';
