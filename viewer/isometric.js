@@ -4,6 +4,79 @@
 const id="http-request-journey";
 const actorIds=["browser","dns","cdn","lb","app","cache","db"];
 const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:"#8594aa"};
+// Each shot lists visible actors in reading order. “/” starts another depth row.
+// The teaching content, packet directions and states still come from the lesson JSON.
+const storyboards={
+ "s3-upload-stuck":{accent:"#81cef8",shots:[
+  ["browser source","파일은 도착했지만 아직 처리에 접수되지 않았다"],
+  ["browser api / source","완료 API에서 접수 여부 확인"],
+  ["browser api / db outbox","같은 fileId로 업무 상태와 Outbox를 대조"],
+  ["outbox relay kafka","Outbox에 있지만 브로커에는 없는 경우"],
+  ["outbox kafka worker","발행 이후 소비가 밀리는 경우"],
+  ["worker result / api db","결과 객체 저장과 완료 보고는 별개의 작업"],
+  ["browser api cache / db","DB는 완료, 조회 응답만 오래된 경우"],
+  ["browser api db / cache","다음 폴링에서 최신 상태를 다시 읽는다"],
+  ["result browser","사용자의 다운로드까지 확인"]
+ ]},
+ "review-migration-cache-invalidation":{accent:"#f4c681",shots:[
+  ["client api legacy","지금은 하나의 DB가 모든 읽기를 처리"],
+  ["client api legacy","읽기 트래픽이 같은 연결 풀에 몰린다"],
+  ["client api reviews / legacy projector bus","새 저장소에 쓰고 이벤트로 기존 읽기 경로를 유지"],
+  ["client api / legacy reviews","기존 저장소와 신규 저장소로 읽기를 분기"],
+  ["client api / reviews legacy","신규 읽기 비율을 올리자 인기 항목에 요청 집중"],
+  ["client api redis reviews","Redis와 요청 병합으로 원본 읽기를 줄인다"],
+  ["client api redis / reviews bus","캐시 무효화는 데이터 변경 순서와 맞춰야 한다"],
+  ["client api redis reviews","신규 경로로 전환하고 기존 읽기는 제거"]
+ ]},
+ "rag-quality-vs-latency":{accent:"#b4a3ff",shots:[
+  ["query retrieve context / queue decode result","Top-4 · 품질과 완료시간의 가상 기준선"],
+  ["retrieve context queue / decode result","Top-12 · F1은 올랐지만 완료가 늦어졌다"],
+  ["query retrieve context","검색과 컨텍스트 조립 시간을 분리"],
+  ["context queue prefill","GPU 연산 전에 대기열 체류시간부터 확인"],
+  ["queue prefill decode","입력 증가와 Prefill 지연을 같은 요청에서 비교"],
+  ["prefill decode result","첫 토큰 이후부터 사용자 완료까지 추적"],
+  ["retrieve rerank context","넓게 찾고 좁게 넘긴 뒤 다시 측정"]
+ ]},
+ "outbox-distributed-lock":{accent:"#7ee2c4",shots:[
+  ["client api push / orders","DB 저장과 외부 발송이 한 경로에 묶여 있다"],
+  ["client api push / orders","발송 지연이 요청과 트랜잭션에 전파된다"],
+  ["client api orders / push","DB 커밋과 발송 사이에 유실 구간이 생긴다"],
+  ["client api / orders outbox","업무 데이터와 발송할 메시지를 함께 커밋"],
+  ["outbox relay kafka","Relay가 저장된 메시지를 브로커로 보낸다"],
+  ["outbox relay kafka / worker push","발행과 소비를 분리하지만 재전송은 가능"],
+  ["kafka worker push / redis","워커의 선점과 멱등 처리로 중복 영향을 줄인다"],
+  ["relay kafka worker / dlq push","재시도해도 실패한 메시지는 DLQ로 격리"]
+ ]},
+ "multi-agent-ssot-llm-wiki":{accent:"#90b8fe",shots:[
+  ["dev / toola toolb toolc","각 도구가 별도 복사본을 읽는다"],
+  ["toola dev toolc / toolb","공유 규칙의 버전이 서로 달라진다"],
+  ["toola toolb toolc / hub","여러 도구의 규칙 입구를 허브로 모은다"],
+  ["hub git code","Git에 검증 가능한 명세 원본을 둔다"],
+  ["git ci code","CI가 명세와 구현의 차이를 찾는다"],
+  ["git wiki","검색용 문서는 원본에서 다시 만든다"],
+  ["toolb hub git / ci code","생성된 문서가 오래되어도 검증은 명세 원본을 기준으로"]
+ ]},
+ "llm-lora-vllm-gpu-serving":{accent:"#b8adff",shots:[
+  ["client api vllm / parser","프롬프트로 원하는 구조를 요청한다"],
+  ["client api vllm / parser","형식 오류는 모델 응답 경계에서 확인"],
+  ["client api / dataset trainer","학습용 정답 포맷을 고정한다"],
+  ["dataset trainer adapter / base vllm","베이스는 고정하고 어댑터만 학습"],
+  ["api vllm parser","여러 요청을 vLLM에서 연속 배칭"],
+  ["api vllm / registry adapter","이름으로 어댑터를 불러 키를 확인"],
+  ["vllm parser api","Thinking과 사용자 응답을 서로 분리"],
+  ["trainer adapter / parser eval api","독립 평가 결과로 회귀를 판단"]
+ ]},
+ "domain-hybrid-rag-mapping":{accent:"#83dec8",shots:[
+  ["docs parser embed vec","오프라인: 문서를 쪼개고 벡터로 저장"],
+  ["user api search / kw","키워드만 쓰면 표현이 다른 후보를 놓칠 수 있다"],
+  ["api search / kw vec","검색 입력은 같아도 두 경로에서 다른 후보가 온다"],
+  ["kw vec / api search","점수가 아니라 순위로 두 검색 결과를 합친다"],
+  ["terms embed vec / api search","용어 인덱스가 넓어지면 후보 범위도 달라진다"],
+  ["api search rerank llm","검색과 재순위는 별도 단계"],
+  ["rerank llm guard","모델이 후보 밖 코드를 내놓는지 검사"],
+  ["user api / llm guard","후보 안에서만 채택하고 벗어나면 보류"]
+ ]}
+};
 function supports(lesson){
   const stage=lesson && lesson.stage;
   return Boolean(stage && Array.isArray(stage.nodes) && stage.nodes.length &&
@@ -22,7 +95,7 @@ function node3(id,c,icon,custom){
   const box=(w,d,h,fillColor=fill)=>poly('0,'+(-h-d)+' '+w+','+(-h)+' 0,'+(-h+d)+' '+(-w)+','+(-h),light)+poly((-w)+','+(-h)+' 0,'+(-h+d)+' 0,'+d+' '+(-w)+',0',fillColor)+poly('0,'+(-h+d)+' '+w+','+(-h)+' '+w+',0 0,'+d,dark);
   const platform=poly('0,-19 56,0 0,19 -56,0','#3e5675')+poly('-56,0 0,19 0,28 -56,9','#283a56')+poly('0,19 56,0 56,9 0,28','#1e2c45');
   let shape='';
-  if(custom ? id==='browser' : icon==='phone'){
+  if(custom ? id==='browser' : id==='browser'||icon==='phone'){
     shape='<g transform="translate(0,-5)">'+poly('0,-20 41,-4 0,13 -40,-3','#7693b8')+poly('-39,-5 1,11 1,16 -39,0','#354f72')+poly('0,11 41,-4 41,1 0,16','#263a58')+poly('-35,-10 9,7 9,-42 -35,-60','#283b59')+poly('-30,-13 4,0 4,-39 -30,-52','#a9c9ff')+'<path d="M-25 -40L-3 -31M-25 -33L-9 -27" stroke="#466386" stroke-width="2"/><path d="M12 -2l10 -4 10 4 -10 4z" fill="#b8d3ff"/></g>';
   }else if(custom ? id==='db'||id==='cache' : icon==='database'){
     const fc=id==='cache'?'#496178':'#36587a';
@@ -33,6 +106,17 @@ function node3(id,c,icon,custom){
     shape='<g transform="translate(0,-6)">'+box(29,11,24)+'</g><path d="M0 -58c8 7 16 9 24 11 0 14-6 25-24 32-18-7-24-18-24-32 8-2 16-4 24-11z" fill="#6b8bb7" stroke="'+line+'" stroke-width="1.5"/><path d="M-9 -37l6 6 13-14" fill="none" stroke="#e9f4ff" stroke-width="2.5"/>';
   }else if(custom ? id==='cdn' : icon==='cloud'){
     shape='<path d="M-25 -12c-22 0-24-28-5-33 5-20 37-19 43 1 23-4 31 32 7 32z" fill="#526f98" stroke="'+line+'" stroke-width="1.5"/><path d="M-15 -22h30" stroke="#d7e9ff"/>';
+  }else if(!custom && icon==='queue'){
+    shape=[-2,-16,-30].map(y=>'<g transform="translate(0,'+y+')">'+box(34,12,13)+
+      '<path d="M-27 -5l18 6" stroke="#91b3df" stroke-width="2"/><circle cx="18" cy="-5" r="2.3" fill="'+c+'"/></g>').join('');
+  }else if(!custom && icon==='table'){
+    shape=poly('0,-55 38,-41 3,-26 -34,-41','#7c98bd')+
+      poly('-34,-41 3,-26 3,-11 -34,-26','#355375')+poly('3,-26 38,-41 38,-26 3,-11','#263d59')+
+      '<path d="M-21 -40 L5 -30 M-12 -45 L15 -35 M-1 -49 L26 -39" fill="none" stroke="#e1eeff" stroke-width="2"/>';
+  }else if(!custom && icon==='chip'){
+    shape='<g transform="translate(0,-9)">'+box(33,14,28)+
+      '<path d="M-20 -28 0 -36 20 -28 0 -20Z" fill="#9db5e0" stroke="'+c+'" stroke-width="2"/>'+
+      '<path d="M-29 -21l9 4m-5-9 10 4m29 1 9-4m-15 0 10-5" fill="none" stroke="#ecf3ff" stroke-width="1.5"/></g>';
   }else if (!custom && icon !== 'server'){
     shape=box(32,13,42)+'<g transform="translate(-11,-47) scale(.88) skewY(13)" fill="none" stroke="'+c+'" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+
        (helpers.icons[icon] || helpers.icons.server)+'</g>';
@@ -58,11 +142,11 @@ const compactScenes=[
  {browser:[110,203],lb:[346,159],app:[318,343],cache:[133,492],db:[472,474]},
  {browser:[110,216],lb:[353,198],app:[361,365],cache:[164,478]}
 ];
-let projected={}, tween=null, edgesView=[], nodesView=[], sceneCompact=null, lessonId=null, custom=false, anchors=null;
+let projected={}, tween=null, edgesView=[], nodesView=[], sceneCompact=null, lessonId=null, custom=false, anchors=null, directed=false, shotWidth=0, shotHeight=0;
 function point(x,y,a=1,scale=1){return {x,y,a,scale}}
 function stateColor(s){return colors[s]||colors.idle}
 function drawGeometry(){
- const byId=Object.create(null);
+ const byId=Object.create(null), labelBoxes=Object.create(null);
  for(const o of nodesView){
    const v=projected[o.id];
    o.group.setAttribute('transform','translate('+v.x+','+v.y+') scale('+v.scale+')');
@@ -70,22 +154,23 @@ function drawGeometry(){
    if(!custom){
      const w=88*v.scale,h=42*v.scale;
      byId[o.id]={x:v.x-w/2,y:v.y-h/2,w,h};
+     if(v.a>.25) labelBoxes[o.id]={x:v.x-61*v.scale,y:v.y-68*v.scale,w:122*v.scale,h:117*v.scale};
    }
  }
  for(const o of edgesView){
    const f=projected[o.edge.from], t=projected[o.edge.to];
    if(!custom){
      const e=o.edge, a=anchors[e.from], b=anchors[e.to];
-     const curve=e.curve && {
+     const curve=!directed && e.curve && {
        c1:[e.curve.c1[0]+f.x-a[0],e.curve.c1[1]+f.y-a[1]],
        c2:[e.curve.c2[0]+t.x-b[0],e.curve.c2[1]+t.y-b[1]]
      };
-     o.geo=helpers.edgeGeometry(curve?{...e,curve}:e,byId);
+     o.geo=helpers.edgeGeometry({...e,curve},byId);
      o.path.setAttribute('d',o.geo.d);
      o.group.setAttribute('opacity',Math.min(f.a,t.a));
      if(o.label){
-       const label=helpers.placeEdgeLabel(o.geo,e.label,byId,anchors.width,anchors.height);
-       o.label.setAttribute('x',label.x);o.label.setAttribute('y',label.y-9);
+       const label=helpers.placeEdgeLabel(o.geo,e.label,directed?labelBoxes:byId,shotWidth,shotHeight);
+       o.label.setAttribute('x',label.x);o.label.setAttribute('y',label.y-(directed?2:9));
      }
      continue;
    }
@@ -101,34 +186,58 @@ function drawGeometry(){
    }
  }
 }
+function layoutShot(shot, compact){
+ const width=compact?560:850, height=compact?660:480, rowLimit=compact?3:5;
+ const rows=shot[0].split(" / ").flatMap(row=>{
+   const ids=row.split(" ");
+   return ids.length<=rowLimit?[ids]:[ids.slice(0,Math.ceil(ids.length/2)),ids.slice(Math.ceil(ids.length/2))];
+ });
+ const byId=Object.create(null);
+ rows.forEach((row,r)=>{
+   const y=rows.length===1?height*.53:height*.29+r*(height*.47/(rows.length-1));
+   const space=Math.min(compact?171:176,(width-(compact?84:100))/row.length);
+   row.forEach((id,i)=>{byId[id]=[width/2+(i-(row.length-1)/2)*space,y+(i%2)*12]});
+ });
+ return {width,height,byId};
+}
+
 function render(lesson, step, idx, playTransition){
  const compact=mobile.matches;
  custom=usesUrlScenes(lesson);
- const W=custom?(compact?560:850):lesson.stage.width,H=custom?(compact?610:432):lesson.stage.height;
- const groupLayout=custom?(compact?compactScenes:scenes)[idx]:null;
+ const board=storyboards[lesson.id];
+ const shot=board?.shots.length===lesson.steps.length?board.shots[idx]:null;
+ const layout=shot?layoutShot(shot,compact):null;
+ directed=Boolean(layout);
+ const W=layout?.width??(custom?(compact?560:850):lesson.stage.width);
+ const H=layout?.height??(custom?(compact?610:432):lesson.stage.height);
+ const groupLayout=layout?.byId??(custom?(compact?compactScenes:scenes)[idx]:null);
+ shotWidth=W;shotHeight=H;
  const old=sceneCompact===compact&&lessonId===lesson.id?projected:Object.create(null);
  projected=Object.create(null);
  const to=Object.create(null),from=Object.create(null),now=performance.now(), moving=playTransition&&!reduce.matches&&lessonId===lesson.id;
  const packetEdges=new Set((step.packets||[]).map(packet=>packet.edge));
  const traffic=new Set(lesson.stage.edges.filter(e=>packetEdges.has(e.id)).flatMap(e=>[e.from,e.to]));
- anchors=Object.assign(Object.create(null),{width:W,height:H});
+ anchors=Object.create(null);
  for(const n of lesson.stage.nodes){
    const state=(step.nodes||{})[n.id]||'idle', center=helpers.nodeCenter(n);
    const baseScale=Math.max(.56,Math.min(1.12,center.w/150,center.h/84));
    const focus=traffic.has(n.id)||state==='active'||state==='warn'||state==='error';
    anchors[n.id]=[center.x,center.y+12];
-   const shown=custom?groupLayout[n.id]:[center.x,center.y+(focus?-13:state==='idle'?27:12)];
+   const shown=(custom||directed)?groupLayout[n.id]:[center.x,center.y+(focus?-13:state==='idle'?27:12)];
    const oldPt=old[n.id];
-   const anchor=shown||[oldPt?.x??W/2,oldPt?.y??H/2];
+   const anchor=shown && directed?[shown[0],shown[1]+(state==='error'?-22:state==='warn'?-13:focus?-7:7)]:shown||[oldPt?.x??W/2,oldPt?.y??H/2];
    let opacity=shown?(state==='idle'?.40:1):0;
    let ratio=shown?1:.82;
-   if(!custom){
+   if(directed){
+     opacity=shown?(focus?1:.65):0;
+     ratio=shown?(focus?1.04:.88):.80;
+   }else if(!custom){
      opacity=focus?1:state==='idle'?.26:.88;
      ratio=baseScale*(focus?1.08:state==='idle'?.82:1);
    }
    to[n.id]=point(...anchor,opacity,ratio);
    if(moving){
-      if(!custom && !oldPt) from[n.id]=point(anchor[0],anchor[1]+24,0,ratio*.84);
+      if(!custom && !directed && !oldPt) from[n.id]=point(anchor[0],anchor[1]+24,0,ratio*.84);
       else if(shown&&(!oldPt||oldPt.a<.02)){
           // New actor slides toward the stage while rising out of the grid.
           const x=Math.max(68,Math.min(W-68,anchor[0]+(anchor[0]<W/2?-52:52)));
@@ -142,11 +251,15 @@ function render(lesson, step, idx, playTransition){
  }
  sceneCompact=compact;lessonId=lesson.id;
  tween=moving?{from,to,start:now,duration:720}:null;
- svg.setAttribute('viewBox',custom?'0 0 '+W+' '+H:'-30 -38 '+(W+60)+' '+(H+86));
+ svg.setAttribute('viewBox',(custom||directed)?'0 0 '+W+' '+H:'-30 -38 '+(W+60)+' '+(H+86));
  let out='<title>'+esc(step.title)+' · 입체 요청 흐름</title><defs><pattern id="iso-grid-pattern" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M0 11L22 0 44 11 22 22Z" fill="none" stroke="#92add7" stroke-opacity=".15"/></pattern></defs><rect class="iso-grid" x="-30" y="-38" width="'+(W+60)+'" height="'+(H+86)+'" fill="url(#iso-grid-pattern)"/>';
+ if(shot){
+   out+='<ellipse cx="'+(W/2)+'" cy="'+(H*.58)+'" rx="'+(W*.36)+'" ry="'+(H*.29)+'" fill="'+board.accent+'" opacity=".045"/>'+
+   '<text x="'+(W/2)+'" y="'+(H-25)+'" text-anchor="middle" font-size="'+(compact?16:15)+'" font-weight="650" fill="'+board.accent+'">'+esc(shot[1])+'</text>';
+ }
  out+=lesson.stage.edges.map(e=>{
    const st=(step.edges||{})[e.id]||'idle',active=packetEdges.has(e.id);
-   return '<g data-route="'+esc(e.id)+'"><path class="route" stroke="'+stateColor(st)+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/>'+
+   return '<g data-route="'+esc(e.id)+'"><path class="route" fill="none" stroke="'+(shot&&active&&st!=='warn'&&st!=='error'?board.accent:stateColor(st))+'" stroke-opacity="'+(active?'.95':st==='idle'?'.28':'.64')+'" stroke-width="'+(active?'3':'1.6')+'" stroke-linecap="round" '+(st==='idle'||e.dashed?'stroke-dasharray="5 7"':'')+'/>'+
     (active?'<text font-size="'+(compact?17:12)+'" text-anchor="middle" fill="#dce9ff" stroke="#182437" stroke-width="4" paint-order="stroke">'+esc(e.label)+'</text>':'')+'</g>';
  }).join('');
  out+=lesson.stage.nodes.map(n=>{
