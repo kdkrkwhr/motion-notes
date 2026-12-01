@@ -142,11 +142,16 @@ CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 �
 
 ## 배포
 
-`main` 브랜치에 푸시하면 `.github/workflows/deploy.yml`이:
+`main` 브랜치에 푸시하면 GitHub Pages(**Deploy from a branch → main / (root)**)가 정적 사이트를 그대로 게시합니다.
+빌드 단계가 없으므로 레슨 JSON을 추가하고 푸시하면 곧바로 반영됩니다.
 
-1. `python3 scripts/validate.py` (jsonschema 포함)로 검증하고
-2. `scripts/build_standalone.py --all`로 단일 HTML을 만든 뒤
-3. `index.html`, `viewer/`, `data/`, `schema/`, `dist/`를 GitHub Pages에 올립니다.
+커밋 전에는 `python3 scripts/validate.py`를 돌려 검증하세요. CI에서 같은 검사를 돌리고 싶다면
+`.github/workflows/`에 아래 두 줄짜리 워크플로를 추가하면 됩니다.
+
+```yaml
+- uses: actions/checkout@v4
+- run: python3 scripts/validate.py
+```
 
 ## 라이선스
 
