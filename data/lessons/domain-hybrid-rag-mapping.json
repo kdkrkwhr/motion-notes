@@ -132,7 +132,7 @@
         "id": "e-embed-vec",
         "from": "embed",
         "to": "vec",
-        "label": "dense upsert",
+        "label": "upsert",
         "kind": "data"
       },
       {
