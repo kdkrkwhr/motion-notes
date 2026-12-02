@@ -7,6 +7,106 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
+ "transfer-transaction-acid":{
+   "accent":"#93c7ff","shots":[
+     ["api debit","100점 중 30점이 먼저 빠진다"],
+     ["api debit / credit","재시작 후에도 합계는 70점"],
+     ["debit db","중단된 이체의 결과는 100점과 0점"],
+     ["api db / debit credit","조회 세션에는 이체 전 잔액이 보인다"],
+     ["db log / debit credit","커밋 뒤에는 70점과 30점"],
+     ["log db / api","복구 후에도 합계 100점"]
+   ]
+ },
+ "mvcc-version-retention":{
+   "accent":"#75dbbf","shots":[
+     ["reader pg / mysql","시작점에는 과거 버전이 없다"],
+     ["writer pg / reader","같은 상품에 100원과 110원 버전"],
+     ["writer mysql / undo","현재 레코드에서 Undo로 한 단계"],
+     ["reader mysql undo","InnoDB에서 Undo 네 단계를 따라간다"],
+     ["reader mysql / undo","새 문장의 가격은 140원"],
+     ["pg clean undo","재사용 가능한 공간이 늘어난다"]
+   ]
+ },
+ "stock-row-locks":{
+   "accent":"#f0bb88","shots":[
+     ["first seat second","A와 B의 조회 결과는 모두 1석"],
+     ["first seat second","잔고는 0인데 승인 기록은 두 건"],
+     ["second seat","B의 갱신 결과는 0행"],
+     ["first seat / locks second","B는 A의 커밋까지 기다린다"],
+     ["first pair / second seat","A는 좌석 2, B는 좌석 1을 기다린다"],
+     ["first seat pair / second","대기는 남고 이 순서의 순환은 사라진다"]
+   ]
+ },
+ "spring-transaction-proxy":{
+   "accent":"#b7a8ff","shots":[
+     ["client proxy service / pool","주문 요청 한 건에 연결 하나"],
+     ["service db","메서드 두 개가 연결 하나를 공유"],
+     ["service proxy / audit db","안쪽 커밋 후 바깥 롤백"],
+     ["service proxy pool","외부 거래가 풀의 연결을 모두 점유"],
+     ["proxy service db","풀 여유를 확보한 뒤 실패 조건을 바꾼다"],
+     ["service proxy / audit db","감사 기록 하나만 확정"]
+   ]
+ },
+ "query-stats-partition-pruning":{
+   "accent":"#83cdd6","shots":[
+     ["query plan stats / actual","예상 1천 행, 실제 8만 행"],
+     ["stats plan parts","예상치가 7만 8천 행으로 바뀐다"],
+     ["query plan stats / parts","같은 열에서 조건값만 바꿨다"],
+     ["query plan / parts actual","날짜 없는 조건은 12개 월을 방문"],
+     ["query plan parts","시작일 포함, 다음 달 시작일 제외"],
+     ["parts actual plan","질문의 범위가 바뀌면 좋은 계획도 바뀐다"]
+   ]
+ },
+ "inventory-lock-lease":{
+   "accent":"#93c7ff","shots":[
+     ["seller stock other","성공 1행과 매진 0행"],
+     ["seller other / gate","A와 B가 동시에 예약 구간에 들어간다"],
+     ["seller lease other / stock","B가 읽은 재고에는 A의 변경이 없다"],
+     ["seller stock lease / other","B는 커밋된 0장을 읽는다"],
+     ["seller lease other / gate","새 소유자가 예약한 뒤 옛 쓰기가 도착"],
+     ["other gate seller","42번 처리 뒤 도착한 41번은 거절"]
+   ]
+ },
+ "keyset-batch-checkpoint":{
+   "accent":"#75dbbf","shots":[
+     ["job index buffer","100건을 가져오려고 10,100개를 지난다"],
+     ["job index","읽기는 짧아졌지만 같은 시각 3건이 빠진다"],
+     ["job index buffer","마지막 시각과 ID를 함께 저장"],
+     ["buffer sink","취소된 한 청크만 다시 처리"],
+     ["buffer sink mark","100건과 마지막 키가 함께 커밋"],
+     ["mark job index / buffer","재시작해도 이번 회차의 끝은 같다"]
+   ]
+ },
+ "jvm-retained-heap":{
+   "accent":"#f0bb88","shots":[
+     ["thread heap / gc","기준선은 GC 후 180 MiB"],
+     ["thread cache heap","GC 후 바닥선이 180에서 460 MiB로 상승"],
+     ["gc heap cache","정지 시간 목표는 상한 보장이 아니다"],
+     ["gc heap / cache","정지는 짧아졌지만 생존량은 그대로"],
+     ["heap dump cache","캐시에서 완료된 주문까지 경로가 이어진다"],
+     ["cache heap gc thread","반복 실행 후 바닥선이 안정된다"]
+   ]
+ },
+ "http-multiplex-routing":{
+   "accent":"#b7a8ff","shots":[
+     ["app lb price","TCP와 TLS 연결 비용이 첫 응답에 포함"],
+     ["image lb app / price","큰 이미지 전송 중에도 가격표를 받는다"],
+     ["lb net app","각 스트림의 뒤쪽 데이터는 이미 도착"],
+     ["lb net app / price","같은 유실이 이미지에만 걸린 경우"],
+     ["app lb image","같은 연결의 URL별 분기는 못 한다"],
+     ["app lb / price image","가격과 이미지를 다른 백엔드로 전달"]
+   ]
+ },
+ "pod-limits-graceful-shutdown":{
+   "accent":"#83cdd6","shots":[
+     ["lb pod cpu","평소 부하에서는 지연 80ms"],
+     ["lb pod cpu","파드는 Running인데 응답 꼬리가 길어진다"],
+     ["pod mem / kube","종료 사유 OOMKilled, 재시작 1회"],
+     ["mem pod cpu","같은 부하에서 메모리 종료가 사라진다"],
+     ["control lb / kube pod","라우팅 반영과 프로세스 종료는 비동기"],
+     ["control lb / kube pod","새 유입이 줄고 기존 연결이 응답한다"]
+   ]
+ },
  "database":{"accent":"#9cc8ff","shots":[["shopper api orders / sorter","찾는 건 주문 10건 · 후보 확인은 100,000건"],["planner root branch / leaf orders","Root → Branch → Leaf · 범위 시작점부터 읽기"],["api composite orders / result","고객 42의 최신 주문부터 읽고 10건에서 멈춰요"],["api reversed orders / result","날짜부터 읽으면 다른 고객 항목도 많이 지나쳐요"],["planner composite / orders result","대부분을 읽어야 한다면 순차 스캔이 더 나을 수 있어요"],["api planner / plan orders","일반 EXPLAIN은 예상 접근 방식과 비용을 보여줘요"],["api plan orders / result","같은 조건에서 실행계획과 실제 처리량을 함께 확인해요"]]},
  "airflow":{"accent":"#81e1cf","shots":[["scheduler window / task","실행은 4/13, 처리할 주문의 날짜는 4/12"],["raw window task","자정 경계는 다음 날로 · 시작 포함, 종료 제외"],["scheduler task report","Retry는 실패한 태스크를 같은 구간에서 다시 수행"],["late raw / report","늦은 주문이 들어와도 이미 공개된 리포트는 그대로"],["scheduler window / raw task","영향받은 4/12 하루만 Backfill"],["raw task report","날짜 키 단위로 결과 940 → 1,000 교체"],["raw task report","같은 입력으로 다시 실행해도 1,000 유지"]]},
  "elasticsearch":{"accent":"#cdb7ff","shots":[["writer db / viewer search","DB 저장 성공과 검색 색인 도착은 별개"],["writer buffer / viewer search lookup","Index ACK가 와도 Refresh 전 검색에는 아직 안 보여요"],["viewer search / buffer segments","Refresh 이후 새 문서가 검색에 보여요"],["viewer search / analyzer tokens","문장 그대로가 아니라 분석된 토큰으로 찾아요"],["tokens postings / search docs","무선과 마우스 목록의 교집합은 D1"],["viewer search / rank docs","문서가 후보에 포함되는 것과 먼저 나오는 것은 달라요"],["writer search / buffer segments","wait_for는 새 문서가 검색에 보일 때까지 응답을 기다려요"]]},

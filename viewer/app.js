@@ -14,7 +14,7 @@
   var iso = null, isoOn = false, viewMode = "3d";
   var sidebarTrack = "design", chapterOpen = new Map();
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "18"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "19"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -78,9 +78,7 @@
     glossaryIndex: {},
     glossaryReturn: null,
     reports: null,
-    reportDay: null,
-    reportPane: "doc",
-    reportsOpen: true
+    reportDay: null
   };
 
   var els = {};
@@ -167,16 +165,15 @@
       btn.setAttribute("aria-pressed", String(btn.dataset.track === sidebarTrack));
     });
     var visible = allChapters.filter(function (ch) { return chapterTrack(ch) === sidebarTrack; });
-    var html = reportsSidebarHtml();
+    var html = "";
     var focused = document.activeElement;
     var focusChapter = focused && focused.dataset.chapterButton;
     var focusLesson = focused && focused.dataset.lesson;
-    var focusReport = focused && focused.dataset.report;
     var scroll = els.nav.scrollTop;
     var found = state.lesson ? findLessonEntry(state.lesson.id) : null;
     var current = found ? found.chapter.id : null;
     $all("details.chapter", els.nav).forEach(function (d) {
-      if (d.dataset.chapter !== "daily-reports") chapterOpen.set(d.dataset.chapter, d.open);
+      chapterOpen.set(d.dataset.chapter, d.open);
     });
     visible.forEach(function (ch, i) {
       var lessons = ch.lessons || [];
@@ -200,28 +197,14 @@
     });
     els.nav.innerHTML = html;
     els.nav.scrollTop = scroll;
-    var restore = $all("[data-chapter-button],[data-lesson],[data-report]", els.nav).find(function (el) {
+    var restore = $all("[data-chapter-button],[data-lesson]", els.nav).find(function (el) {
       return (focusChapter && el.dataset.chapterButton === focusChapter) ||
-        (focusLesson && el.dataset.lesson === focusLesson) ||
-        (focusReport && el.dataset.report === focusReport);
+        (focusLesson && el.dataset.lesson === focusLesson);
     });
     if (restore) restore.focus({preventScroll:true});
-    var reportChapter = $("details.report-chapter", els.nav);
-    if (reportChapter) {
-      reportChapter.open = state.reportsOpen;
-      reportChapter.addEventListener("toggle", function () {
-        // 삭제되는 details의 닫힘 이벤트까지 사용자의 선택으로 저장하지 않는다.
-        if (!reportChapter.isConnected) return;
-        state.reportsOpen = reportChapter.open;
-      });
-    }
     $all(".lesson-item", els.nav).forEach(function (btn) {
       btn.addEventListener("click", function () {
-        if (btn.hasAttribute("data-report")) openReport(parseInt(btn.getAttribute("data-report"), 10));
-        else {
-          state.reportsOpen = false;
-          openLesson(btn.getAttribute("data-lesson"));
-        }
+        openLesson(btn.getAttribute("data-lesson"));
       });
     });
   }
@@ -245,7 +228,7 @@
     var found = findLessonEntry(id);
     if (!found) { showToast("레슨을 찾을 수 없습니다: " + id); return; }
     closeDrawer();
-    leaveReport();
+    if (els.reportView.open) els.reportView.close();
     els.loading.classList.remove("hidden");
 
     loadLessonData(found.lesson).then(function (lesson) {
@@ -285,6 +268,10 @@
       })
       .then(function (json) {
         state.reports = json;
+        reportList().forEach(function (report) {
+          els.reportSelect.add(new Option(report.day + "일차 · " + (report.title || report.topic), report.day));
+        });
+        els.reportsBtn.hidden = !els.reportSelect.length;
         return json;
       })
       .catch(function (err) {
@@ -304,54 +291,21 @@
     return null;
   }
 
-  function reportsSidebarHtml() {
-    var list = reportList();
-    if (!list.length) return "";
-    var html = '<details class="chapter report-chapter" data-chapter="daily-reports"' + (state.reportsOpen ? " open" : "") + ">";
-    html += '<summary class="chapter-head" data-chapter-button="daily-reports"><span class="chapter-title">📋 데일리 리포트</span>' +
-      '<span class="chapter-count">' + list.length + "</span></summary>";
-    list.forEach(function (r) {
-      var active = state.reportDay === r.day;
-      html += '<button class="lesson-item report-item' + (active ? " active" : "") + '" data-report="' + r.day + '"' +
-        (active ? ' aria-current="page"' : "") +
-        ' title="' + esc(r.day + "일차 · " + r.date + " · " + (r.topic || "")) + '">' +
-        '<span class="li-main"><span class="li-title">' + esc(r.title || r.topic) + "</span>" +
-        '<span class="li-meta"><span class="ri-day">' + r.day + '일차</span>' +
-        (r.lessonId ? '<span class="sep">·</span><span>3D</span>' : "") +
-        (r.html ? '<span class="sep">·</span><span>HTML</span>' : "") +
-        "</span></span></button>";
-    });
-    html += "</details>";
-    return html;
-  }
-
   function openReport(day) {
     var report = findReport(day);
     if (!report) return;
-    closeDrawer();
     state.reportDay = day;
-    state.reportPane = "doc";
-    state.reportsOpen = true;
-    els.app.classList.add("report-mode");
-    els.reportView.hidden = false;
-    renderSidebar();
+    els.reportSelect.value = String(day);
     renderReport(report);
-    document.title = day + "일차 · " + (report.title || report.topic) + " · Motion Notes";
-    window.scrollTo(0, 0);
+    if (!els.reportView.open) {
+      closeDrawer();
+      stopPlaying();
+      els.reportView.showModal();
+    }
     els.reportDoc.scrollTop = 0;
   }
 
-  function leaveReport() {
-    if (state.reportDay == null) return;
-    state.reportDay = null;
-    els.app.classList.remove("report-mode");
-    els.reportView.hidden = true;
-    if (state.lesson) document.title = state.lesson.title + " · Motion Notes";
-  }
-
   function renderReport(report) {
-    els.reportKicker.textContent = "DAILY REPORT · " + report.day + "일차";
-    els.reportTitle.textContent = report.title || report.topic;
     els.reportMeta.textContent = [report.date, report.subtitle, "백엔드 핵심 리포트"].filter(Boolean).join(" · ");
 
     var html = "";
@@ -387,8 +341,7 @@
   function showReportPane(pane) {
     var report = findReport(state.reportDay);
     if (!report) return;
-    state.reportPane = pane === "html" && report.html ? "html" : "doc";
-    var isHtml = state.reportPane === "html";
+    var isHtml = pane === "html" && !!report.html;
     els.reportDoc.hidden = isHtml;
     els.reportFrame.hidden = !isHtml;
     els.reportDocBtn.setAttribute("aria-pressed", String(!isHtml));
@@ -399,8 +352,7 @@
 
   function openLatestReport() {
     var list = reportList();
-    if (!list.length) { showToast("데일리 리포트를 불러오는 중입니다"); return; }
-    openReport(list[0].day);
+    if (list.length) openReport(list[0].day);
   }
 
   function renderLessonSource(source) {
@@ -1248,12 +1200,15 @@
       iso.mobile.addEventListener("change", refreshView);
       iso.reduce.addEventListener("change", refreshView);
     }
+    els.reportsBtn.addEventListener("click", openLatestReport);
+    els.reportClose.addEventListener("click", function () { els.reportView.close(); });
+    els.reportSelect.addEventListener("change", function () { openReport(Number(els.reportSelect.value)); });
     if (els.reportDocBtn) els.reportDocBtn.addEventListener("click", function () { showReportPane("doc"); });
     if (els.reportHtmlBtn) els.reportHtmlBtn.addEventListener("click", function () { showReportPane("html"); });
     if (els.reportLessonBtn) els.reportLessonBtn.addEventListener("click", function () {
       var report = findReport(state.reportDay);
       if (report && report.lessonId) {
-        state.reportsOpen = false;
+        viewMode = "3d";
         openLesson(report.lessonId);
       }
     });
@@ -1290,15 +1245,10 @@
         if (e.key === "Escape") { e.preventDefault(); closeGlossary(); }
         return;
       }
-      if (state.reportDay != null && e.key === "Escape") {
-        e.preventDefault();
-        leaveReport();
-        renderSidebar();
-        return;
-      }
+      if (els.reportView.open) return;
       var tag = (e.target && e.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, #lesson-tracks, .chapter-head, .lesson-item")) return;
+      if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, #lesson-tracks, .chapter-head, .lesson-item, .reference-btn")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); nextStep(); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); prevStep(); }
       else if (e.code === "Space" || e.key === " ") { e.preventDefault(); togglePlaying(); }
@@ -1374,8 +1324,9 @@
       stepTerms: $("#step-terms"),
       stepTermList: $("#step-term-list"),
       reportView: $("#report-view"),
-      reportKicker: $("#report-kicker"),
-      reportTitle: $("#report-title"),
+      reportsBtn: $("#reports-btn"),
+      reportClose: $("#report-close"),
+      reportSelect: $("#report-select"),
       reportMeta: $("#report-meta"),
       reportDoc: $("#report-doc"),
       reportFrame: $("#report-frame"),
@@ -1397,9 +1348,7 @@
       if (els.glossaryBtn) els.glossaryBtn.hidden = !state.glossary;
       if (state.glossary && state.lesson) renderStepTerms(currentStep());
     });
-    loadReports().then(function () {
-      if (state.reports && state.catalog) renderSidebar();
-    });
+    loadReports();
     bindUI();
     window.requestAnimationFrame(function (ts) { state.lastTs = ts; animate(ts); });
 

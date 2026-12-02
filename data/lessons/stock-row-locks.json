@@ -1,0 +1,352 @@
+{
+  "id": "stock-row-locks",
+  "title": "재고 한 개를 두 요청이 동시에 읽었다",
+  "subtitle": "조건부 갱신, 행 잠금, 데드락의 차이",
+  "summary": "마지막 좌석을 두 사용자가 예약합니다. 겹치는 쓰기를 발견하는 시점과 두 좌석을 함께 예약할 때 잠금 순서가 만드는 차이를 봅니다. 수치는 장면 비교용 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 9,
+  "source": {
+    "title": "PostgreSQL 명시적 잠금",
+    "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+  },
+  "stage": {
+    "width": 1250,
+    "height": 600,
+    "nodes": [
+      { "id": "first", "label": "예약 A", "icon": "user", "x": 65, "y": 115 },
+      { "id": "second", "label": "예약 B", "icon": "user", "x": 65, "y": 365 },
+      { "id": "seat", "label": "좌석 1", "icon": "table", "x": 450, "y": 115 },
+      { "id": "pair", "label": "좌석 2", "icon": "table", "x": 450, "y": 365 },
+      { "id": "locks", "label": "잠금 관리자", "icon": "lock", "x": 840, "y": 245 }
+    ],
+    "edges": [
+      { "id": "first-seat", "from": "first", "to": "seat", "label": "A의 좌석 1", "kind": "data" },
+      { "id": "second-seat", "from": "second", "to": "seat", "label": "B의 좌석 1", "kind": "data" },
+      { "id": "first-pair", "from": "first", "to": "pair", "label": "A의 좌석 2", "kind": "data" },
+      { "id": "second-pair", "from": "second", "to": "pair", "label": "B의 좌석 2", "kind": "data" },
+      { "id": "locks-first", "from": "locks", "to": "first", "label": "A 상태", "kind": "data" },
+      { "id": "locks-second", "from": "locks", "to": "second", "label": "B 상태", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "wait",
+      "label": "잠금 대기",
+      "unit": "ms",
+      "format": "int",
+      "max": 120,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "oversell",
+      "label": "초과 승인",
+      "unit": "건",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "retry",
+      "label": "다시 시도할 거래",
+      "unit": "건",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "동시 조회",
+      "title": "두 요청 모두 마지막 한 자리를 본다",
+      "subtitle": "A와 B의 조회 결과는 모두 1석",
+      "narrative": "잔여 좌석은 하나다. 두 요청이 같은 시점의 값을 읽고 애플리케이션에서 각각 1을 뺀다.",
+      "keyIdea": "일반 조회만으로 다음 쓰기의 실행 순서를 예약할 수 없다.",
+      "learn": [
+        "읽기와 쓰기 사이의 충돌 구간을 찾는 법"
+      ],
+      "nodes": {
+        "first": "active",
+        "second": "active",
+        "seat": "ok",
+        "pair": "idle",
+        "locks": "idle"
+      },
+      "edges": {
+        "first-seat": "ok",
+        "second-seat": "ok",
+        "first-pair": "idle",
+        "second-pair": "idle",
+        "locks-first": "idle",
+        "locks-second": "idle"
+      },
+      "packets": [
+        {
+          "edge": "first-seat",
+          "label": "잔여 1석",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "second-seat",
+          "label": "잔여 1석",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "wait": 0,
+        "oversell": 0,
+        "retry": 0
+      },
+      "highlights": [
+        "seat"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "덮어쓰기",
+      "title": "두 번째 쓰기도 성공으로 처리한다",
+      "subtitle": "잔고는 0인데 승인 기록은 두 건",
+      "narrative": "A가 잔여 수를 0으로 저장하고 승인된다. B도 앞서 계산한 0을 저장하고 승인돼 좌석 수보다 예약이 하나 많아진다.",
+      "keyIdea": "마지막 저장값만 보면 사라진 경쟁 요청을 발견하기 어렵다.",
+      "learn": [
+        "재고 수와 승인 수를 함께 대조하는 법"
+      ],
+      "nodes": {
+        "first": "ok",
+        "second": "active",
+        "seat": "error",
+        "pair": "idle",
+        "locks": "idle"
+      },
+      "edges": {
+        "first-seat": "idle",
+        "second-seat": "error",
+        "first-pair": "idle",
+        "second-pair": "idle",
+        "locks-first": "idle",
+        "locks-second": "idle"
+      },
+      "packets": [
+        {
+          "edge": "second-seat",
+          "label": "잔여 0 덮어쓰기",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "wait": 0,
+        "oversell": 1,
+        "retry": 0
+      },
+      "highlights": [
+        "seat"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "버전 비교",
+      "title": "갱신 조건에 읽었던 버전을 넣는다",
+      "subtitle": "B의 갱신 결과는 0행",
+      "narrative": "처음부터 다시 실행해 두 요청이 버전 7을 읽는다. A가 버전을 8로 올린 뒤 B의 조건은 0행에 맞고, B는 재조회해 매진을 안내한다.",
+      "keyIdea": "낙관적 잠금은 쓰는 순간 낡은 버전을 발견한다.",
+      "learn": [
+        "영향받은 행 수로 낙관적 충돌을 판별하는 법"
+      ],
+      "nodes": {
+        "first": "idle",
+        "second": "warn",
+        "seat": "ok",
+        "pair": "idle",
+        "locks": "idle"
+      },
+      "edges": {
+        "first-seat": "idle",
+        "second-seat": "warn",
+        "first-pair": "idle",
+        "second-pair": "idle",
+        "locks-first": "idle",
+        "locks-second": "idle"
+      },
+      "packets": [
+        {
+          "edge": "second-seat",
+          "label": "버전 7 확인",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "wait": 0,
+        "oversell": 0,
+        "retry": 1
+      },
+      "highlights": [
+        "second"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "행 선점",
+      "title": "먼저 읽는 요청이 좌석 행을 잠근다",
+      "subtitle": "B는 A의 커밋까지 기다린다",
+      "narrative": "이번에는 A가 기본 키로 좌석을 찾아 SELECT FOR UPDATE로 잠근다. B도 같은 잠금 조회를 쓰면 A의 커밋 뒤 남은 수를 읽어 별도의 버전 재시도 없이 매진을 알린다.",
+      "keyIdea": "비관적 잠금은 충돌을 나중에 수습할 비용을 대기 시간으로 바꾼다.",
+      "learn": [
+        "충돌 빈도에 따라 행 잠금과 버전 검사를 고르는 법"
+      ],
+      "nodes": {
+        "first": "active",
+        "second": "warn",
+        "seat": "ok",
+        "pair": "idle",
+        "locks": "active"
+      },
+      "edges": {
+        "first-seat": "ok",
+        "second-seat": "idle",
+        "first-pair": "idle",
+        "second-pair": "idle",
+        "locks-first": "idle",
+        "locks-second": "warn"
+      },
+      "packets": [
+        {
+          "edge": "first-seat",
+          "label": "잠금 조회",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "locks-second",
+          "label": "대기 통지",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "wait": 38,
+        "oversell": 0,
+        "retry": 0
+      },
+      "highlights": [
+        "second"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "순환 대기",
+      "title": "두 좌석을 반대 순서로 잡는다",
+      "subtitle": "A는 좌석 2, B는 좌석 1을 기다린다",
+      "narrative": "두 좌석을 함께 예약하는 경우로 바꾼다. A가 첫 좌석을, B가 두 번째 좌석을 잡고 상대 좌석을 요청하면 DB가 순환을 감지해 한 거래를 중단한다.",
+      "keyIdea": "데드락으로 중단된 거래는 작업 전체를 다시 시작해야 한다.",
+      "learn": [
+        "대기 관계에서 순환을 읽는 법"
+      ],
+      "nodes": {
+        "first": "warn",
+        "second": "warn",
+        "seat": "error",
+        "pair": "active",
+        "locks": "idle"
+      },
+      "edges": {
+        "first-seat": "idle",
+        "second-seat": "error",
+        "first-pair": "warn",
+        "second-pair": "idle",
+        "locks-first": "idle",
+        "locks-second": "idle"
+      },
+      "packets": [
+        {
+          "edge": "first-pair",
+          "label": "잠금 대기",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        },
+        {
+          "edge": "second-seat",
+          "label": "잠금 대기",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "wait": 85,
+        "oversell": 0,
+        "retry": 1
+      },
+      "highlights": [
+        "first",
+        "second"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "잠금 순서",
+      "title": "두 요청이 같은 좌석부터 잡는다",
+      "subtitle": "대기는 남고 이 순서의 순환은 사라진다",
+      "narrative": "A와 B 모두 좌석 번호순으로 잠근다. B가 좌석 1에서 기다리는 동안 좌석 2를 선점하지 않으므로 A는 필요한 변경을 마치고 두 잠금을 풀 수 있다.",
+      "keyIdea": "공통 잠금 순서는 같은 자원을 반대로 잡아서 생기는 데드락을 예방한다.",
+      "learn": [
+        "두 거래의 잠금 획득 순서를 정렬하는 법"
+      ],
+      "nodes": {
+        "first": "active",
+        "second": "warn",
+        "seat": "ok",
+        "pair": "ok",
+        "locks": "idle"
+      },
+      "edges": {
+        "first-seat": "ok",
+        "second-seat": "idle",
+        "first-pair": "ok",
+        "second-pair": "idle",
+        "locks-first": "idle",
+        "locks-second": "idle"
+      },
+      "packets": [
+        {
+          "edge": "first-seat",
+          "label": "1번 잠금",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "first-pair",
+          "label": "2번 잠금",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "wait": 42,
+        "oversell": 0,
+        "retry": 0
+      },
+      "highlights": [
+        "second"
+      ],
+      "dwell": 8500
+    }
+  ]
+}

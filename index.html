@@ -7,7 +7,7 @@
 <meta name="description" content="Motion Notes — 패킷이 흐르고 수치가 변하는 인터랙티브 레슨 뷰어. 패킷이 흐르고 수치가 변하는 애니메이션 다이어그램으로 시스템을 단계별로 배웁니다." />
 <meta name="color-scheme" content="dark light" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Cpath d='M24 18l24 14-24 14z' fill='%234cc9f0'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="viewer/styles.css?v=17" />
+<link rel="stylesheet" href="viewer/styles.css?v=18" />
 </head>
 <body>
 <div class="app" id="app">
@@ -21,7 +21,10 @@
       </span>
     </a>
     <div class="topbar-right">
-      <button class="glossary-btn" id="glossary-btn" aria-label="용어 사전 열기" title="용어 사전 (G)" aria-haspopup="dialog">
+      <button type="button" class="reference-btn" id="reports-btn" aria-label="데일리 리포트 열기" title="데일리 리포트 (D)" aria-haspopup="dialog" aria-controls="report-view" hidden>
+        <span aria-hidden="true">📋</span><span class="gb-text">데일리 리포트</span>
+      </button>
+      <button class="reference-btn" id="glossary-btn" aria-label="용어 사전 열기" title="용어 사전 (G)" aria-haspopup="dialog">
         <span aria-hidden="true">📖</span><span class="gb-text">용어 사전</span>
       </button>
       <button class="icon-btn" id="theme-btn" aria-label="라이트/다크 테마 전환" title="테마 전환 (T)">
@@ -96,25 +99,6 @@
         <nav class="step-dots" id="step-dots" aria-label="스텝 바로가기"></nav>
       </div>
 
-      <section class="report-view" id="report-view" aria-label="데일리 리포트" hidden>
-        <div class="report-head">
-          <div class="report-titles">
-            <p class="eyebrow" id="report-kicker">DAILY REPORT</p>
-            <h1 id="report-title">데일리 리포트</h1>
-            <p class="report-sub" id="report-meta"></p>
-          </div>
-          <div class="report-actions">
-            <button type="button" class="report-act" id="report-doc-btn" aria-pressed="true">📝 요약</button>
-            <button type="button" class="report-act" id="report-html-btn" aria-pressed="false">📄 HTML 리포트</button>
-            <a class="report-act" id="report-open" target="_blank" rel="noopener noreferrer" hidden>↗ 새 탭</a>
-            <button type="button" class="report-act primary" id="report-lesson-btn">▶ 3D 레슨</button>
-          </div>
-        </div>
-        <div class="report-body">
-          <article class="report-doc" id="report-doc"></article>
-          <iframe class="report-frame" id="report-frame" title="HTML 리포트" hidden></iframe>
-        </div>
-      </section>
     </main>
 
     <aside class="info-col" id="info-col" aria-live="polite">
@@ -145,6 +129,29 @@
   <p>레슨을 불러오는 중…</p>
 </div>
 
+<dialog class="report-view" id="report-view" aria-labelledby="report-title" closedby="any">
+  <div class="report-head">
+    <h2 id="report-title">데일리 리포트</h2>
+    <button type="button" class="icon-btn" id="report-close" aria-label="데일리 리포트 닫기">✕</button>
+  </div>
+  <div class="report-toolbar">
+    <div class="report-titles">
+      <select id="report-select" aria-label="리포트 회차 선택" autofocus></select>
+      <p class="report-sub" id="report-meta"></p>
+    </div>
+    <div class="report-actions">
+      <button type="button" class="report-act" id="report-doc-btn" aria-pressed="true">📝 요약</button>
+      <button type="button" class="report-act" id="report-html-btn" aria-pressed="false">📄 HTML 리포트</button>
+      <a class="report-act" id="report-open" target="_blank" rel="noopener noreferrer" hidden>↗ 새 탭</a>
+      <button type="button" class="report-act primary" id="report-lesson-btn">▶ 3D 레슨</button>
+    </div>
+  </div>
+  <div class="report-body">
+    <article class="report-doc" id="report-doc"></article>
+    <iframe class="report-frame" id="report-frame" title="HTML 리포트" hidden></iframe>
+  </div>
+</dialog>
+
 <div class="glossary" id="glossary" hidden>
   <div class="glossary-scrim" data-glossary-close></div>
   <div class="glossary-panel" role="dialog" aria-modal="true" aria-labelledby="glossary-title">
@@ -169,7 +176,7 @@
 
 <noscript><p class="noscript">이 뷰어는 JavaScript가 필요합니다. <code>scripts/build_standalone.py</code>로 만든 단일 HTML도 같은 요구사항을 가집니다.</p></noscript>
 <script src="viewer/atlas-visuals.js?v=5" defer></script>
-<script src="viewer/isometric.js?v=26" defer></script>
-<script src="viewer/app.js?v=26" defer></script>
+<script src="viewer/isometric.js?v=27" defer></script>
+<script src="viewer/app.js?v=27" defer></script>
 </body>
 </html>

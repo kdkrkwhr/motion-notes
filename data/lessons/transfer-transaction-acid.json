@@ -1,0 +1,346 @@
+{
+  "id": "transfer-transaction-acid",
+  "title": "이체 도중 서버가 멈추면 잔액은 어디로 갈까?",
+  "subtitle": "출금과 입금 사이의 장애로 보는 ACID",
+  "summary": "포인트 30점을 두 지갑 사이에서 옮깁니다. 같은 장애를 커밋 경계 안팎에 놓고 두 지갑의 합계와 복구 결과를 비교합니다. 수치는 장면 비교용 가상 예시입니다.",
+  "level": "beginner",
+  "minutes": 9,
+  "source": {
+    "title": "PostgreSQL 트랜잭션 안내",
+    "url": "https://www.postgresql.org/docs/current/tutorial-transactions.html"
+  },
+  "stage": {
+    "width": 1250,
+    "height": 600,
+    "nodes": [
+      { "id": "api", "label": "이체 요청", "icon": "server", "x": 80, "y": 230 },
+      { "id": "debit", "label": "보내는 지갑", "icon": "table", "x": 400, "y": 90 },
+      { "id": "credit", "label": "받는 지갑", "icon": "table", "x": 400, "y": 385 },
+      { "id": "db", "label": "트랜잭션", "icon": "database", "x": 760, "y": 235 },
+      { "id": "log", "label": "복구 로그", "icon": "tray", "x": 1040, "y": 235 }
+    ],
+    "edges": [
+      { "id": "api-debit", "from": "api", "to": "debit", "label": "출금", "kind": "data" },
+      { "id": "api-credit", "from": "api", "to": "credit", "label": "입금", "kind": "data" },
+      { "id": "db-debit", "from": "db", "to": "debit", "label": "출금 반영", "kind": "data" },
+      { "id": "db-credit", "from": "db", "to": "credit", "label": "입금 반영", "kind": "data" },
+      { "id": "api-db", "from": "api", "to": "db", "label": "거래 요청", "kind": "data" },
+      { "id": "db-log", "from": "db", "to": "log", "label": "로그 기록", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "gap",
+      "label": "확정 잔액 합계 오차",
+      "unit": "점",
+      "format": "int",
+      "max": 30,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "pending",
+      "label": "미확정 변경",
+      "unit": "건",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "ms",
+      "label": "처리 시간",
+      "unit": "ms",
+      "format": "int",
+      "max": 25,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "개별 커밋",
+      "title": "출금 한 건만 먼저 확정한다",
+      "subtitle": "100점 중 30점이 먼저 빠진다",
+      "narrative": "보내는 지갑에 100점, 받는 지갑에 0점이 있다. 출금을 별도 거래로 커밋하면 입금 전에도 다른 요청에서 두 지갑의 합이 70점으로 보인다.",
+      "keyIdea": "합계 100점을 지켜야 하는 업무에서는 두 변경의 커밋 경계가 중요하다.",
+      "learn": [
+        "업무 불변식과 개별 SQL의 성공을 구분하는 법"
+      ],
+      "nodes": {
+        "api": "active",
+        "debit": "warn",
+        "credit": "idle",
+        "db": "idle",
+        "log": "idle"
+      },
+      "edges": {
+        "api-debit": "warn",
+        "api-credit": "idle",
+        "db-debit": "idle",
+        "db-credit": "idle",
+        "api-db": "idle",
+        "db-log": "idle"
+      },
+      "packets": [
+        {
+          "edge": "api-debit",
+          "label": "30점 출금",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "gap": 30,
+        "pending": 0,
+        "ms": 4
+      },
+      "highlights": [
+        "debit"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "입금 전 장애",
+      "title": "입금을 보내기 전에 요청이 끊긴다",
+      "subtitle": "재시작 후에도 합계는 70점",
+      "narrative": "출금 성공 응답을 받은 뒤 서버가 멈춘다. 재시작해도 입금 명령은 DB에 도착한 적이 없어 먼저 확정한 출금만 남는다.",
+      "keyIdea": "내구성은 잘못 나눈 거래 경계까지 그대로 보존한다.",
+      "learn": [
+        "장애 뒤 어떤 기록이 남는지 추적하는 법"
+      ],
+      "nodes": {
+        "api": "error",
+        "debit": "ok",
+        "credit": "warn",
+        "db": "idle",
+        "log": "idle"
+      },
+      "edges": {
+        "api-debit": "error",
+        "api-credit": "idle",
+        "db-debit": "idle",
+        "db-credit": "idle",
+        "api-db": "idle",
+        "db-log": "idle"
+      },
+      "packets": [
+        {
+          "edge": "api-debit",
+          "label": "확정 내역 조회",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "gap": 30,
+        "pending": 0,
+        "ms": 14
+      },
+      "highlights": [
+        "api",
+        "credit"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "원자적 롤백",
+      "title": "두 변경을 묶고 같은 장애를 다시 낸다",
+      "subtitle": "중단된 이체의 결과는 100점과 0점",
+      "narrative": "처음 잔액으로 돌아가 출금과 입금을 한 트랜잭션으로 묶는다. 출금 직후 세션이 끊기자 DB는 미완료 변경을 롤백해 합계 100점을 보존한다.",
+      "keyIdea": "원자성은 부분적으로 끝난 이체를 확정 상태에서 없앤다.",
+      "learn": [
+        "중단된 거래의 롤백 결과를 계산하는 법"
+      ],
+      "nodes": {
+        "api": "idle",
+        "debit": "active",
+        "credit": "idle",
+        "db": "ok",
+        "log": "idle"
+      },
+      "edges": {
+        "api-debit": "idle",
+        "api-credit": "idle",
+        "db-debit": "ok",
+        "db-credit": "idle",
+        "api-db": "idle",
+        "db-log": "idle"
+      },
+      "packets": [
+        {
+          "edge": "db-debit",
+          "label": "미확정 출금 취소",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "gap": 0,
+        "pending": 0,
+        "ms": 10
+      },
+      "highlights": [
+        "debit"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "다른 세션",
+      "title": "입금을 준비하는 동안 다른 세션이 조회한다",
+      "subtitle": "조회 세션에는 이체 전 잔액이 보인다",
+      "narrative": "새 이체에서 출금과 입금을 기록하고 커밋 직전에 멈춘다. 별도 세션이 Read Committed로 두 잔액을 한 번에 조회하면 아직 확정된 100점과 0점이 보인다.",
+      "keyIdea": "격리 수준은 다른 거래가 관찰할 수 있는 시점을 정한다.",
+      "learn": [
+        "미커밋 변경과 다른 세션의 조회 결과를 구분하는 법"
+      ],
+      "nodes": {
+        "api": "active",
+        "debit": "ok",
+        "credit": "ok",
+        "db": "active",
+        "log": "idle"
+      },
+      "edges": {
+        "api-debit": "idle",
+        "api-credit": "idle",
+        "db-debit": "idle",
+        "db-credit": "ok",
+        "api-db": "active",
+        "db-log": "idle"
+      },
+      "packets": [
+        {
+          "edge": "api-db",
+          "label": "잔액 합계 조회",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        },
+        {
+          "edge": "db-credit",
+          "label": "미확정 입금",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "gap": 0,
+        "pending": 2,
+        "ms": 12
+      },
+      "highlights": [
+        "db"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "커밋 승인",
+      "title": "두 지갑의 새 잔액을 함께 공개한다",
+      "subtitle": "커밋 뒤에는 70점과 30점",
+      "narrative": "이체 코드는 한 지갑에서 뺀 30점을 다른 지갑에 더한다. 동기 커밋 설정에서 DB가 커밋 로그를 저장하고 성공을 알리면 새 조회는 두 변경을 함께 본다.",
+      "keyIdea": "트랜잭션은 애플리케이션이 올바르게 계산한 두 변경을 함께 확정한다.",
+      "learn": [
+        "ACID의 일관성과 업무 불변식의 관계"
+      ],
+      "nodes": {
+        "api": "idle",
+        "debit": "ok",
+        "credit": "ok",
+        "db": "ok",
+        "log": "active"
+      },
+      "edges": {
+        "api-debit": "idle",
+        "api-credit": "idle",
+        "db-debit": "idle",
+        "db-credit": "ok",
+        "api-db": "idle",
+        "db-log": "ok"
+      },
+      "packets": [
+        {
+          "edge": "db-log",
+          "label": "커밋 로그",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "db-credit",
+          "label": "30점 확정",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "gap": 0,
+        "pending": 0,
+        "ms": 18
+      },
+      "highlights": [
+        "log"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "재시작 복구",
+      "title": "성공 응답 직후 DB를 다시 시작한다",
+      "subtitle": "복구 후에도 합계 100점",
+      "narrative": "강제 재시작으로 메모리의 데이터 페이지가 사라져도 저장된 로그는 남는다. DB가 커밋된 변경을 복구하면 두 지갑에서 70점과 30점을 다시 읽는다.",
+      "keyIdea": "동기 커밋의 내구성은 성공 응답 이후의 복구 결과에서 드러난다.",
+      "learn": [
+        "데이터 페이지와 복구 로그의 역할 차이"
+      ],
+      "nodes": {
+        "api": "active",
+        "debit": "idle",
+        "credit": "idle",
+        "db": "ok",
+        "log": "active"
+      },
+      "edges": {
+        "api-debit": "idle",
+        "api-credit": "idle",
+        "db-debit": "idle",
+        "db-credit": "idle",
+        "api-db": "ok",
+        "db-log": "ok"
+      },
+      "packets": [
+        {
+          "edge": "db-log",
+          "label": "저장 로그 읽기",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok",
+          "direction": "reverse"
+        },
+        {
+          "edge": "api-db",
+          "label": "잔액 재조회",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "gap": 0,
+        "pending": 0,
+        "ms": 22
+      },
+      "highlights": [
+        "db"
+      ],
+      "dwell": 8500
+    }
+  ]
+}

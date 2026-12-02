@@ -1,0 +1,353 @@
+{
+  "id": "jvm-retained-heap",
+  "title": "GC가 끝나도 힙 사용량이 내려가지 않는다",
+  "subtitle": "G1·ZGC의 일시 정지와 실제 메모리 누수 구별하기",
+  "summary": "작업이 끝난 주문 객체가 힙에 쌓입니다. GC 일시 정지와 회수 후 생존량을 따로 읽고, 힙 덤프에서 오래된 주문을 붙잡은 참조를 찾습니다. 수치는 장면 비교용 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 9,
+  "source": {
+    "title": "JVM 가비지 수집기",
+    "url": "https://docs.oracle.com/en/java/javase/21/gctuning/available-collectors.html"
+  },
+  "stage": {
+    "width": 1250,
+    "height": 600,
+    "nodes": [
+      { "id": "thread", "label": "요청 스레드", "icon": "server", "x": 50, "y": 120 },
+      { "id": "heap", "label": "객체 힙", "icon": "database", "x": 385, "y": 120 },
+      { "id": "cache", "label": "주문 캐시", "icon": "table", "x": 715, "y": 120 },
+      { "id": "gc", "label": "수집기", "icon": "refresh", "x": 385, "y": 370 },
+      { "id": "dump", "label": "힙 덤프", "icon": "tray", "x": 715, "y": 370 }
+    ],
+    "edges": [
+      { "id": "thread-heap", "from": "thread", "to": "heap", "label": "객체 할당", "kind": "data" },
+      { "id": "cache-heap", "from": "cache", "to": "heap", "label": "강한 참조", "kind": "data" },
+      { "id": "gc-heap", "from": "gc", "to": "heap", "label": "가비지 수집", "kind": "data" },
+      { "id": "heap-dump", "from": "heap", "to": "dump", "label": "객체 그래프", "kind": "data" },
+      { "id": "dump-cache", "from": "dump", "to": "cache", "label": "보유 경로", "kind": "data" },
+      { "id": "thread-cache", "from": "thread", "to": "cache", "label": "캐시 갱신", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "live",
+      "label": "GC 후 생존 힙",
+      "unit": "MiB",
+      "format": "int",
+      "max": 960,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "pause",
+      "label": "관측된 최대 일시 정지",
+      "unit": "ms",
+      "format": "int",
+      "max": 250,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "요청 할당",
+      "title": "요청이 끝나면 임시 객체는 회수된다",
+      "subtitle": "기준선은 GC 후 180 MiB",
+      "narrative": "스레드의 호출 프레임은 스택에, 이 요청에서 만든 주문 객체는 힙에 놓인다. 클래스 메타데이터가 있는 Metaspace는 힙 밖이므로 이 실험의 생존 힙 수치에는 포함되지 않는다.",
+      "keyIdea": "메모리 영역을 구분한 뒤 같은 영역의 사용량을 비교해야 한다.",
+      "learn": [
+        "스택·힙·Metaspace에 무엇이 놓이는지 구분하는 법"
+      ],
+      "nodes": {
+        "thread": "active",
+        "heap": "active",
+        "cache": "idle",
+        "gc": "ok",
+        "dump": "idle"
+      },
+      "edges": {
+        "thread-heap": "active",
+        "cache-heap": "idle",
+        "gc-heap": "ok",
+        "heap-dump": "idle",
+        "dump-cache": "idle",
+        "thread-cache": "idle"
+      },
+      "packets": [
+        {
+          "edge": "thread-heap",
+          "label": "주문 객체 할당",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        },
+        {
+          "edge": "gc-heap",
+          "label": "임시 객체 회수",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "live": 180,
+        "pause": 14
+      },
+      "highlights": [
+        "heap"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "참조 누적",
+      "title": "끝난 주문을 캐시가 계속 가리킨다",
+      "subtitle": "GC 후 바닥선이 180에서 460 MiB로 상승",
+      "narrative": "만료 정책 없는 맵에 주문을 넣고 요청을 끝낸다. 스레드의 지역 변수는 사라져도 맵이 주문을 붙들고 있어 GC가 다시 돌아도 이 객체들이 남는다.",
+      "keyIdea": "도달 가능한 객체는 업무상 불필요해도 GC의 수거 대상이 아니다.",
+      "learn": [
+        "회수 후 생존량의 상승을 할당 속도와 구분하는 법"
+      ],
+      "nodes": {
+        "thread": "active",
+        "heap": "active",
+        "cache": "warn",
+        "gc": "idle",
+        "dump": "idle"
+      },
+      "edges": {
+        "thread-heap": "idle",
+        "cache-heap": "warn",
+        "gc-heap": "idle",
+        "heap-dump": "idle",
+        "dump-cache": "idle",
+        "thread-cache": "warn"
+      },
+      "packets": [
+        {
+          "edge": "thread-cache",
+          "label": "만료 없는 등록",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        },
+        {
+          "edge": "cache-heap",
+          "label": "참조 유지",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "live": 460,
+        "pause": 42
+      },
+      "highlights": [
+        "cache"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "G1 관찰",
+      "title": "G1이 여러 영역을 수집해도 생존량은 늘어난다",
+      "subtitle": "정지 시간 목표는 상한 보장이 아니다",
+      "narrative": "같은 부하에서 G1은 일부 리전을 골라 살아 있는 객체를 옮기고 공간을 회수한다. 캐시에 남은 객체가 늘어나면 수집 뒤 사용량도 늘고 일부 일시 정지는 목표보다 길어질 수 있다.",
+      "keyIdea": "수집기가 회수할 수 있는 공간은 참조가 끊긴 객체에 달려 있다.",
+      "learn": [
+        "G1 로그에서 정지 시간과 수집 후 점유량을 함께 읽는 법"
+      ],
+      "nodes": {
+        "thread": "idle",
+        "heap": "active",
+        "cache": "warn",
+        "gc": "warn",
+        "dump": "idle"
+      },
+      "edges": {
+        "thread-heap": "idle",
+        "cache-heap": "warn",
+        "gc-heap": "warn",
+        "heap-dump": "idle",
+        "dump-cache": "idle",
+        "thread-cache": "idle"
+      },
+      "packets": [
+        {
+          "edge": "gc-heap",
+          "label": "리전 대피",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        },
+        {
+          "edge": "cache-heap",
+          "label": "생존 객체",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "live": 740,
+        "pause": 210
+      },
+      "highlights": [
+        "cache",
+        "gc"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "수집기 비교",
+      "title": "같은 객체 그래프를 ZGC로 비교한다",
+      "subtitle": "정지는 짧아졌지만 생존량은 그대로",
+      "narrative": "같은 시점의 부하와 객체 보유 조건으로 ZGC 실험을 반복한다. 동시 작업 비중이 큰 수집기에서 관측된 정지는 짧아졌지만 캐시가 붙잡은 740 MiB는 남는다.",
+      "keyIdea": "낮은 지연을 위한 수집기 선택과 누수의 원인 제거는 별개다.",
+      "learn": [
+        "같은 생존량에서 최대 정지 시간을 비교하는 법"
+      ],
+      "nodes": {
+        "thread": "idle",
+        "heap": "active",
+        "cache": "warn",
+        "gc": "ok",
+        "dump": "idle"
+      },
+      "edges": {
+        "thread-heap": "idle",
+        "cache-heap": "warn",
+        "gc-heap": "ok",
+        "heap-dump": "idle",
+        "dump-cache": "idle",
+        "thread-cache": "idle"
+      },
+      "packets": [
+        {
+          "edge": "gc-heap",
+          "label": "동시 수집",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "cache-heap",
+          "label": "같은 참조",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "live": 740,
+        "pause": 2
+      },
+      "highlights": [
+        "cache"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "덤프 추적",
+      "title": "힙 고갈 시점의 객체 소유자를 찾는다",
+      "subtitle": "캐시에서 완료된 주문까지 경로가 이어진다",
+      "narrative": "객체가 더 쌓여 Java heap space 오류가 난 시점의 힙 덤프를 분석한다. 지배 트리의 retained size가 큰 맵에서 GC Root까지 경로를 따라가 장수하는 캐시가 완료 주문을 붙잡은 사실을 확인한다.",
+      "keyIdea": "큰 객체 자체보다 어떤 참조가 그 객체들을 계속 살려 두는지 찾아야 한다.",
+      "learn": [
+        "지배 트리와 GC Root 경로로 보유자를 찾는 법"
+      ],
+      "nodes": {
+        "thread": "idle",
+        "heap": "error",
+        "cache": "warn",
+        "gc": "idle",
+        "dump": "active"
+      },
+      "edges": {
+        "thread-heap": "idle",
+        "cache-heap": "idle",
+        "gc-heap": "idle",
+        "heap-dump": "error",
+        "dump-cache": "warn",
+        "thread-cache": "idle"
+      },
+      "packets": [
+        {
+          "edge": "heap-dump",
+          "label": "덤프 기록",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        },
+        {
+          "edge": "dump-cache",
+          "label": "참조 경로 추적",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "live": 936,
+        "pause": 3
+      },
+      "highlights": [
+        "heap",
+        "cache"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "보유량 제한",
+      "title": "만료와 크기 제한 뒤 같은 부하를 재생한다",
+      "subtitle": "반복 실행 후 바닥선이 안정된다",
+      "narrative": "캐시에 만료와 최대 항목 수를 적용해 오래된 주문 참조를 끊는다. 같은 부하를 반복한 뒤 수집 후 생존 힙이 비슷한 수준으로 돌아오는지 확인하고 캐시 미스에 따른 조회 비용도 따로 측정한다.",
+      "keyIdea": "같은 부하에서 회수 후 기준선이 안정되는지 봐야 누수 수정을 검증할 수 있다.",
+      "learn": [
+        "캐시 교체 후 생존량의 추세를 검증하는 법"
+      ],
+      "nodes": {
+        "thread": "ok",
+        "heap": "active",
+        "cache": "ok",
+        "gc": "ok",
+        "dump": "idle"
+      },
+      "edges": {
+        "thread-heap": "idle",
+        "cache-heap": "idle",
+        "gc-heap": "ok",
+        "heap-dump": "idle",
+        "dump-cache": "idle",
+        "thread-cache": "ok"
+      },
+      "packets": [
+        {
+          "edge": "thread-cache",
+          "label": "오래된 항목 제거",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "gc-heap",
+          "label": "객체 회수",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "live": 210,
+        "pause": 2
+      },
+      "highlights": [
+        "cache"
+      ],
+      "dwell": 8500
+    }
+  ]
+}

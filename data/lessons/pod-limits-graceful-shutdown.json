@@ -1,0 +1,383 @@
+{
+  "id": "pod-limits-graceful-shutdown",
+  "title": "파드는 살아 있는데 요청이 느리고 배포 때 끊긴다",
+  "subtitle": "CPU 제한, 메모리 종료, 진행 중 요청 배출",
+  "summary": "짧은 부하 급증과 롤링 배포를 겪는 주문 파드를 관찰합니다. 지연, 재시작, 연결 중단을 서로 다른 신호로 구분하고 새 요청을 끊는 시점과 기존 요청을 끝내는 시점을 나눕니다. 수치는 장면 비교용 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 9,
+  "source": {
+    "title": "Kubernetes 파드 수명 주기",
+    "url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/"
+  },
+  "stage": {
+    "width": 1250,
+    "height": 600,
+    "nodes": [
+      { "id": "lb", "label": "서비스 경로", "icon": "globe", "x": 50, "y": 215 },
+      { "id": "pod", "label": "주문 파드", "icon": "server", "x": 360, "y": 215 },
+      { "id": "cpu", "label": "CPU 할당", "icon": "chip", "x": 695, "y": 65 },
+      { "id": "mem", "label": "메모리 한도", "icon": "database", "x": 695, "y": 385 },
+      { "id": "kube", "label": "노드 에이전트", "icon": "refresh", "x": 1010, "y": 215 },
+      { "id": "control", "label": "경로 제어기", "icon": "cloud", "x": 50, "y": 460 }
+    ],
+    "edges": [
+      { "id": "lb-pod", "from": "lb", "to": "pod", "label": "주문 전달", "kind": "data" },
+      { "id": "pod-cpu", "from": "pod", "to": "cpu", "label": "실행 시간", "kind": "data" },
+      { "id": "pod-mem", "from": "pod", "to": "mem", "label": "메모리 사용", "kind": "data" },
+      { "id": "kube-pod", "from": "kube", "to": "pod", "label": "종료 알림", "kind": "data" },
+      { "id": "control-lb", "from": "control", "to": "lb", "label": "종료 상태", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "p99",
+      "label": "성공 요청 p99",
+      "unit": "ms",
+      "format": "int",
+      "max": 800,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "restart",
+      "label": "구간 내 재시작",
+      "unit": "회",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "drop",
+      "label": "중단된 요청",
+      "unit": "건",
+      "format": "int",
+      "max": 15,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "평상시",
+      "title": "스케줄러가 요청량을 보고 자리를 고른다",
+      "subtitle": "평소 부하에서는 지연 80ms",
+      "narrative": "CPU request는 스케줄러가 파드를 배치할 때 쓸 기준이다. 평소 주문량에서는 파드가 자기 CPU 한도 안에서 끝까지 처리해 재시작도 요청 중단도 없다.",
+      "keyIdea": "CPU request와 실행 중 적용되는 CPU limit은 목적이 다르다.",
+      "learn": [
+        "배치 기준과 실행 상한을 구분하는 법"
+      ],
+      "nodes": {
+        "lb": "active",
+        "pod": "active",
+        "cpu": "ok",
+        "mem": "idle",
+        "kube": "idle",
+        "control": "idle"
+      },
+      "edges": {
+        "lb-pod": "active",
+        "pod-cpu": "ok",
+        "pod-mem": "idle",
+        "kube-pod": "idle",
+        "control-lb": "idle"
+      },
+      "packets": [
+        {
+          "edge": "lb-pod",
+          "label": "주문",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        },
+        {
+          "edge": "pod-cpu",
+          "label": "실행",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "p99": 80,
+        "restart": 0,
+        "drop": 0
+      },
+      "highlights": [
+        "pod"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "CPU 제한",
+      "title": "짧은 급증에 실행 예산을 다 쓴다",
+      "subtitle": "파드는 Running인데 응답 꼬리가 길어진다",
+      "narrative": "여러 작업이 같은 구간의 CPU 할당량을 소진한다. 다음 구간까지 실행이 밀려 p99가 오르고 재시작은 없으므로 throttled time과 대기열을 함께 확인한다.",
+      "keyIdea": "CPU 제한은 프로세스를 살려 둔 채 실행을 지연시킬 수 있다.",
+      "learn": [
+        "CPU throttling과 재시작 증상을 구분하는 법"
+      ],
+      "nodes": {
+        "lb": "active",
+        "pod": "warn",
+        "cpu": "error",
+        "mem": "idle",
+        "kube": "idle",
+        "control": "idle"
+      },
+      "edges": {
+        "lb-pod": "warn",
+        "pod-cpu": "error",
+        "pod-mem": "idle",
+        "kube-pod": "idle",
+        "control-lb": "idle"
+      },
+      "packets": [
+        {
+          "edge": "pod-cpu",
+          "label": "할당량 소진",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        },
+        {
+          "edge": "lb-pod",
+          "label": "대기 주문",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "p99": 610,
+        "restart": 0,
+        "drop": 0
+      },
+      "highlights": [
+        "pod",
+        "cpu"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "메모리 종료",
+      "title": "다른 부하에서는 메모리 한도에 닿는다",
+      "subtitle": "종료 사유 OOMKilled, 재시작 1회",
+      "narrative": "이번 실험에서는 메모리 사용이 한도에 이르고 커널이 컨테이너 프로세스를 종료한다. 진행 중 요청이 끊겨 재시작이 기록되며, 종료 코드만 보지 않고 컨테이너의 종료 사유와 메모리 지표를 대조한다.",
+      "keyIdea": "메모리 한도 위반은 CPU 스로틀링과 달리 프로세스 종료로 나타날 수 있다.",
+      "learn": [
+        "OOMKilled 사유와 응답 지연 지표를 대조하는 법"
+      ],
+      "nodes": {
+        "lb": "idle",
+        "pod": "error",
+        "cpu": "idle",
+        "mem": "error",
+        "kube": "active",
+        "control": "idle"
+      },
+      "edges": {
+        "lb-pod": "idle",
+        "pod-cpu": "idle",
+        "pod-mem": "error",
+        "kube-pod": "error",
+        "control-lb": "idle"
+      },
+      "packets": [
+        {
+          "edge": "pod-mem",
+          "label": "사용량 증가",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        },
+        {
+          "edge": "kube-pod",
+          "label": "재시작",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "p99": 270,
+        "restart": 1,
+        "drop": 9
+      },
+      "highlights": [
+        "pod",
+        "mem"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "네이티브 여유",
+      "title": "힙 밖 메모리가 쓸 공간을 남긴다",
+      "subtitle": "같은 부하에서 메모리 종료가 사라진다",
+      "narrative": "컨테이너 한도를 힙으로 모두 채우면 스레드 스택, 직접 버퍼, Metaspace가 쓸 공간이 부족하다. 예시 서비스의 피크 사용량을 재고 힙 상한을 낮춘 뒤 같은 부하에서 한도와의 여유를 확인한다.",
+      "keyIdea": "컨테이너에서 제한되는 메모리는 JVM 힙보다 넓다.",
+      "learn": [
+        "컨테이너 한도에서 힙 외 메모리 몫을 계산하는 법"
+      ],
+      "nodes": {
+        "lb": "idle",
+        "pod": "active",
+        "cpu": "active",
+        "mem": "ok",
+        "kube": "idle",
+        "control": "idle"
+      },
+      "edges": {
+        "lb-pod": "idle",
+        "pod-cpu": "active",
+        "pod-mem": "ok",
+        "kube-pod": "idle",
+        "control-lb": "idle"
+      },
+      "packets": [
+        {
+          "edge": "pod-mem",
+          "label": "힙 상한 조정",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "pod-cpu",
+          "label": "정상 실행",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "p99": 110,
+        "restart": 0,
+        "drop": 0
+      },
+      "highlights": [
+        "mem"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "종료 경합",
+      "title": "종료 직후에도 예전 연결로 주문이 도착한다",
+      "subtitle": "라우팅 반영과 프로세스 종료는 비동기",
+      "narrative": "롤링 배포가 파드 종료를 시작하면 엔드포인트 상태 변경과 노드의 종료 처리가 별개 경로에서 진행된다. 앱이 즉시 빠져나가면 경로 반영 전 들어온 주문이나 처리 중 연결이 끊어질 수 있다.",
+      "keyIdea": "엔드포인트 변경 요청과 모든 호출자가 경로를 바꾸는 시점은 다르다.",
+      "learn": [
+        "종료 로그와 일시적인 게이트웨이 오류를 시간순으로 맞추는 법"
+      ],
+      "nodes": {
+        "lb": "warn",
+        "pod": "error",
+        "cpu": "idle",
+        "mem": "idle",
+        "kube": "active",
+        "control": "active"
+      },
+      "edges": {
+        "lb-pod": "error",
+        "pod-cpu": "idle",
+        "pod-mem": "idle",
+        "kube-pod": "error",
+        "control-lb": "warn"
+      },
+      "packets": [
+        {
+          "edge": "control-lb",
+          "label": "경로 변경",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        },
+        {
+          "edge": "kube-pod",
+          "label": "종료 신호",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        },
+        {
+          "edge": "lb-pod",
+          "label": "잔여 요청",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "p99": 155,
+        "restart": 0,
+        "drop": 5
+      },
+      "highlights": [
+        "lb",
+        "pod"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "요청 배출",
+      "title": "유예 시간 안에 처리 중인 주문을 마친다",
+      "subtitle": "새 유입이 줄고 기존 연결이 응답한다",
+      "narrative": "종료 경로가 전파되는 시간을 반영하고 앱은 종료 신호를 받으면 새 작업 수락을 멈춘 뒤 진행 중 요청을 마친다. preStop과 앱 종료에는 같은 유예 예산이 쓰이므로 긴 요청이 남으면 강제 종료 가능성도 남는다.",
+      "keyIdea": "정상 종료는 경로 전파와 실제 처리 시간을 포함한 유예 예산으로 검증한다.",
+      "learn": [
+        "배포 중 요청 중단 건수로 드레이닝 결과를 확인하는 법"
+      ],
+      "nodes": {
+        "lb": "ok",
+        "pod": "ok",
+        "cpu": "idle",
+        "mem": "idle",
+        "kube": "active",
+        "control": "active"
+      },
+      "edges": {
+        "lb-pod": "ok",
+        "pod-cpu": "idle",
+        "pod-mem": "idle",
+        "kube-pod": "ok",
+        "control-lb": "ok"
+      },
+      "packets": [
+        {
+          "edge": "control-lb",
+          "label": "새 유입 제외",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "kube-pod",
+          "label": "정상 종료",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "lb-pod",
+          "label": "남은 응답",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok",
+          "direction": "reverse"
+        }
+      ],
+      "metrics": {
+        "p99": 122,
+        "restart": 0,
+        "drop": 0
+      },
+      "highlights": [
+        "lb"
+      ],
+      "dwell": 8500
+    }
+  ]
+}

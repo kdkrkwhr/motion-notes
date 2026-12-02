@@ -1,0 +1,366 @@
+{
+  "id": "inventory-lock-lease",
+  "title": "락을 풀었는데 마지막 표가 두 번 팔렸다",
+  "subtitle": "분산 락의 소유권, 커밋 순서, 만료된 작업의 쓰기",
+  "summary": "두 판매 인스턴스가 같은 마지막 표를 예약합니다. 단일 DB에서 충분한 조건부 갱신을 출발점으로, 공유 락을 추가해도 저장소에서 확인해야 할 조건을 따라갑니다. 수치는 장면 비교용 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 9,
+  "source": {
+    "title": "Redis 분산 락",
+    "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/"
+  },
+  "stage": {
+    "width": 1250,
+    "height": 600,
+    "nodes": [
+      { "id": "seller", "label": "판매 A", "icon": "server", "x": 55, "y": 105 },
+      { "id": "other", "label": "판매 B", "icon": "server", "x": 55, "y": 345 },
+      { "id": "lease", "label": "공유 락", "icon": "lock", "x": 415, "y": 105 },
+      { "id": "stock", "label": "좌석 원장", "icon": "database", "x": 770, "y": 245 },
+      { "id": "gate", "label": "예약 기록", "icon": "table", "x": 415, "y": 345 }
+    ],
+    "edges": [
+      { "id": "seller-stock", "from": "seller", "to": "stock", "label": "A 재고 쓰기", "kind": "data" },
+      { "id": "other-stock", "from": "other", "to": "stock", "label": "B 재고 쓰기", "kind": "data" },
+      { "id": "seller-lease", "from": "seller", "to": "lease", "label": "A 소유권", "kind": "data" },
+      { "id": "other-lease", "from": "other", "to": "lease", "label": "B 소유권", "kind": "data" },
+      { "id": "seller-gate", "from": "seller", "to": "gate", "label": "A 예약", "kind": "data" },
+      { "id": "other-gate", "from": "other", "to": "gate", "label": "B 예약", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "excess",
+      "label": "초과 승인",
+      "unit": "건",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "wait",
+      "label": "다음 판매자 대기",
+      "unit": "ms",
+      "format": "int",
+      "max": 200,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "rejected",
+      "label": "만료된 쓰기 차단",
+      "unit": "건",
+      "format": "int",
+      "max": 2,
+      "betterWhen": "higher"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "조건부 갱신",
+      "title": "마지막 한 장을 DB 한 문장으로 차감한다",
+      "subtitle": "성공 1행과 매진 0행",
+      "narrative": "재고 원장이 하나라면 두 판매자 모두 잔여 수가 양수일 때만 차감하도록 요청할 수 있다. A가 마지막 표를 가져가면 B의 조건에 맞는 행이 없어 매진을 안내한다.",
+      "keyIdea": "한 DB 안의 단순 차감은 조건 검사와 쓰기를 함께 실행할 수 있다.",
+      "learn": [
+        "영향받은 행 수로 승인 여부를 결정하는 법"
+      ],
+      "nodes": {
+        "seller": "active",
+        "other": "active",
+        "lease": "idle",
+        "stock": "ok",
+        "gate": "idle"
+      },
+      "edges": {
+        "seller-stock": "ok",
+        "other-stock": "ok",
+        "seller-lease": "idle",
+        "other-lease": "idle",
+        "seller-gate": "idle",
+        "other-gate": "idle"
+      },
+      "packets": [
+        {
+          "edge": "seller-stock",
+          "label": "조건부 차감",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "other-stock",
+          "label": "조건 재검사",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "excess": 0,
+        "wait": 4,
+        "rejected": 0
+      },
+      "highlights": [
+        "stock"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "프로세스 락",
+      "title": "예약 기록이 분리되자 각 서버가 따로 잠근다",
+      "subtitle": "A와 B가 동시에 예약 구간에 들어간다",
+      "narrative": "예약 기록을 별도 저장소로 옮기고 읽기·예약·확정을 여러 호출로 나눴다. 각 프로세스의 로컬 락은 상대 서버를 보지 못해 같은 마지막 자리에 두 예약을 승인할 수 있다.",
+      "keyIdea": "프로세스 내부 잠금은 다른 인스턴스의 임계 구역을 통제하지 못한다.",
+      "learn": [
+        "공유 자원의 범위와 잠금 범위를 대조하는 법"
+      ],
+      "nodes": {
+        "seller": "active",
+        "other": "active",
+        "lease": "idle",
+        "stock": "idle",
+        "gate": "error"
+      },
+      "edges": {
+        "seller-stock": "idle",
+        "other-stock": "idle",
+        "seller-lease": "idle",
+        "other-lease": "idle",
+        "seller-gate": "error",
+        "other-gate": "error"
+      },
+      "packets": [
+        {
+          "edge": "seller-gate",
+          "label": "A 승인",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        },
+        {
+          "edge": "other-gate",
+          "label": "B 승인",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "excess": 1,
+        "wait": 0,
+        "rejected": 0
+      },
+      "highlights": [
+        "gate"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "조기 해제",
+      "title": "공유 락을 썼지만 커밋 전에 풀었다",
+      "subtitle": "B가 읽은 재고에는 A의 변경이 없다",
+      "narrative": "A가 공유 락을 얻어 변경을 준비한 뒤 트랜잭션 커밋 전에 해제한다. B가 잠깐 기다렸다가 락을 얻어도 마지막으로 확정된 값은 여전히 한 장이다.",
+      "keyIdea": "락을 공유해도 보호 구간이 커밋보다 먼저 끝나면 틈이 생긴다.",
+      "learn": [
+        "락 해제와 커밋의 실제 순서를 확인하는 법"
+      ],
+      "nodes": {
+        "seller": "active",
+        "other": "active",
+        "lease": "warn",
+        "stock": "active",
+        "gate": "idle"
+      },
+      "edges": {
+        "seller-stock": "idle",
+        "other-stock": "active",
+        "seller-lease": "warn",
+        "other-lease": "idle",
+        "seller-gate": "idle",
+        "other-gate": "idle"
+      },
+      "packets": [
+        {
+          "edge": "seller-lease",
+          "label": "먼저 해제",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        },
+        {
+          "edge": "other-stock",
+          "label": "옛 재고 읽기",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "excess": 1,
+        "wait": 12,
+        "rejected": 0
+      },
+      "highlights": [
+        "lease"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "커밋 뒤 해제",
+      "title": "원장이 확정된 뒤 소유자만 해제한다",
+      "subtitle": "B는 커밋된 0장을 읽는다",
+      "narrative": "A가 예약 상태를 확정한 뒤 발급받은 소유자 값이 여전히 일치할 때만 락을 해제한다. 임대가 유효한 동안 B는 기다렸다가 0장을 확인한다. 두 저장소 사이의 장애 복구는 별도로 설계해야 한다.",
+      "keyIdea": "소유권 검증과 커밋 후 해제는 서로 다른 실패를 막는다.",
+      "learn": [
+        "소유자 확인과 삭제를 원자적으로 묶는 이유"
+      ],
+      "nodes": {
+        "seller": "active",
+        "other": "active",
+        "lease": "ok",
+        "stock": "ok",
+        "gate": "idle"
+      },
+      "edges": {
+        "seller-stock": "ok",
+        "other-stock": "idle",
+        "seller-lease": "ok",
+        "other-lease": "idle",
+        "seller-gate": "idle",
+        "other-gate": "idle"
+      },
+      "packets": [
+        {
+          "edge": "seller-stock",
+          "label": "커밋",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "seller-lease",
+          "label": "소유자 확인 해제",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "excess": 0,
+        "wait": 68,
+        "rejected": 0
+      },
+      "highlights": [
+        "stock"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "임대 만료",
+      "title": "멈춘 판매자가 임대 만료 뒤 깨어난다",
+      "subtitle": "새 소유자가 예약한 뒤 옛 쓰기가 도착",
+      "narrative": "A의 프로세스가 멈춰 임대를 갱신하지 못한다. B가 새 락을 얻어 승인한 뒤 A가 깨어나 이미 준비한 예약을 기록하면, 소유자 확인 해제만으로는 뒤늦은 쓰기를 막을 수 없다.",
+      "keyIdea": "임대 연장은 긴 정지나 통신 단절에서 배타성을 끝까지 보장하지 못한다.",
+      "learn": [
+        "락 만료와 임계 구역 종료 시점의 차이"
+      ],
+      "nodes": {
+        "seller": "warn",
+        "other": "ok",
+        "lease": "active",
+        "stock": "idle",
+        "gate": "error"
+      },
+      "edges": {
+        "seller-stock": "idle",
+        "other-stock": "idle",
+        "seller-lease": "idle",
+        "other-lease": "ok",
+        "seller-gate": "error",
+        "other-gate": "idle"
+      },
+      "packets": [
+        {
+          "edge": "other-lease",
+          "label": "새 임대",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "seller-gate",
+          "label": "늦게 도착한 승인",
+          "count": 1,
+          "duration": 1750,
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "excess": 1,
+        "wait": 150,
+        "rejected": 0
+      },
+      "highlights": [
+        "seller",
+        "gate"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "펜싱 검사",
+      "title": "저장소가 더 오래된 작업 번호를 거절한다",
+      "subtitle": "42번 처리 뒤 도착한 41번은 거절",
+      "narrative": "순서를 보장하는 발급기에서 A에 41, B에 42를 주고 모든 예약 쓰기에 붙인다. 예약 저장소가 마지막 수락 번호를 원자적으로 검사하면 B 뒤에 온 A의 41번 쓰기는 승인되지 않는다.",
+      "keyIdea": "펜싱 토큰은 보호할 저장소가 순서를 검사할 때 효력이 있다.",
+      "learn": [
+        "무작위 소유자 값과 단조 증가 펜싱 번호의 차이"
+      ],
+      "nodes": {
+        "seller": "warn",
+        "other": "ok",
+        "lease": "idle",
+        "stock": "idle",
+        "gate": "ok"
+      },
+      "edges": {
+        "seller-stock": "idle",
+        "other-stock": "idle",
+        "seller-lease": "idle",
+        "other-lease": "idle",
+        "seller-gate": "warn",
+        "other-gate": "ok"
+      },
+      "packets": [
+        {
+          "edge": "other-gate",
+          "label": "42번 수락",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "seller-gate",
+          "label": "41번 거절",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "excess": 0,
+        "wait": 150,
+        "rejected": 1
+      },
+      "highlights": [
+        "seller"
+      ],
+      "dwell": 8500
+    }
+  ]
+}

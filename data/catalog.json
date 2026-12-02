@@ -39,6 +39,14 @@
           "level": "beginner",
           "minutes": 9,
           "path": "data/lessons/vertical-horizontal.json"
+        },
+        {
+          "id": "http-multiplex-routing",
+          "title": "작은 응답도 큰 파일 뒤에서 기다리는 이유",
+          "subtitle": "TLS 연결, HTTP/2 스트림, L4·L7 분산을 한 경로에서 비교하기",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/http-multiplex-routing.json"
         }
       ]
     },
@@ -78,6 +86,30 @@
           "level": "advanced",
           "minutes": 14,
           "path": "data/lessons/api-auth-idempotency-ratelimit.json"
+        },
+        {
+          "id": "spring-transaction-proxy",
+          "title": "주문을 취소했는데 감사 기록도 사라졌다",
+          "subtitle": "Spring 프록시를 지나는 경로와 물리 트랜잭션",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/spring-transaction-proxy.json"
+        },
+        {
+          "id": "jvm-retained-heap",
+          "title": "GC가 끝나도 힙 사용량이 내려가지 않는다",
+          "subtitle": "G1·ZGC의 일시 정지와 실제 메모리 누수 구별하기",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/jvm-retained-heap.json"
+        },
+        {
+          "id": "pod-limits-graceful-shutdown",
+          "title": "파드는 살아 있는데 요청이 느리고 배포 때 끊긴다",
+          "subtitle": "CPU 제한, 메모리 종료, 진행 중 요청 배출",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/pod-limits-graceful-shutdown.json"
         }
       ]
     },
@@ -109,6 +141,61 @@
           "level": "intermediate",
           "minutes": 13,
           "path": "data/lessons/multi-agent-ssot-llm-wiki.json"
+        }
+      ]
+    },
+    {
+      "id": "data-concurrency",
+      "title": "04. 데이터 처리 · 동시성",
+      "description": "거래 경계, 버전 보존, 잠금과 배치의 처리 순서를 실제 장애 장면으로 살펴봅니다.",
+      "lessons": [
+        {
+          "id": "transfer-transaction-acid",
+          "title": "이체 도중 서버가 멈추면 잔액은 어디로 갈까?",
+          "subtitle": "출금과 입금 사이의 장애로 보는 ACID",
+          "level": "beginner",
+          "minutes": 9,
+          "path": "data/lessons/transfer-transaction-acid.json"
+        },
+        {
+          "id": "mvcc-version-retention",
+          "title": "오래 열린 조회가 붙잡은 행 버전",
+          "subtitle": "같은 가격 변경을 PostgreSQL과 InnoDB에서 추적하기",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/mvcc-version-retention.json"
+        },
+        {
+          "id": "stock-row-locks",
+          "title": "재고 한 개를 두 요청이 동시에 읽었다",
+          "subtitle": "조건부 갱신, 행 잠금, 데드락의 차이",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/stock-row-locks.json"
+        },
+        {
+          "id": "query-stats-partition-pruning",
+          "title": "지난달 주문만 찾는데 모든 파티션을 읽는다",
+          "subtitle": "예상 행 수, 데이터 편향, 날짜 조건으로 실행계획 읽기",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/query-stats-partition-pruning.json"
+        },
+        {
+          "id": "inventory-lock-lease",
+          "title": "락을 풀었는데 마지막 표가 두 번 팔렸다",
+          "subtitle": "분산 락의 소유권, 커밋 순서, 만료된 작업의 쓰기",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/inventory-lock-lease.json"
+        },
+        {
+          "id": "keyset-batch-checkpoint",
+          "title": "배치가 중단돼도 다음 주문부터 이어 읽기",
+          "subtitle": "OFFSET과 복합 커서, 청크 커밋의 재시작 경계",
+          "level": "intermediate",
+          "minutes": 9,
+          "path": "data/lessons/keyset-batch-checkpoint.json"
         }
       ]
     },

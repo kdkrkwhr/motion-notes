@@ -57,7 +57,7 @@
         "배포 중 502 에러가 잠깐 뜨는 이유는 무엇이고 어떻게 막나요?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "pod-limits-graceful-shutdown"
     },
     {
       "day": 17,
@@ -74,7 +74,7 @@
         "HTTP/2 멀티플렉싱에도 남는 병목은 무엇이고, L4와 L7 중 언제 무엇을 쓰나요?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "http-multiplex-routing"
     },
     {
       "day": 16,
@@ -91,7 +91,7 @@
         "G1GC가 선호되는 이유와 OOM 발생 시 실무 추적 순서는?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "jvm-retained-heap"
     },
     {
       "day": 15,
@@ -108,7 +108,7 @@
         "대용량 배치에서 OFFSET 페이징을 피하는 이유와 커서 방식의 주의점은?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "keyset-batch-checkpoint"
     },
     {
       "day": 14,
@@ -125,7 +125,7 @@
         "분산 락을 걸었는데도 재고 정합성이 깨졌다면 원인이 뭘까요?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "inventory-lock-lease"
     },
     {
       "day": 13,
@@ -161,7 +161,7 @@
         "파티셔닝 도입 시 가장 주의할 점은?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "query-stats-partition-pruning"
     },
     {
       "day": 11,
@@ -179,7 +179,7 @@
         "외부 API 지연이 전체 서버 다운으로 번지지 않게 막는 방법은?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "msa-communication-patterns"
     },
     {
       "day": 10,
@@ -268,7 +268,7 @@
         "같은 클래스 안에서 @Transactional(REQUIRES_NEW) 메서드를 호출하면?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "spring-transaction-proxy"
     },
     {
       "day": 5,
@@ -286,7 +286,7 @@
         "복합 인덱스 (A, B)에서 B만 조건에 주면?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "database"
     },
     {
       "day": 4,
@@ -304,7 +304,7 @@
         "SELECT FOR UPDATE 시 인덱스 유무 영향과 데드락 예방법?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "stock-row-locks"
     },
     {
       "day": 3,
@@ -322,7 +322,7 @@
         "RC와 RR에서 스냅샷(Read View) 생성 시점 차이는?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "mvcc-version-retention"
     },
     {
       "day": 2,
@@ -356,7 +356,7 @@
         "ACID에서 성능을 위해 포기할 수 있는 건?"
       ],
       "html": null,
-      "lessonId": null
+      "lessonId": "transfer-transaction-acid"
     }
   ]
 }

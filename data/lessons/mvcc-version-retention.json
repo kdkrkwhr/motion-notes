@@ -1,0 +1,359 @@
+{
+  "id": "mvcc-version-retention",
+  "title": "오래 열린 조회가 붙잡은 행 버전",
+  "subtitle": "같은 가격 변경을 PostgreSQL과 InnoDB에서 추적하기",
+  "summary": "상품 가격을 바꾸는 동안 한 세션이 이전 가격을 계속 읽습니다. 두 엔진이 과거 값을 찾는 위치와 오래된 조회를 닫은 뒤 회수되는 공간을 비교합니다. 수치는 장면 비교용 가상 예시입니다.",
+  "level": "intermediate",
+  "minutes": 9,
+  "source": {
+    "title": "InnoDB 다중 버전 관리",
+    "url": "https://dev.mysql.com/doc/refman/8.4/en/innodb-multi-versioning.html"
+  },
+  "stage": {
+    "width": 1250,
+    "height": 600,
+    "nodes": [
+      { "id": "reader", "label": "가격 조회", "icon": "user", "x": 70, "y": 120 },
+      { "id": "writer", "label": "가격 수정", "icon": "server", "x": 70, "y": 370 },
+      { "id": "pg", "label": "PG 행 버전", "icon": "table", "x": 405, "y": 120 },
+      { "id": "mysql", "label": "InnoDB 행", "icon": "database", "x": 405, "y": 370 },
+      { "id": "undo", "label": "Undo 로그", "icon": "tray", "x": 765, "y": 370 },
+      { "id": "clean", "label": "버전 정리", "icon": "refresh", "x": 770, "y": 120 }
+    ],
+    "edges": [
+      { "id": "reader-pg", "from": "reader", "to": "pg", "label": "가격 조회", "kind": "data" },
+      { "id": "writer-pg", "from": "writer", "to": "pg", "label": "새 튜플", "kind": "data" },
+      { "id": "reader-mysql", "from": "reader", "to": "mysql", "label": "일관 읽기", "kind": "data" },
+      { "id": "writer-mysql", "from": "writer", "to": "mysql", "label": "가격 갱신", "kind": "data" },
+      { "id": "mysql-undo", "from": "mysql", "to": "undo", "label": "과거 값", "kind": "data" },
+      { "id": "clean-pg", "from": "clean", "to": "pg", "label": "VACUUM", "kind": "data" },
+      { "id": "clean-undo", "from": "clean", "to": "undo", "label": "퍼지", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "old",
+      "label": "보존해야 할 옛 버전",
+      "unit": "개",
+      "format": "int",
+      "max": 5,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "hops",
+      "label": "과거 값 복원 단계",
+      "unit": "회",
+      "format": "int",
+      "max": 5,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "첫 스냅샷",
+      "title": "가격 100원일 때 긴 조회를 연다",
+      "subtitle": "시작점에는 과거 버전이 없다",
+      "narrative": "서로 독립인 두 엔진에 같은 상품을 둔다. 두 실험 모두 Repeatable Read의 첫 일반 조회에서 100원을 읽고 트랜잭션을 유지한다.",
+      "keyIdea": "스냅샷은 그 조회가 볼 수 있는 변경의 경계를 정한다.",
+      "learn": [
+        "일관 읽기의 기준 시점을 찾는 법"
+      ],
+      "nodes": {
+        "reader": "active",
+        "writer": "idle",
+        "pg": "ok",
+        "mysql": "ok",
+        "undo": "idle",
+        "clean": "idle"
+      },
+      "edges": {
+        "reader-pg": "ok",
+        "writer-pg": "idle",
+        "reader-mysql": "ok",
+        "writer-mysql": "idle",
+        "mysql-undo": "idle",
+        "clean-pg": "idle",
+        "clean-undo": "idle"
+      },
+      "packets": [
+        {
+          "edge": "reader-pg",
+          "label": "100원",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "reader-mysql",
+          "label": "100원",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "old": 0,
+        "hops": 0
+      },
+      "highlights": [
+        "pg"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "shortTitle": "튜플 추가",
+      "title": "PostgreSQL이 새 가격을 새 행 버전에 쓴다",
+      "subtitle": "같은 상품에 100원과 110원 버전",
+      "narrative": "수정 세션이 가격을 110원으로 커밋한다. PostgreSQL은 새 튜플을 만들고 이전 튜플에 갱신 정보를 남겨 조회의 스냅샷에 맞는 쪽을 고를 수 있게 한다.",
+      "keyIdea": "PostgreSQL의 UPDATE는 새 튜플과 그 가시성 정보를 남긴다.",
+      "learn": [
+        "xmin과 xmax가 버전 가시성에 쓰이는 방식"
+      ],
+      "nodes": {
+        "reader": "ok",
+        "writer": "active",
+        "pg": "active",
+        "mysql": "idle",
+        "undo": "idle",
+        "clean": "idle"
+      },
+      "edges": {
+        "reader-pg": "ok",
+        "writer-pg": "active",
+        "reader-mysql": "idle",
+        "writer-mysql": "idle",
+        "mysql-undo": "idle",
+        "clean-pg": "idle",
+        "clean-undo": "idle"
+      },
+      "packets": [
+        {
+          "edge": "writer-pg",
+          "label": "110원 튜플",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        },
+        {
+          "edge": "reader-pg",
+          "label": "기존 100원",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "old": 1,
+        "hops": 0
+      },
+      "highlights": [
+        "pg"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "Undo 기록",
+      "title": "InnoDB가 이전 값을 복원할 단서를 남긴다",
+      "subtitle": "현재 레코드에서 Undo로 한 단계",
+      "narrative": "독립된 InnoDB 실험에서도 110원으로 바꾼다. 클러스터형 인덱스 레코드의 롤 포인터를 따라가면 Undo에서 이전 100원을 복원할 수 있다.",
+      "keyIdea": "InnoDB의 일관 읽기는 Read View에 맞는 버전까지 Undo를 따라갈 수 있다.",
+      "learn": [
+        "행에 남은 포인터와 Undo의 관계"
+      ],
+      "nodes": {
+        "reader": "idle",
+        "writer": "active",
+        "pg": "idle",
+        "mysql": "active",
+        "undo": "active",
+        "clean": "idle"
+      },
+      "edges": {
+        "reader-pg": "idle",
+        "writer-pg": "idle",
+        "reader-mysql": "idle",
+        "writer-mysql": "active",
+        "mysql-undo": "active",
+        "clean-pg": "idle",
+        "clean-undo": "idle"
+      },
+      "packets": [
+        {
+          "edge": "writer-mysql",
+          "label": "110원",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        },
+        {
+          "edge": "mysql-undo",
+          "label": "100원 복원",
+          "count": 1,
+          "duration": 1350,
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "old": 1,
+        "hops": 1
+      },
+      "highlights": [
+        "mysql"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "shortTitle": "버전 누적",
+      "title": "같은 가격을 더 바꿔도 오래된 조회는 100원을 읽는다",
+      "subtitle": "InnoDB에서 Undo 네 단계를 따라간다",
+      "narrative": "가격을 120원, 130원, 140원으로 더 올린다. 처음 연 InnoDB 조회는 같은 Read View를 사용하므로 가시적인 100원 버전에 닿을 때까지 네 번 이전 값을 복원한다.",
+      "keyIdea": "오래 열린 스냅샷은 읽기 경로와 버전 보존 비용을 함께 늘릴 수 있다.",
+      "learn": [
+        "Repeatable Read에서 Undo 사슬의 길이를 세는 법"
+      ],
+      "nodes": {
+        "reader": "active",
+        "writer": "idle",
+        "pg": "idle",
+        "mysql": "warn",
+        "undo": "warn",
+        "clean": "idle"
+      },
+      "edges": {
+        "reader-pg": "idle",
+        "writer-pg": "idle",
+        "reader-mysql": "warn",
+        "writer-mysql": "idle",
+        "mysql-undo": "warn",
+        "clean-pg": "idle",
+        "clean-undo": "idle"
+      },
+      "packets": [
+        {
+          "edge": "reader-mysql",
+          "label": "첫 Read View",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        },
+        {
+          "edge": "mysql-undo",
+          "label": "4단계 복원",
+          "count": 1,
+          "duration": 2100,
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "old": 4,
+        "hops": 4
+      },
+      "highlights": [
+        "mysql",
+        "undo"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "문장별 조회",
+      "title": "새 Read Committed 세션에서 다시 읽는다",
+      "subtitle": "새 문장의 가격은 140원",
+      "narrative": "같은 DB에 Read Committed 세션을 열어 일반 SELECT를 보낸다. 새 문장이 현재 커밋 가격을 바로 읽어도 기존의 긴 조회가 끝나기 전까지 옛 버전은 필요하다.",
+      "keyIdea": "Read Committed에서는 일반 조회마다 새 스냅샷을 얻는다.",
+      "learn": [
+        "문장 스냅샷과 트랜잭션 스냅샷의 차이"
+      ],
+      "nodes": {
+        "reader": "active",
+        "writer": "idle",
+        "pg": "idle",
+        "mysql": "ok",
+        "undo": "warn",
+        "clean": "idle"
+      },
+      "edges": {
+        "reader-pg": "idle",
+        "writer-pg": "idle",
+        "reader-mysql": "ok",
+        "writer-mysql": "idle",
+        "mysql-undo": "idle",
+        "clean-pg": "idle",
+        "clean-undo": "idle"
+      },
+      "packets": [
+        {
+          "edge": "reader-mysql",
+          "label": "현재 140원",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "old": 4,
+        "hops": 0
+      },
+      "highlights": [
+        "undo"
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "버전 회수",
+      "title": "마지막 옛 조회가 끝난 뒤 정리한다",
+      "subtitle": "재사용 가능한 공간이 늘어난다",
+      "narrative": "긴 조회를 닫고 두 실험에 다른 옛 스냅샷이 없음을 확인한다. PostgreSQL의 VACUUM은 불필요한 튜플 공간을 재사용하게 하고 InnoDB의 purge는 필요 없어진 Undo 이력을 정리한다.",
+      "keyIdea": "가장 오래된 조회를 끝내면 더 이상 필요한 버전이 없는 범위부터 정리할 수 있다.",
+      "learn": [
+        "VACUUM과 purge가 정리하는 대상의 차이"
+      ],
+      "nodes": {
+        "reader": "idle",
+        "writer": "idle",
+        "pg": "ok",
+        "mysql": "idle",
+        "undo": "ok",
+        "clean": "active"
+      },
+      "edges": {
+        "reader-pg": "idle",
+        "writer-pg": "idle",
+        "reader-mysql": "idle",
+        "writer-mysql": "idle",
+        "mysql-undo": "idle",
+        "clean-pg": "ok",
+        "clean-undo": "ok"
+      },
+      "packets": [
+        {
+          "edge": "clean-pg",
+          "label": "죽은 튜플 정리",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        },
+        {
+          "edge": "clean-undo",
+          "label": "Undo 정리",
+          "count": 1,
+          "duration": 1350,
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "old": 0,
+        "hops": 0
+      },
+      "highlights": [
+        "pg"
+      ],
+      "dwell": 8500
+    }
+  ]
+}
