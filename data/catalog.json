@@ -110,6 +110,14 @@
           "level": "intermediate",
           "minutes": 9,
           "path": "data/lessons/pod-limits-graceful-shutdown.json"
+        },
+        {
+          "id": "grpc-protobuf-api-gateway",
+          "title": "gRPC와 게이트웨이 — 이진 계약이 만든 빠름과 사고",
+          "subtitle": "필드 번호·트레일러·4MiB 벽, 그리고 L4에서 무너지는 분배",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/grpc-protobuf-api-gateway.json"
         }
       ]
     },

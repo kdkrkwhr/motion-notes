@@ -1,0 +1,259 @@
+{
+  "id": "grpc-protobuf-api-gateway",
+  "title": "gRPC와 게이트웨이 — 이진 계약이 만든 빠름과 사고",
+  "subtitle": "필드 번호·트레일러·4MiB 벽, 그리고 L4에서 무너지는 분배까지 9장면",
+  "summary": "JSON 왕복에서 출발해 gRPC로 바꾸고, 필드 번호 재사용 사고와 4MiB 크기 한도를 차례로 만난 뒤 서버 스트리밍, L7 스트림 분배, 트랜스코딩 게이트웨이까지 9단계로 따라갑니다. 수치는 장면을 비교하기 위한 가상 예시입니다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": ["grpc", "protobuf", "http2", "api-gateway", "load-balancing", "streaming"],
+  "stage": {
+    "width": 1400,
+    "height": 640,
+    "nodes": [
+      { "id": "app", "label": "모바일 앱", "sub": "REST/JSON", "icon": "user", "x": 40, "y": 60 },
+      { "id": "lb", "label": "L4 밸런서", "sub": "연결 단위", "icon": "refresh", "x": 330, "y": 60 },
+      { "id": "pod-a", "label": "주문 파드 A", "sub": "gRPC", "icon": "server", "x": 650, "y": 20 },
+      { "id": "pod-b", "label": "주문 파드 B", "sub": "gRPC", "icon": "server", "x": 650, "y": 150 },
+      { "id": "pod-c", "label": "주문 파드 C", "sub": "gRPC", "icon": "server", "x": 650, "y": 280 },
+      { "id": "db", "label": "주문 DB", "sub": "PostgreSQL", "icon": "table", "x": 1020, "y": 150 },
+      { "id": "gw", "label": "API 게이트웨이", "sub": "Envoy · 트랜스코딩", "icon": "shield", "x": 330, "y": 430 },
+      { "id": "partner", "label": "외부 파트너", "sub": "REST 호출", "icon": "globe", "x": 40, "y": 430 },
+      { "id": "stale", "label": "옛 스키마 클라이언트", "sub": "v1 · 번호 4 사용", "icon": "chip", "x": 1020, "y": 430 }
+    ],
+    "edges": [
+      { "id": "e-app-lb", "from": "app", "to": "lb", "label": "HTTPS", "kind": "sync" },
+      { "id": "e-lb-a", "from": "lb", "to": "pod-a", "label": "연결 1", "kind": "sync" },
+      { "id": "e-lb-b", "from": "lb", "to": "pod-b", "label": "연결 2", "kind": "sync" },
+      { "id": "e-lb-c", "from": "lb", "to": "pod-c", "label": "연결 3", "kind": "sync" },
+      { "id": "e-a-db", "from": "pod-a", "to": "db", "label": "SQL", "kind": "data" },
+      { "id": "e-c-db", "from": "pod-c", "to": "db", "label": "SQL", "kind": "data" },
+      { "id": "e-partner-gw", "from": "partner", "to": "gw", "label": "REST /v1", "kind": "sync" },
+      { "id": "e-gw-b", "from": "gw", "to": "pod-b", "label": "gRPC", "kind": "sync" },
+      { "id": "e-stale-c", "from": "stale", "to": "pod-c", "label": "옛 메시지", "kind": "error" }
+    ]
+  },
+  "metrics": [
+    { "id": "payload", "label": "본문 크기", "unit": "KB", "format": "float1", "max": 5000, "betterWhen": "lower" },
+    { "id": "p99", "label": "p99 지연", "unit": "ms", "format": "int", "max": 1800, "betterWhen": "lower" },
+    { "id": "skew", "label": "파드 쏠림", "unit": "%", "format": "int", "max": 100, "betterWhen": "lower" },
+    { "id": "masked", "label": "숨은 실패", "unit": "건/분", "format": "float1", "max": 40, "betterWhen": "lower" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "JSON 왕복",
+      "title": "필드 이름을 매번 실어 보낸다",
+      "subtitle": "출발점",
+      "narrative": "앱이 주문 목록을 조회하면 JSON 본문이 L4 밸런서를 지나 파드 A에 도착한다. 동작은 정상이고 지연도 나쁘지 않다. 다만 본문에는 값보다 이름과 구두점이 더 많다.",
+      "keyIdea": "텍스트 JSON은 필드 이름과 구두점을 매 요청마다 다시 보낸다.",
+      "learn": [
+        "같은 데이터라도 필드 이름이 매 요청 본문에 함께 실린다.",
+        "REST에서는 요청마다 연결을 새로 열거나 몇 개를 돌려 쓰므로 분배가 비교적 고르다."
+      ],
+      "nodes": { "app": "active", "lb": "ok", "pod-a": "active", "pod-b": "idle", "pod-c": "idle", "db": "ok", "gw": "idle", "partner": "idle", "stale": "idle" },
+      "edges": { "e-app-lb": "active", "e-lb-a": "active", "e-lb-b": "idle", "e-lb-c": "idle", "e-a-db": "ok", "e-c-db": "idle", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "idle" },
+      "packets": [
+        { "edge": "e-app-lb", "count": 3, "duration": 1500, "label": "GET /orders", "color": "accent" },
+        { "edge": "e-lb-a", "count": 3, "duration": 1400, "label": "JSON 본문", "color": "accent" },
+        { "edge": "e-a-db", "count": 2, "duration": 1100, "label": "SELECT", "color": "ok" }
+      ],
+      "metrics": { "payload": 2.4, "p99": 190, "skew": 6, "masked": 0 },
+      "highlights": ["app", "pod-a"],
+      "callouts": [{ "node": "app", "text": "이름을 매번 실어 보냄", "tone": "accent" }],
+      "dwell": 8000
+    },
+    {
+      "n": 2,
+      "shortTitle": "이진 계약",
+      "title": "이름을 지우고 번호만 남긴다",
+      "subtitle": "gRPC로 전환",
+      "narrative": "같은 조회를 gRPC로 바꾸면 본문에서 필드 이름이 사라진다. 태그 한 바이트와 값만 남아 본문이 절반 이하로 줄고, 파싱도 글자를 해석하지 않아 빨라진다. 계약은 .proto가 대신 고정한다.",
+      "keyIdea": "필드 이름은 스키마에만 남고, 선로에는 번호와 값만 흐른다.",
+      "learn": [
+        "태그는 (필드 번호 << 3 | wire type)이고 작은 숫자는 varint로 1바이트에 들어간다.",
+        "본문은 [압축 1바이트][길이 4바이트] 머리를 붙인 메시지로 DATA 프레임에 실린다."
+      ],
+      "nodes": { "app": "ok", "lb": "ok", "pod-a": "active", "pod-b": "ok", "pod-c": "ok", "db": "ok", "gw": "idle", "partner": "idle", "stale": "idle" },
+      "edges": { "e-app-lb": "active", "e-lb-a": "active", "e-lb-b": "ok", "e-lb-c": "ok", "e-a-db": "ok", "e-c-db": "ok", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "idle" },
+      "packets": [
+        { "edge": "e-app-lb", "count": 4, "duration": 1200, "label": "gRPC 호출", "color": "accent" },
+        { "edge": "e-lb-a", "count": 4, "duration": 900, "label": "08 01 12 03", "color": "ok" },
+        { "edge": "e-a-db", "count": 2, "duration": 1000, "label": "SELECT", "color": "ok" }
+      ],
+      "metrics": { "payload": 1.1, "p99": 125, "skew": 6, "masked": 0 },
+      "highlights": ["pod-a"],
+      "callouts": [{ "node": "pod-a", "text": "필드 번호만 실림", "tone": "ok" }],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "shortTitle": "번호 재사용",
+      "title": "지운 번호를 새 필드에 다시 준다",
+      "subtitle": "깨지는 장면",
+      "narrative": "정리한다며 4번 필드를 지우고, 다음 배포에서 같은 번호를 다른 의미로 쓴다. 옛 클라이언트는 여전히 4번에 상태 코드를 담아 보낸다. 서버는 그 값을 새 필드로 읽어 엉뚱한 데이터를 저장하는데, HTTP는 200이고 grpc-status도 0이라 어디에도 빨간불이 켜지지 않는다.",
+      "keyIdea": "삭제한 필드 번호를 다시 쓰면 옛 메시지가 새 필드로 해석된다.",
+      "learn": [
+        "선로에는 번호만 실리므로 번호가 곧 계약이다.",
+        "gRPC 실패는 HTTP 200 + grpc-status로 오기 때문에 상태코드만 보는 모니터링은 이 사고를 놓친다."
+      ],
+      "nodes": { "app": "ok", "lb": "ok", "pod-a": "ok", "pod-b": "ok", "pod-c": "error", "db": "warn", "gw": "idle", "partner": "idle", "stale": "active" },
+      "edges": { "e-app-lb": "ok", "e-lb-a": "ok", "e-lb-b": "ok", "e-lb-c": "warn", "e-a-db": "ok", "e-c-db": "warn", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "error" },
+      "packets": [
+        { "edge": "e-stale-c", "count": 3, "duration": 1300, "label": "4번 = 상태코드", "color": "error" },
+        { "edge": "e-lb-c", "count": 2, "duration": 1200, "label": "신버전 요청", "color": "accent" },
+        { "edge": "e-c-db", "count": 2, "duration": 1000, "label": "엉뚱한 값", "color": "error" }
+      ],
+      "metrics": { "payload": 1.1, "p99": 128, "skew": 7, "masked": 22 },
+      "highlights": ["stale", "pod-c"],
+      "callouts": [
+        { "node": "stale", "text": "옛 번호 그대로 사용", "tone": "error" },
+        { "node": "pod-c", "text": "새 필드로 읽어 버림", "tone": "error" }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 4,
+      "shortTitle": "reserved 봉인",
+      "title": "지운 번호는 영원히 잠근다",
+      "subtitle": "구조적 해결",
+      "narrative": "삭제한 번호와 이름을 reserved에 적어 컴파일 단계에서 재사용을 막는다. 모르는 번호로 온 값은 unknown field로 보존하고 그대로 통과시킨다. 덕분에 서비스를 한 대씩 순서대로 배포해도 옛 클라이언트가 깨지지 않는다.",
+      "keyIdea": "번호 재사용은 사람이 아니라 도구가 막게 만든다.",
+      "learn": [
+        "reserved 4, 7; 처럼 번호와 이름을 함께 잠근다.",
+        "unknown field가 보존되므로 전체 동시 배포 없이 순차 배포가 가능하다."
+      ],
+      "nodes": { "app": "ok", "lb": "ok", "pod-a": "ok", "pod-b": "ok", "pod-c": "ok", "db": "ok", "gw": "idle", "partner": "idle", "stale": "ok" },
+      "edges": { "e-app-lb": "ok", "e-lb-a": "ok", "e-lb-b": "ok", "e-lb-c": "ok", "e-a-db": "ok", "e-c-db": "ok", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "warn" },
+      "packets": [
+        { "edge": "e-stale-c", "count": 2, "duration": 1400, "label": "미지 필드 보존", "color": "warn" },
+        { "edge": "e-lb-b", "count": 3, "duration": 1100, "label": "정상 처리", "color": "ok" }
+      ],
+      "metrics": { "payload": 1.1, "p99": 128, "skew": 7, "masked": 0.4 },
+      "highlights": ["stale", "pod-c"],
+      "callouts": [{ "node": "pod-c", "text": "reserved로 재사용 차단", "tone": "ok" }],
+      "dwell": 9000
+    },
+    {
+      "n": 5,
+      "shortTitle": "4MiB 벽",
+      "title": "전체 목록을 한 메시지에 담는다",
+      "subtitle": "크기 한도",
+      "narrative": "새 기능이 주문 5만 건을 한 번에 내려주려 한다. 본문이 4MiB를 넘는 순간 서버는 RESOURCE_EXHAUSTED로 거절하고, 클라이언트는 \"응답이 너무 큼\"만 본다. 한도를 올리는 건 답이 아니다 — 양쪽 다 올려야 하고 메모리도 함께 커진다.",
+      "keyIdea": "수신 메시지 기본 한도는 양방향 4MiB이고, 넘으면 RESOURCE_EXHAUSTED다.",
+      "learn": [
+        "grpc.max_receive_message_length는 송신과 별개로 각 4MiB다.",
+        "1MB가 넘는 응답은 한 덩어리가 아니라 스트림으로 나눠야 한다."
+      ],
+      "nodes": { "app": "warn", "lb": "warn", "pod-a": "error", "pod-b": "ok", "pod-c": "ok", "db": "warn", "gw": "idle", "partner": "idle", "stale": "idle" },
+      "edges": { "e-app-lb": "warn", "e-lb-a": "error", "e-lb-b": "ok", "e-lb-c": "ok", "e-a-db": "warn", "e-c-db": "idle", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "idle" },
+      "packets": [
+        { "edge": "e-app-lb", "count": 2, "duration": 1600, "label": "전체 목록", "color": "warn" },
+        { "edge": "e-lb-a", "count": 2, "duration": 1500, "label": "4MiB 초과", "color": "error" },
+        { "edge": "e-a-db", "count": 1, "duration": 1200, "label": "대량 SELECT", "color": "warn" }
+      ],
+      "metrics": { "payload": 4200, "p99": 1600, "skew": 7, "masked": 3.2 },
+      "highlights": ["pod-a", "app"],
+      "callouts": [
+        { "node": "pod-a", "text": "RESOURCE_EXHAUSTED", "tone": "error" },
+        { "node": "lb", "text": "실패도 200으로 집계", "tone": "error" }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 6,
+      "shortTitle": "서버 스트리밍",
+      "title": "한 덩어리를 여러 조각으로 흘린다",
+      "subtitle": "크기가 아니라 시간으로 나누기",
+      "narrative": "응답을 1만 건씩 서버 스트리밍으로 흘려보낸다. 메시지마다 5바이트 머리가 붙어 경계가 생기고, 클라이언트는 첫 조각을 일찍 받아 화면을 먼저 그린다. 대신 라우트 타임아웃 기본 15초가 스트림을 자르지 않도록 끄고, 조용한 시간은 idle_timeout으로 따로 잡아야 한다.",
+      "keyIdea": "큰 응답은 크기를 줄이는 대신 시간으로 나눠 보낸다.",
+      "learn": [
+        "메시지마다 [압축 1바이트][길이 4바이트] 머리가 붙어 DATA 프레임 안에서 경계가 생긴다.",
+        "스트리밍 라우트는 timeout을 끄고 idle_timeout과 max_stream_duration으로 관리한다."
+      ],
+      "nodes": { "app": "active", "lb": "ok", "pod-a": "active", "pod-b": "ok", "pod-c": "ok", "db": "ok", "gw": "idle", "partner": "idle", "stale": "idle" },
+      "edges": { "e-app-lb": "active", "e-lb-a": "active", "e-lb-b": "ok", "e-lb-c": "ok", "e-a-db": "ok", "e-c-db": "idle", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "idle" },
+      "packets": [
+        { "edge": "e-lb-a", "count": 8, "duration": 800, "label": "조각 1..N", "color": "ok" },
+        { "edge": "e-app-lb", "count": 8, "duration": 850, "label": "1만 건씩", "color": "accent" }
+      ],
+      "metrics": { "payload": 1.1, "p99": 240, "skew": 7, "masked": 0.2 },
+      "highlights": ["pod-a", "app"],
+      "callouts": [{ "node": "pod-a", "text": "조각마다 5바이트 머리", "tone": "ok" }],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "shortTitle": "L4 쏠림",
+      "title": "연결 하나가 파드 하나를 붙잡는다",
+      "subtitle": "분배가 무너지는 장면",
+      "narrative": "gRPC 클라이언트는 연결을 오래 잡고 그 위에 스트림을 계속 얹는다. L4 밸런서는 연결이 열릴 때 한 번만 목적지를 정하므로, 요청 10건 중 9건이 이미 열린 연결을 따라 파드 A로 간다. B와 C는 놀고 A만 큐가 쌓여 p99가 튄다.",
+      "keyIdea": "긴 HTTP/2 연결 하나는 L4에서 계속 같은 파드로 간다.",
+      "learn": [
+        "L4는 연결 단위로 분배하고, gRPC는 연결을 오래 유지한다.",
+        "파드 수를 늘려도 연결이 다시 열리지 않으면 새 파드로 트래픽이 가지 않는다."
+      ],
+      "nodes": { "app": "warn", "lb": "active", "pod-a": "error", "pod-b": "warn", "pod-c": "warn", "db": "ok", "gw": "idle", "partner": "idle", "stale": "idle" },
+      "edges": { "e-app-lb": "active", "e-lb-a": "active", "e-lb-b": "ok", "e-lb-c": "ok", "e-a-db": "warn", "e-c-db": "idle", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "idle" },
+      "packets": [
+        { "edge": "e-lb-a", "count": 9, "duration": 700, "label": "요청 9건", "color": "error" },
+        { "edge": "e-lb-b", "count": 1, "duration": 2200, "label": "1건", "color": "muted" },
+        { "edge": "e-lb-c", "count": 1, "duration": 2200, "label": "1건", "color": "muted" }
+      ],
+      "metrics": { "payload": 1.1, "p99": 620, "skew": 78, "masked": 0.2 },
+      "highlights": ["lb", "pod-a"],
+      "callouts": [
+        { "node": "lb", "text": "연결될 때 한 번만 결정", "tone": "warn" },
+        { "node": "pod-b", "text": "요청이 오지 않음", "tone": "warn" }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 8,
+      "shortTitle": "스트림 분배",
+      "title": "스트림마다 목적지를 고른다",
+      "subtitle": "L7과 클라이언트 LB",
+      "narrative": "게이트웨이를 gRPC를 이해하는 L7으로 바꾸면 스트림 하나하나를 보고 분배한다. 서비스 메시가 없다면 headless Service의 DNS로 파드 IP를 받아 클라이언트가 round_robin으로 직접 고르게 한다. 세 파드가 비슷하게 나눠 갖고 p99가 내려온다.",
+      "keyIdea": "gRPC는 스트림 단위로 나눠야 고르게 퍼진다.",
+      "learn": [
+        "L7 gRPC 프록시는 스트림 단위로 목적지를 고를 수 있다.",
+        "headless Service + round_robin은 사이드카 없이 같은 효과를 낸다."
+      ],
+      "nodes": { "app": "ok", "lb": "ok", "pod-a": "active", "pod-b": "active", "pod-c": "active", "db": "ok", "gw": "idle", "partner": "idle", "stale": "idle" },
+      "edges": { "e-app-lb": "active", "e-lb-a": "active", "e-lb-b": "active", "e-lb-c": "active", "e-a-db": "ok", "e-c-db": "ok", "e-partner-gw": "idle", "e-gw-b": "idle", "e-stale-c": "idle" },
+      "packets": [
+        { "edge": "e-lb-a", "count": 3, "duration": 1100, "label": "스트림", "color": "ok" },
+        { "edge": "e-lb-b", "count": 3, "duration": 1100, "label": "스트림", "color": "ok" },
+        { "edge": "e-lb-c", "count": 3, "duration": 1100, "label": "스트림", "color": "ok" }
+      ],
+      "metrics": { "payload": 1.1, "p99": 210, "skew": 9, "masked": 0.2 },
+      "highlights": ["lb", "pod-b"],
+      "callouts": [{ "node": "lb", "text": "스트림마다 분배", "tone": "ok" }],
+      "dwell": 9000
+    },
+    {
+      "n": 9,
+      "shortTitle": "트랜스코딩",
+      "title": "밖은 REST, 안은 gRPC로 둔다",
+      "subtitle": "게이트웨이가 변환·인증·한도를 맡는다",
+      "narrative": "외부 파트너는 여전히 REST로 부른다. 게이트웨이는 proto에 적어 둔 HTTP 매핑을 읽어 JSON을 gRPC 메시지로 바꿔 넘기고, 응답의 grpc-status를 HTTP 상태로 되돌려 준다. 인증과 한도도 이 한 곳에서 처리하니 서비스마다 같은 코드를 반복하지 않는다.",
+      "keyIdea": "같은 proto에서 REST와 gRPC를 함께 뽑고, 변환·인증·한도는 게이트웨이가 맡는다.",
+      "learn": [
+        "google.api.http 옵션과 디스크립터 셋만 있으면 게이트웨이가 JSON과 gRPC를 변환한다.",
+        "grpc-status를 HTTP 상태로 매핑해야 외부 클라이언트가 400·404·429를 제대로 본다."
+      ],
+      "nodes": { "app": "ok", "lb": "ok", "pod-a": "ok", "pod-b": "active", "pod-c": "ok", "db": "ok", "gw": "active", "partner": "active", "stale": "ok" },
+      "edges": { "e-app-lb": "ok", "e-lb-a": "ok", "e-lb-b": "ok", "e-lb-c": "ok", "e-a-db": "ok", "e-c-db": "idle", "e-partner-gw": "active", "e-gw-b": "active", "e-stale-c": "ok" },
+      "packets": [
+        { "edge": "e-partner-gw", "count": 3, "duration": 1400, "label": "GET /v1/orders", "color": "accent" },
+        { "edge": "e-gw-b", "count": 3, "duration": 1000, "label": "GetOrder", "color": "ok" }
+      ],
+      "metrics": { "payload": 1.1, "p99": 230, "skew": 9, "masked": 0 },
+      "highlights": ["gw", "partner"],
+      "callouts": [
+        { "node": "gw", "text": "변환·인증·한도 한곳", "tone": "accent" },
+        { "node": "partner", "text": "curl로 그대로 테스트", "tone": "ok" }
+      ],
+      "dwell": 9500
+    }
+  ]
+}

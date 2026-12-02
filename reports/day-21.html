@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>백엔드 핵심 리포트 21일차 · gRPC·Protobuf와 API 게이트웨이</title>
+<style>
+  :root{
+    --ink:#1a1d21;
+    --ink-soft:#4a5058;
+    --ink-faint:#7b838d;
+    --line:#e3e7ec;
+    --line-strong:#cfd6de;
+    --bg:#f4f6f8;
+    --card:#ffffff;
+    --accent:#1f6feb;
+    --accent-soft:#eaf2ff;
+    --warn:#b45309;
+    --warn-soft:#fff7e6;
+    --ok:#0f766e;
+    --ok-soft:#e8f7f4;
+    --code-bg:#0f1720;
+    --code-ink:#e6edf3;
+    --code-kw:#7dd3fc;
+    --code-str:#a7f3d0;
+    --code-cm:#8b98a5;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    padding:24px 16px 56px;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI","Malgun Gothic","Noto Sans KR",Roboto,sans-serif;
+    line-height:1.68;
+    font-size:16px;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:800px;margin:0 auto;}
+  .badge{
+    display:inline-block;
+    padding:5px 11px;
+    border-radius:999px;
+    background:var(--accent-soft);
+    color:var(--accent);
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:-0.01em;
+  }
+  h1{
+    font-size:27px;
+    line-height:1.32;
+    margin:14px 0 6px;
+    letter-spacing:-0.03em;
+    font-weight:800;
+  }
+  .sub{
+    color:var(--ink-soft);
+    font-size:14.5px;
+    margin:0 0 20px;
+    letter-spacing:-0.01em;
+  }
+  .lead{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-left:4px solid var(--accent);
+    border-radius:12px;
+    padding:16px 18px;
+    margin:0 0 22px;
+    font-size:15.5px;
+    color:var(--ink);
+  }
+  .lead b{color:var(--accent);}
+  section{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:20px 20px 6px;
+    margin:0 0 18px;
+    box-shadow:0 1px 2px rgba(16,24,40,.03);
+  }
+  h2{
+    font-size:18px;
+    margin:2px 0 14px;
+    letter-spacing:-0.02em;
+    font-weight:800;
+    display:flex;
+    align-items:center;
+    gap:9px;
+  }
+  h2 .num{
+    flex:0 0 auto;
+    width:24px;height:24px;
+    border-radius:7px;
+    background:var(--accent);
+    color:#fff;
+    font-size:13px;
+    font-weight:800;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+  }
+  h3{
+    font-size:15.5px;
+    margin:20px 0 8px;
+    letter-spacing:-0.015em;
+    color:var(--ink);
+  }
+  p{margin:0 0 13px;}
+  ul,ol{margin:0 0 14px;padding-left:20px;}
+  li{margin:0 0 6px;}
+  .small{font-size:14px;color:var(--ink-soft);}
+  .tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 16px;border:1px solid var(--line);border-radius:10px;}
+  table{border-collapse:collapse;width:100%;min-width:520px;font-size:14px;}
+  th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);}
+  th{background:#f8fafc;font-weight:700;color:var(--ink-soft);font-size:13px;white-space:nowrap;}
+  tr:last-child td{border-bottom:none;}
+  td code, p code, li code, th code, summary code{
+    background:#f1f4f8;
+    border:1px solid var(--line);
+    border-radius:5px;
+    padding:1px 5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:13px;
+    color:#18406e;
+    word-break:break-all;
+  }
+  pre{
+    background:var(--code-bg);
+    color:var(--code-ink);
+    border-radius:10px;
+    padding:14px 16px;
+    overflow-x:auto;
+    margin:0 0 16px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:13px;
+    line-height:1.62;
+    white-space:pre;
+    -webkit-overflow-scrolling:touch;
+  }
+  pre .c{color:var(--code-cm);}
+  pre .k{color:var(--code-kw);}
+  pre .s{color:var(--code-str);}
+  .kv{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:8px;
+    margin:0 0 16px;
+  }
+  .kv .row{
+    border:1px solid var(--line);
+    border-radius:9px;
+    padding:10px 13px;
+    background:#fcfdfe;
+    font-size:14.5px;
+  }
+  .kv .row b{color:var(--accent);}
+  .note{
+    border:1px solid var(--line);
+    background:var(--accent-soft);
+    border-radius:10px;
+    padding:12px 14px;
+    font-size:14.5px;
+    margin:0 0 16px;
+  }
+  .note.warn{background:var(--warn-soft);border-color:#f3e2be;}
+  .note.warn b{color:var(--warn);}
+  .note.ok{background:var(--ok-soft);border-color:#cfe9e4;}
+  .note.ok b{color:var(--ok);}
+  details{
+    border:1px solid var(--line);
+    border-radius:11px;
+    padding:0;
+    margin:0 0 12px;
+    background:#fcfdfe;
+    overflow:hidden;
+  }
+  details[open]{background:#fff;}
+  summary{
+    cursor:pointer;
+    padding:13px 16px;
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:-0.015em;
+    list-style:none;
+    display:flex;
+    gap:9px;
+    align-items:flex-start;
+  }
+  summary::-webkit-details-marker{display:none;}
+  summary::before{
+    content:"Q";
+    flex:0 0 auto;
+    width:20px;height:20px;
+    border-radius:6px;
+    background:var(--accent);
+    color:#fff;
+    font-size:12px;
+    font-weight:800;
+    display:inline-flex;align-items:center;justify-content:center;
+    margin-top:2px;
+  }
+  details .body{padding:0 16px 4px 45px;font-size:14.5px;}
+  details .body ol{padding-left:18px;}
+  details .body .closing{
+    background:#f6f9fc;
+    border-radius:8px;
+    padding:10px 12px;
+    margin:0 0 14px;
+    font-size:14px;
+    color:var(--ink-soft);
+  }
+  .review{
+    background:var(--ok-soft);
+    border:1px solid #cfe9e4;
+    border-radius:12px;
+    padding:16px 18px;
+    margin:0 0 0;
+  }
+  .review h2{margin-bottom:10px;}
+  .review h2 .num{background:var(--ok);}
+  .review .q{
+    margin-top:12px;
+    padding-top:12px;
+    border-top:1px dashed #b9dcd6;
+    font-weight:700;
+    font-size:14.5px;
+    color:#0b5a54;
+  }
+  footer{
+    text-align:center;
+    color:var(--ink-faint);
+    font-size:13px;
+    margin-top:26px;
+    line-height:1.7;
+  }
+  @media (max-width:480px){
+    body{padding:18px 12px 44px;font-size:15.5px;}
+    h1{font-size:23px;}
+    section{padding:16px 15px 4px;border-radius:12px;}
+    h2{font-size:17px;}
+    details .body{padding-left:16px;}
+    pre{font-size:12px;padding:12px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <span class="badge">12/03 (21일차)</span>
+  <h1>gRPC·Protobuf와 API 게이트웨이</h1>
+  <p class="sub">HTTP/2 스트림 · Protobuf 와이어 포맷 · 하위 호환 규칙 · L4/L7 로드밸런싱 · 트랜스코딩</p>
+
+  <div class="lead">
+    gRPC는 “HTTP/JSON보다 빠른 RPC”로만 기억하면 면접에서 한 칸이 비어요. 진짜 차이는 <b>스키마가 계약으로 고정되고, 메시지가 필드 번호로 인코딩되고, 호출이 HTTP/2 스트림 하나로 흐른다</b>는 세 가지예요. 이 셋이 만드는 이점도, 이 셋 때문에 생기는 사고도 따로 있어요.
+    오늘은 <b>바이트 단위로 내려가서</b> 왜 작아지는지 보고, 올라와서 <b>로드밸런서·게이트웨이에서 어디가 깨지는지</b>까지 붙여 볼게요.
+  </div>
+
+  <section>
+    <h2><span class="num">1</span>먼저 경계 — REST/JSON과 뭐가 다른가</h2>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th></th><th>REST + JSON (HTTP/1.1)</th><th>gRPC (HTTP/2)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>계약</b></td><td>OpenAPI 문서(사람이 읽는 형식, 실제와 어긋나기 쉬움)</td><td><code>.proto</code> 파일이 컴파일되는 계약 — <b>클라이언트 코드가 자동 생성</b></td></tr>
+          <tr><td><b>본문</b></td><td>텍스트 JSON. 필드 이름이 매 요청마다 실림</td><td>이진 Protobuf. <b>필드 이름은 안 실리고 번호만</b> 실림</td></tr>
+          <tr><td><b>재사용</b></td><td>호출마다 새 TCP(또는 keep-alive 몇 개)</td><td>긴 연결 1개 위에 <b>스트림을 계속 얹음</b></td></tr>
+          <tr><td><b>오류</b></td><td>HTTP 상태코드 + 본문(사람이 읽는 문자열)</td><td><code>grpc-status</code> 트레일러 17종 + <code>grpc-message</code></td></tr>
+          <tr><td><b>스트리밍</b></td><td>정식 규격 아님(SSE·WebSocket으로 우회)</td><td>언어 차원의 4종 스트리밍</td></tr>
+          <tr><td><b>브라우저</b></td><td>그냥 됨</td><td>직접은 안 됨 → <b>gRPC-Web</b> 프록시 필요</td></tr>
+          <tr><td><b>디버깅</b></td><td><code>curl</code>로 끝</td><td><code>grpcurl</code>, <code>-bin</code> 헤더, 리플렉션 필요</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>실무 선택 기준은 성능보다 <b>경계의 성격</b>이에요. 같은 팀이 소유한 내부 서비스 사이, 호출이 많고 스키마가 자주 함께 바뀌는 곳은 gRPC가 잘 맞아요. 반대로 외부에 공개하는 API, 브라우저가 직접 부르는 API, 파트너사가 <code>curl</code>로 테스트해야 하는 API는 REST/JSON이 여전히 정답이에요. 그래서 실제 구조는 <b>“밖은 REST, 안은 gRPC, 그 사이에 게이트웨이”</b>가 되는 경우가 많고, 이게 오늘 7번 주제예요.</p>
+
+    <div class="note">
+      <b>크기 차이는 생각보다 크지 않을 때가 있어요.</b> 같은 필드 셋을 재 보면 JSON이 Protobuf의 대략 <b>1.8~3배</b>인데, 숫자가 많고 필드 이름이 짧으면 차이가 줄고, 문자열이 길면 더 벌어져요. 그리고 gRPC도 <code>gzip</code>을 켜면, REST도 gzip을 켜면 — <b>양쪽 다 압축하면 차이가 확 준다</b>. 진짜 이득은 크기보다 <b>파싱 비용과 왕복 횟수</b>에서 나와요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>호출 한 번이 HTTP/2 위에서 흐르는 모양</h2>
+
+    <p>gRPC 호출은 특별한 프로토콜이 아니라 <b>HTTP/2 요청 한 건</b>이에요. 다만 규칙이 아주 엄격해요. 경로가 <code>/패키지.서비스/메서드</code>로 고정되고, <code>content-type</code>은 <code>application/grpc</code>, 그리고 <b>결과는 본문이 아니라 트레일러로 온다</b>는 점이 핵심이에요.</p>
+
+<pre><span class="c"># 클라이언트 → 서버 : HEADERS 프레임</span>
+:method        POST
+:scheme        https
+:path          <span class="s">/shop.v1.OrderService/GetOrder</span>   <span class="c">← 경로가 곧 라우팅 키</span>
+:authority     order-api.internal
+te             trailers                            <span class="c">← "트레일러 받을 수 있음" 표시(구식 프록시 탐지용)</span>
+content-type   application/grpc+proto
+grpc-timeout   2S                                  <span class="c">← 남은 예산. 없으면 서버는 무한으로 봄</span>
+authorization  Bearer eyJhbGciOi...
+
+<span class="c"># 이어서 DATA 프레임 : 메시지 앞에 5바이트 머리</span>
+[1바이트 압축 플래그][4바이트 빅엔디언 길이][Protobuf 본문]
+ 00                 00 00 00 1A              ...
+
+<span class="c"># 서버 → 클라이언트 : HEADERS(응답 헤더) → DATA(들) → TRAILERS</span>
+:status        200
+content-type   application/grpc+proto
+
+grpc-status    0                                   <span class="c">← 진짜 결과는 여기</span>
+grpc-message   (비었음)</pre>
+
+    <div class="note warn">
+      <b>여기서 사고가 자주 납니다.</b> gRPC에서 <code>:status 200</code>은 “성공”이 아니라 “<b>응답을 시작했다</b>”는 뜻이에요. 실패해도 HTTP는 200이고 <code>grpc-status</code>가 5(NOT_FOUND)일 수 있어요. 그래서 HTTP 상태코드만 보는 모니터링·LB·WAF는 gRPC 실패를 <b>전부 성공으로 집계</b>해요. 대시보드에서 에러율이 0인데 사용자는 에러를 겪는 상황이 이렇게 생겨요.
+    </div>
+
+    <h3>5바이트 머리가 왜 필요할까</h3>
+    <p>HTTP/2 DATA 프레임은 “바이트 덩어리”만 나를 수 있어서 <b>메시지 경계가 없어요</b>. 그래서 gRPC는 메시지마다 앞에 <code>[압축 플래그 1B][길이 4B]</code>를 붙여 경계를 만들어요. 서버 스트리밍처럼 메시지가 여러 개 오면 이 머리가 반복돼서 <b>프레임 안에 메시지가 여러 개</b> 들어갈 수 있어요. <code>--raw</code>로 떠서 까보면 첫 5바이트가 이 구조예요.</p>
+
+    <h3>데드라인은 “시각”이 아니라 “남은 시간”으로 간다</h3>
+    <p>클라이언트는 절대 시각으로 데드라인을 잡지만, 선로에는 <code>grpc-timeout</code>으로 <b>남은 시간</b>만 실어요. 값은 <b>최대 8자리 숫자 + 단위</b>(<code>H</code>·<code>M</code>·<code>S</code>·<code>m</code>·<code>u</code>·<code>n</code>)예요. 1.5초 남았으면 <code>1500000u</code>가 되죠(나노초는 10자리라 안 들어감). 왜 시각을 안 보낼까요? <b>서버 간 시계 오차</b> 때문에 시각은 위험하고, 시간은 위험하지 않으니까요.</p>
+
+    <div class="note ok">
+      <b>이게 실무에서 제일 값싼 장애 예방이에요.</b> A → B → C 호출에서 A가 2초 예산을 걸면 B에 남은 시간이 넘어가고, B가 C를 부를 때 자동으로 그 예산을 깎아서 넘겨요. 그래서 “늦어질 게 확실한 요청”이 아래 계층까지 가서 <b>이미 지나간 일을 끝까지 처리하는</b> 낭비가 사라져요. 이걸 전파하려면 <b>핸들러의 컨텍스트를 다음 호출에 그대로 넘겨야</b> 하고, <code>context.Background()</code>로 새로 만들면 전파가 끊겨요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>Protobuf — 필드 이름 대신 번호를 싣는다</h2>
+
+    <p>메시지 하나는 <b>“태그 + 값”의 반복</b>이에요. 태그는 <code>(필드 번호 &lt;&lt; 3) | wire type</code>로 계산한 숫자 하나를 <b>varint</b>로 쓴 거예요. 와이어 타입은 6가지 중 실제로 쓰는 4개만 알면 돼요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>wire type</th><th>이름</th><th>쓰는 타입</th><th>값을 읽는 법</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>varint</td><td>int32/64, uint32/64, bool, enum, sint32/64</td><td>7비트씩, 최상위 비트가 1이면 다음 바이트 계속</td></tr>
+          <tr><td><code>1</code></td><td>fixed64</td><td>fixed64, sfixed64, double</td><td>항상 8바이트</td></tr>
+          <tr><td><code>2</code></td><td>length-delimited</td><td>string, bytes, message, repeated(팩된 숫자)</td><td>길이 varint 먼저, 그만큼 바이트</td></tr>
+          <tr><td><code>5</code></td><td>fixed32</td><td>fixed32, sfixed32, float</td><td>항상 4바이트</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>실제 바이트로 보기</h3>
+<pre><span class="k">message</span> Order {
+  <span class="k">int32</span>  id   = 1;   <span class="c">// 필드 번호 1</span>
+  <span class="k">string</span> name = 2;   <span class="c">// 필드 번호 2</span>
+}
+
+<span class="c"># 값: id=1, name="kim"  → 직렬화 결과 7바이트</span>
+08        <span class="c">← 태그: (1&lt;&lt;3)|0 = 8  → varint 1바이트</span>
+01        <span class="c">← 값 1</span>
+12        <span class="c">← 태그: (2&lt;&lt;3)|2 = 18 → length-delimited</span>
+03        <span class="c">← 길이 3</span>
+6B 69 6D  <span class="c">← "kim"</span>
+
+<span class="c"># 같은 내용의 JSON은 20바이트</span>
+{<span class="s">"id"</span>:1,<span class="s">"name"</span>:<span class="s">"kim"</span>}</pre>
+
+    <p>차이의 정체가 보여요. JSON은 <code>"id"</code>·<code>"name"</code>이라는 <b>이름을 매 요청마다 다시 쓰고</b>, 콜론·쉼표·중괄호·따옴표를 쓰고, 숫자 <code>1</code>을 글자 1개(1바이트)로 쓰지만 <code>1234567</code>은 7바이트가 돼요. Protobuf는 이름은 스키마에만 있고, 숫자는 varint라 작은 값이 1바이트예요.</p>
+
+    <ul>
+      <li><b>필드 번호 1~15는 태그가 1바이트</b>, <b>16~2047은 2바이트</b>예요. 그래서 자주 쓰는 필드에 <b>1~15번을 먼저 배정</b>하는 게 실제 최적화예요. 최대 번호는 <b>536,870,911</b>이고, <b>19000~19999는 예약</b>이라 못 써요(Protobuf 내부용).</li>
+      <li>음수를 varint로 쓰면 10바이트가 돼요(int64로 확장되니까). 그래서 음수가 나올 수 있는 필드는 <code>sint32</code>/<code>sint64</code>를 써요 — <b>ZigZag 인코딩</b>으로 -1→1, 1→2, -2→3처럼 작은 값끼리 붙여요.</li>
+      <li>문자열은 UTF-8 바이트를 그대로 넣어요. 한글은 글자당 3바이트라 <b>JSON(UTF-8)과 차이가 거의 안 나는 구간</b>이에요. 숫자·불리언·enum·중첩 메시지가 많을수록 Protobuf가 유리해요.</li>
+      <li>proto3에서 <b>0·빈 문자열·false는 아예 전송되지 않아요</b>(implicit presence). “값이 없다”와 “0이다”를 구분해야 하면 <code>optional</code>을 붙여 presence를 명시해요.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>하위 호환 — 번호는 계약이고 이름은 그냥 별명</h2>
+
+    <p>Protobuf의 호환 규칙은 한 문장으로 줄어요. <b>“선로에는 필드 번호만 흐르므로, 번호와 와이어 타입이 같으면 상대는 못 알아봐도 무시하고 넘어간다.”</b> 그래서 아래 표가 전부 나와요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>변경</th><th>가능?</th><th>이유</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>새 필드 추가</td><td><b>O</b></td><td>모르는 번호는 unknown field로 보관만 하고 무시</td></tr>
+          <tr><td>필드 <b>이름</b> 변경</td><td><b>O</b></td><td>이름은 선로에 안 나감(JSON 출력 이름만 바뀜)</td></tr>
+          <tr><td>필드 <b>번호</b> 변경</td><td><b>X</b></td><td>상대는 옛 번호로 읽어서 값이 엉뚱한 필드에 들어감</td></tr>
+          <tr><td>필드 삭제 후 번호 <b>재사용</b></td><td><b>X</b></td><td>옛 클라이언트가 보낸 값이 새 필드로 해석됨 → <code>reserved</code>로 못 박기</td></tr>
+          <tr><td><code>int32</code> ↔ <code>int64</code> ↔ <code>uint32</code> ↔ <code>uint64</code> ↔ <code>bool</code></td><td><b>O</b></td><td>전부 wire type 0(varint) — 값 범위만 주의(음수·오버플로)</td></tr>
+          <tr><td><code>int32</code> ↔ <code>sint32</code></td><td><b>X</b></td><td>같은 wire type 0이지만 ZigZag라 <b>값이 뒤집힘</b>(가장 흔한 함정)</td></tr>
+          <tr><td><code>string</code> ↔ <code>bytes</code></td><td><b>조건부 O</b></td><td>wire type 2로 같음. 단 UTF-8이 아닌 바이트를 string으로 읽으면 깨짐</td></tr>
+          <tr><td><code>fixed32</code> ↔ <code>int32</code></td><td><b>X</b></td><td>wire type 5 ↔ 0 — 아예 다른 타입이라 파싱 실패</td></tr>
+          <tr><td>메시지 → 단일 필드 승격, <code>oneof</code> 이동</td><td>주의</td><td>번호가 겹치면 안 되고, <code>oneof</code>는 “하나만 설정” 규칙이 추가됨</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>삭제는 이렇게 남긴다</h3>
+<pre><span class="k">message</span> Order {
+  <span class="k">reserved</span> 4, 7;              <span class="c">// 이 번호는 영원히 재사용 금지</span>
+  <span class="k">reserved</span> <span class="s">"legacy_status"</span>;  <span class="c">// 이름도 예약해 JSON·코드 충돌 방지</span>
+
+  <span class="k">int32</span>  id   = 1;
+  <span class="k">string</span> name = 2;
+  <span class="k">optional</span> <span class="k">string</span> coupon = 5;  <span class="c">// "없음"과 "빈 문자열"을 구분해야 할 때</span>
+}</pre>
+
+    <ul>
+      <li><b>enum은 0번이 반드시 있어야 하고 기본값</b>이에요. 그래서 <code>UNSPECIFIED = 0;</code>을 관례적으로 첫 값에 둬요. 옛 클라이언트가 모르는 enum 값을 받으면 <b>숫자는 보존되지만 이름은 모름</b> — 이걸 <code>UNRECOGNIZED</code>로 처리해야 해요.</li>
+      <li><b>unknown field는 보존돼요.</b> 구버전 서비스가 신버전 메시지를 받아 다시 넘기면 새 필드가 살아남아요. 이 성질 덕에 <b>서비스를 하나씩 순서대로 배포</b>해도 돼요(전체 동시 배포 불필요).</li>
+      <li>JSON으로 노출될 때는 <b>필드 이름이 lowerCamelCase</b>로 바뀌고, <b>64비트 정수는 문자열로</b> 나가요(JS의 2^53 정밀도 문제 때문). REST 변환 게이트웨이에서 자주 걸리는 부분이에요.</li>
+    </ul>
+
+    <div class="note">
+      <b>면접에서 이 한 줄이 갈라요</b> — “필드 이름을 바꾸는 건 안전하고 번호를 바꾸는 건 위험합니다. 선로에는 번호만 실리기 때문입니다.” 이걸 말하면 스키마를 <b>실제로 운영해 본</b> 사람으로 들려요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">5</span>스트리밍 4종 — 어디서 깨지는지가 진짜 지식</h2>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>종류</th><th>요청 → 응답</th><th>쓰는 곳</th><th>중간 장비에서 깨지는 지점</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>Unary</b></td><td>1 → 1</td>
+            <td>일반 조회·명령. 90%는 이거</td>
+            <td>없음. REST와 동일하게 취급 가능</td>
+          </tr>
+          <tr>
+            <td><b>Server streaming</b></td><td>1 → N</td>
+            <td>대용량 결과 나눠 보내기, 진행률, 구독 피드</td>
+            <td><b>라우트 타임아웃</b>과 <b>응답 버퍼링</b>. 버퍼링하는 프록시를 만나면 첫 조각이 안 흘러나옴</td>
+          </tr>
+          <tr>
+            <td><b>Client streaming</b></td><td>N → 1</td>
+            <td>업로드, 집계, 배치 적재</td>
+            <td>요청을 끝까지 읽어야 넘기는 프록시(<code>request_timeout</code>·buffer filter)에서 죽음. <b>gRPC-Web 불가</b></td>
+          </tr>
+          <tr>
+            <td><b>Bidirectional</b></td><td>N ↔ N</td>
+            <td>실시간 대화, 채팅, 양방향 제어</td>
+            <td><b>완전 양방향 HTTP/2</b>가 필요. HTTP/1.1로 강등되는 순간 불가능. <b>gRPC-Web 불가</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>가장 흔한 장애: 15초에 스트림이 끊긴다</h3>
+    <p>Envoy 계열 게이트웨이는 라우트 <b><code>timeout</code> 기본값이 15초</b>예요. 이건 “업스트림이 응답을 <b>완전히</b> 끝낼 때까지” 기다리는 시간이라, 서버 스트리밍으로 30초짜리 피드를 보내면 <b>15초에 잘려요</b>. 해결은 두 가지를 같이 하는 거예요.</p>
+
+<pre><span class="c"># 1) 라우트 전체 타임아웃은 끈다 (스트리밍은 "끝"이 없으니까)</span>
+route:
+  timeout: 0s
+
+<span class="c"># 2) 대신 "조용한 시간"으로 끊는다 — 기본 5분</span>
+  idle_timeout: 60s          <span class="c">← 60초간 아무 프레임도 안 오면 종료</span>
+
+<span class="c"># 클라이언트가 보낸 grpc-timeout을 존중하게 하려면</span>
+  max_stream_duration:
+    grpc_timeout_header_max: 300s</pre>
+
+    <div class="note warn">
+      <b>주의</b> — <code>timeout: 0</code>은 “무한”이 아니라 “끄기”예요. 이걸 안 하고 <code>idle_timeout</code>만 두면, 정상적으로 20초 걸리는 unary 호출도 잘릴 수 있어요. <b>스트리밍 라우트만 따로</b> 떼어내는 게 정석이에요.
+    </div>
+
+    <h3>브라우저는 왜 gRPC를 직접 못 부르나</h3>
+    <p>브라우저의 <code>fetch</code>/XHR은 <b>HTTP 트레일러를 읽을 수 없어요</b>. gRPC는 결과가 트레일러(<code>grpc-status</code>)에 오니까, 브라우저에서는 성공/실패를 알 방법이 없어요. 그래서 <b>gRPC-Web</b>이 나왔고, 이건 트레일러를 <b>본문 끝의 프레임</b>으로 바꿔 실어요. 대신 <b>클라이언트 스트리밍과 양방향은 지원하지 않아요</b>. 그리고 이 변환을 해 줄 프록시(Envoy <code>grpc_web</code> 필터 등)가 반드시 필요해요. “gRPC를 웹에도 쓴다”는 말은 보통 <b>“gRPC-Web + 프록시”</b>를 뜻해요.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">6</span>gRPC에서 실제로 터지는 기본값들</h2>
+
+    <p>면접에서 “gRPC 운영해 봤나요”에 값으로 답할 수 있는 숫자들이에요. 대부분 <b>기본값을 모르면 “왜 안 되지”로 몇 시간을 쓰는</b> 종류예요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>항목</th><th>기본값</th><th>모르면 생기는 일</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>수신 메시지 최대 크기</td>
+            <td><b>4 MiB</b> (송신·수신 각각 따로)</td>
+            <td><code>RESOURCE_EXHAUSTED: received message larger than max (4194362 vs. 4194304)</code>. 한도를 올리면 <b>양쪽 다</b> 올려야 하고, 원래 답은 “1MB 넘으면 스트리밍으로 나눠 보내기”</td>
+          </tr>
+          <tr>
+            <td>서버 keepalive</td>
+            <td><code>KEEPALIVE_TIME</code> <b>2시간</b>, <code>TIMEOUT</code> <b>20초</b></td>
+            <td>LB가 유휴 연결을 5~60분에 끊는데 서버는 모른 채 다음 요청을 보내 <b>첫 요청만 실패</b>. 클라이언트 keepalive는 기본 <b>비활성</b>이라 직접 켜야 함</td>
+          </tr>
+          <tr>
+            <td>서버가 허용하는 ping 간격</td>
+            <td><code>MIN_RECV_PING_INTERVAL_WITHOUT_DATA</code> <b>5분</b>, ping strikes <b>2</b></td>
+            <td>클라이언트가 이보다 자주 ping을 보내면 <b>GOAWAY(<code>too_many_pings</code>)</b>. “keepalive 켰더니 연결이 더 자주 끊긴다”의 정체</td>
+          </tr>
+          <tr>
+            <td>재시도</td>
+            <td>기본 <b>활성</b>, 정책은 <b>없음</b>. <code>maxAttempts</code> 상한 <b>5</b>, 백오프 지터 <b>±20%</b></td>
+            <td><code>maxAttempts</code>를 정책에 안 쓰면 재시도가 안 됨. 반대로 정책 + 상위 재시도가 겹치면 <b>3×3=9배 증폭</b></td>
+          </tr>
+          <tr>
+            <td><code>grpc-timeout</code></td>
+            <td>없으면 서버는 <b>무한</b>으로 간주</td>
+            <td>프록시가 헤더를 안 넘기면 데드라인 전파가 끊겨 <b>죽은 요청이 계속 실행</b></td>
+          </tr>
+          <tr>
+            <td>동시 스트림</td>
+            <td>HTTP/2 <code>SETTINGS</code>의 <code>MAX_CONCURRENT_STREAMS</code>로 협상</td>
+            <td>한 연결에 스트림이 차면 <b>새 스트림이 큐에 쌓임</b> → p99만 튐. 연결을 여러 개 열거나 한도를 올려야 함</td>
+          </tr>
+          <tr>
+            <td>기본 포트</td>
+            <td><code>50051</code>은 <b>관례일 뿐</b> 규격 아님</td>
+            <td>방화벽 정책에 50051만 열어 두고 다른 포트로 옮겨서 통신 실패</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note ok">
+      <b>정리하면 이런 순서예요.</b> ① 크기 한도(4MiB) → ② 타임아웃(15초 라우트 / 5분 idle / 무한 데드라인) → ③ keepalive와 LB 유휴 컷 → ④ 재시도 증폭. gRPC 장애 신고의 8할이 이 네 개 안에 있어요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">7</span>API 게이트웨이 — gRPC가 특히 까다로운 이유</h2>
+
+    <p>게이트웨이가 하는 일 자체는 REST와 같아요. <b>앞단 한 곳에서</b> TLS 종료, 라우팅, 인증, 한도, 관측, 회로 차단을 처리해서 <b>서비스마다 같은 코드를 반복하지 않게</b> 하는 것. 문제는 gRPC에서 <b>“요청 단위로 보느냐, 연결 단위로 보느냐”</b>가 갈린다는 점이에요.</p>
+
+    <h3>L4로 넘기면 왜 한 파드만 바빠지나</h3>
+    <p>L4(TCP) 밸런서는 <b>연결이 열릴 때 한 번</b> 목적지를 정해요. 그런데 gRPC 클라이언트는 <b>연결 하나를 오래 잡고 그 위에 요청을 계속 얹어요</b>. 그러면 파드 4개 중 3개는 놀고 1개가 다 받아요. REST/HTTP/1.1에서는 요청마다 연결이 새로 열려서 이 문제가 잘 안 보였죠.</p>
+
+<pre><span class="c">L4 (TCP) — 연결 단위 분배</span>
+client ──[연결 1개]──▶ pod-A   <span class="c">← 이 연결의 모든 RPC가 A로</span>
+client ──[연결 2개]──▶ pod-B
+                    pod-C   <span class="c">← 아무도 안 옴</span>
+
+<span class="c">해결 A) 클라이언트 사이드 LB — headless Service의 DNS로 파드 IP를 받아 round_robin</span>
+<span class="c">해결 B) L7 gRPC 프록시(Envoy 사이드카/게이트웨이) — 스트림 단위로 분배</span></pre>
+
+    <p>그래서 gRPC를 K8s에 올리면 <b>일반 Service(ClusterIP, L4)만으로는 부족</b>하고, ① <b>headless Service + 클라이언트 사이드 LB</b>, ② <b>Envoy 사이드카가 있는 서비스 메시</b>, ③ <b>gRPC를 이해하는 L7 게이트웨이</b> 중 하나가 필요해요. 여기서 “gRPC는 L7 밸런싱이 필요하다”는 말이 나와요.</p>
+
+    <h3>트랜스코딩 — proto 하나로 REST와 gRPC를 동시에</h3>
+    <p>외부에는 REST/JSON을 열고 내부는 gRPC로 두려면, <b>같은 <code>.proto</code>에 HTTP 매핑을 얹고</b> 게이트웨이가 변환하게 해요. grpc-gateway(Go)나 Envoy의 <code>grpc_json_transcoder</code>가 이걸 해요.</p>
+
+<pre><span class="k">import</span> <span class="s">"google/api/annotations.proto"</span>;
+
+<span class="k">service</span> OrderService {
+  <span class="k">rpc</span> GetOrder(GetOrderRequest) <span class="k">returns</span> (Order) {
+    <span class="k">option</span> (google.api.http) = { get: <span class="s">"/v1/orders/{id}"</span> };
+  }
+  <span class="k">rpc</span> CreateOrder(CreateOrderRequest) <span class="k">returns</span> (Order) {
+    <span class="k">option</span> (google.api.http) = {
+      post: <span class="s">"/v1/orders"</span>
+      body: <span class="s">"*"</span>
+    };
+  }
+}</pre>
+
+<pre><span class="c"># Envoy 쪽 — 디스크립터 셋이 필요하다 (리플렉션 없이 스키마를 알아야 변환 가능)</span>
+<span class="c">#   protoc --include_imports --descriptor_set_out=orders.pb orders.proto</span>
+http_filters:
+  - name: envoy.filters.http.grpc_json_transcoder
+    typed_config:
+      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_json_transcoder.v3.GrpcJsonTranscoder
+      proto_descriptor: <span class="s">"/etc/envoy/orders.pb"</span>
+      services: [<span class="s">"shop.v1.OrderService"</span>]
+  - name: envoy.filters.http.router</pre>
+
+    <h3>상태코드가 두 세계를 오갈 때</h3>
+    <p>트랜스코딩 게이트웨이는 <code>grpc-status</code>를 HTTP 상태로 바꿔서 외부에 내보내요. 이 표를 외우고 있으면 “왜 우리 API가 400이 아니라 500을 주지?”를 바로 설명할 수 있어요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>gRPC</th><th>코드</th><th>HTTP</th><th>언제</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>OK</td><td>0</td><td>200</td><td>성공</td></tr>
+          <tr><td>INVALID_ARGUMENT</td><td>3</td><td>400</td><td>요청 형식이 잘못됨(재시도 무의미)</td></tr>
+          <tr><td>DEADLINE_EXCEEDED</td><td>4</td><td>504</td><td>예산 초과</td></tr>
+          <tr><td>NOT_FOUND</td><td>5</td><td>404</td><td>대상 없음</td></tr>
+          <tr><td>ALREADY_EXISTS</td><td>6</td><td>409</td><td>이미 존재</td></tr>
+          <tr><td>PERMISSION_DENIED</td><td>7</td><td>403</td><td>권한 없음(누구인지는 앎)</td></tr>
+          <tr><td>RESOURCE_EXHAUSTED</td><td>8</td><td>429</td><td>한도·용량·크기 초과</td></tr>
+          <tr><td>FAILED_PRECONDITION</td><td>9</td><td>400</td><td>상태가 안 맞음(재시도 전에 고쳐야 함)</td></tr>
+          <tr><td>ABORTED</td><td>10</td><td>409</td><td>동시성 충돌 → 상위에서 재시도</td></tr>
+          <tr><td>UNIMPLEMENTED</td><td>12</td><td>501</td><td>메서드 없음(배포 불일치 신호)</td></tr>
+          <tr><td>INTERNAL</td><td>13</td><td>500</td><td>서버 버그</td></tr>
+          <tr><td>UNAVAILABLE</td><td>14</td><td>503</td><td>일시적 불가 → 재시도 대상</td></tr>
+          <tr><td>UNAUTHENTICATED</td><td>16</td><td>401</td><td>인증 정보 없음·무효</td></tr>
+          <tr><td>CANCELLED</td><td>1</td><td>499</td><td>클라이언트가 취소(비표준 코드)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <b>면접 포인트</b> — gRPC에서 <b>재시도해도 되는 코드</b>는 <code>UNAVAILABLE</code>(14), <code>ABORTED</code>(10), <code>RESOURCE_EXHAUSTED</code>(8, 한도일 때만) 정도예요. <code>INVALID_ARGUMENT</code>·<code>FAILED_PRECONDITION</code>은 몇 번을 재시도해도 같은 결과예요. 그래서 gRPC 재시도 정책의 <code>retryableStatusCodes</code>에는 <b>이 코드들만</b> 넣어요 — REST에서 “5xx 전부 재시도”보다 훨씬 정확해요.
+    </div>
+
+    <h3>게이트웨이에 거는 회로 차단 — 두 장치를 구분해서</h3>
+    <div class="kv">
+      <div class="row"><b>서킷 브레이커</b> — 클러스터 단위 <b>동시성 상한</b>. Envoy 기본값은 <code>max_connections</code>·<code>max_pending_requests</code>·<code>max_requests</code> 각 <b>1024</b>, <code>max_retries</code> <b>3</b>이에요. 넘으면 <code>503</code>으로 즉시 돌려보내 <b>큐가 무한정 쌓이는 것을</b> 막아요.</div>
+      <div class="row"><b>아웃라이어 검출</b> — <b>개별 인스턴스</b>를 뽑는 장치. 연속 5xx <b>5회</b>, 확인 간격 <b>10초</b>, 기본 축출 시간 <b>30초</b>, 최대 축출 비율 <b>10%</b>가 기본값이에요. 10%를 넘으면 더 못 뽑아서, <b>전체가 나쁠 때는 아무도 안 뽑히는</b> 동작이 돼요(이게 의도된 안전장치예요).</div>
+      <div class="row"><b>gRPC에서의 함정</b> — 아웃라이어 검출은 기본적으로 <b>HTTP 5xx</b>를 봐요. gRPC 실패는 200 + <code>grpc-status</code>라서 <b>그냥은 안 잡혀요</b>. Envoy에서 gRPC 상태를 5xx로 매핑하도록 설정하지 않으면, 죽은 파드가 계속 트래픽을 받아요.</div>
+    </div>
+
+    <h3>게이트웨이에서 꼭 확인할 것 (gRPC 체크리스트)</h3>
+    <ul>
+      <li><b>HTTP/2가 끝까지 유지되는가</b> — 중간에 HTTP/1.1로 강등되는 구간이 있으면 스트리밍은 끝장이에요. <code>h2c</code>(평문 HTTP/2) 정책도 앞뒤로 맞춰야 해요.</li>
+      <li><b>트레일러가 통과하는가</b> — <code>grpc-status</code>가 사라지면 클라이언트는 “성공”으로 오해해요.</li>
+      <li><b>요청/응답 버퍼링을 끄는가</b> — 버퍼링 프록시는 스트리밍을 “다 모은 뒤 한 번에” 바꿔 버려요.</li>
+      <li><b>인증은 한 곳에서</b> — JWT 검증(어제 주제)을 게이트웨이에서 하고, 서비스에는 <b>검증된 사용자 정보만 메타데이터로</b> 넘겨요. 서비스마다 JWKS를 받게 하면 키 로테이션 때 전부 손봐야 해요.</li>
+      <li><b>한도는 메서드 단위로</b> — <code>/shop.v1.OrderService/CreateOrder</code>는 분당 10회, 조회는 600회처럼 <b>경로가 이미 의미 단위</b>라 REST보다 세밀하게 걸 수 있어요.</li>
+      <li><b>관측은 상태코드가 아니라 <code>grpc-status</code>로</b> — 에러율·재시도율·<code>DEADLINE_EXCEEDED</code> 비율을 봐야 해요. HTTP 200만 세면 전부 초록불이에요.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="num">8</span>면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>내부 서비스 통신에 gRPC를 쓰셨다면, HTTP/JSON 대신 왜 골랐고 어떤 문제가 생겼나요?</summary>
+      <div class="body">
+        <ol>
+          <li><b>고른 이유를 셋으로 나눈다</b> — ① <code>.proto</code>가 계약이라 <b>클라이언트 코드가 자동 생성</b>되고 스펙과 구현이 어긋나지 않아요. ② 와이어가 이진이라 <b>파싱 비용과 본문 크기</b>가 줄어요. ③ HTTP/2 스트림이라 <b>스트리밍과 데드라인 전파</b>가 언어 차원에서 돼요. “빠르다”만 말하면 얕아 보여요.</li>
+          <li><b>크기는 과장하지 않는다</b> — 실측하면 JSON이 1.8~3배 정도고, 양쪽 압축하면 차이가 확 줄어요. 진짜 이득은 <b>왕복 횟수와 역직렬화 CPU</b>예요. 이렇게 말하면 실측해 본 사람으로 들려요.</li>
+          <li><b>문제를 구체적으로 말한다</b> — 첫째, <b>L4 LB에서 연결 하나가 파드 하나에 고정</b>돼서 부하가 쏠려요. headless Service + <code>round_robin</code>이나 Envoy 사이드카로 스트림 단위 분배를 해야 했어요. 둘째, <b>라우트 타임아웃 15초</b>에 서버 스트리밍이 잘려서 <code>timeout: 0s</code> + <code>idle_timeout</code>으로 바꿨어요. 셋째, <b>브라우저는 트레일러를 못 읽어서</b> gRPC-Web 프록시가 필요했고, 양방향은 포기했어요.</li>
+          <li><b>한도와 기본값을 안다는 걸 보여준다</b> — 수신 메시지 <b>4MiB</b>에 걸려 <code>RESOURCE_EXHAUSTED</code>가 났고, 답은 한도 올리기가 아니라 <b>서버 스트리밍으로 나누기</b>였어요. keepalive 기본이 서버 2시간·클라이언트 비활성이라 <b>LB 유휴 컷에서 첫 요청이 실패</b>했고요.</li>
+          <li><b>안 쓴 곳도 말한다</b> — 외부 공개 API와 브라우저 직접 호출은 REST/JSON으로 남기고, 게이트웨이에서 <b>트랜스코딩</b>으로 하나의 proto에서 둘을 뽑았어요. 만능이 아니라는 판단이 드러나야 해요.</li>
+        </ol>
+        <div class="closing">한 줄로 — “계약·이진·스트림 셋을 얻고, 대신 로드밸런싱과 브라우저 호환을 잃었습니다. 그 손실을 게이트웨이에서 메웠습니다.”</div>
+      </div>
+    </details>
+
+    <details>
+      <summary>Protobuf 스키마를 바꿔 배포해야 합니다. 어떤 변경이 안전하고 어떤 변경이 사고를 내나요?</summary>
+      <div class="body">
+        <ol>
+          <li><b>원리를 먼저</b> — 선로에는 <b>필드 번호와 와이어 타입</b>만 실리고 이름은 안 실려요. 그래서 <b>번호가 계약</b>이고 이름은 별명이에요. 이 한 줄에서 아래 규칙이 전부 따라 나와요.</li>
+          <li><b>안전한 것</b> — 새 필드 추가, 필드 <b>이름</b> 변경, <code>int32↔int64↔uint32↔uint64↔bool</code> 교체(모두 wire type 0). 모르는 필드는 <b>unknown field로 보존</b>되니 서비스를 하나씩 순서대로 배포해도 돼요.</li>
+          <li><b>위험한 것</b> — 필드 <b>번호 변경</b>(값이 엉뚱한 필드로 들어감), 삭제한 번호의 <b>재사용</b>, <code>int32↔sint32</code>(같은 wire type인데 <b>ZigZag</b>라 값이 뒤집힘), <code>fixed32↔int32</code>(wire type이 5↔0이라 파싱 실패).</li>
+          <li><b>삭제는 <code>reserved</code>로 봉인</b> — 번호와 이름을 <code>reserved</code>에 넣어 재사용을 컴파일 단계에서 막아요. 사람이 지키는 규칙이 아니라 <b>도구가 막는 규칙</b>으로 만들어야 해요.</li>
+          <li><b>presence와 enum</b> — proto3는 0·빈 문자열이 전송되지 않아 “없음”과 “0”이 구분되지 않아요. 구분이 필요하면 <code>optional</code>. enum은 <b>0번이 기본값</b>이라 <code>UNSPECIFIED = 0</code>을 두고, 모르는 값은 <code>UNRECOGNIZED</code>로 처리해요.</li>
+          <li><b>검증 절차를 말한다</b> — <code>protoc</code>로 예전·새 스키마를 함께 컴파일하고, <b>구버전 클라이언트로 신버전 서버를 호출하는 통합 테스트</b>를 CI에 넣어요. “조심하겠습니다”보다 이게 답이에요.</li>
+        </ol>
+        <div class="closing">면접에서 갈리는 지점은 “번호를 바꾸면 안 된다”를 아는 게 아니라, <b>왜 안 되는지(선로에 이름이 없어서)</b>와 <b>재사용을 도구로 막는 법(reserved)</b>까지 말하느냐예요.</div>
+      </div>
+    </details>
+  </section>
+
+  <section class="review">
+    <h2><span class="num">✓</span>어제(12/02) 복습 한 줄</h2>
+    <p style="margin-bottom:0;">어제는 <b>API 설계와 인증·인가</b>였어요 — JWT는 <code>Header.Payload.Signature</code>의 base64url 세 덩어리이고 <b>payload는 암호화가 아니라 인코딩</b>이라 비밀은 못 넣으며, Stateless JWT의 <b>즉시 폐기는 구조적으로 불가능</b>해서 짧은 <code>exp</code>(5~15분) + Redis <code>jti</code> 블랙리스트 + 사용자 단위 <code>revoked_after</code>로 <b>폐기 경로만</b> 상태를 갖는다는 얘기였죠. 그리고 Idempotency Key는 재시도를 막는 게 아니라 <b>재시도의 결과를 한 번으로 접는</b> 장치였고요.</p>
+    <p class="q">확인 질문 — gRPC는 <b>재시도가 기본으로 켜져 있고</b> 정책만 주면 자동으로 다시 보내요. 어제의 “멱등 키” 관점에서 보면, gRPC 재시도를 켜는 순간 <b>서버가 반드시 갖춰야 하는 것</b>은 무엇일까요?</p>
+  </section>
+
+  <footer>
+    다음 회차 · 검색 엔진과 역인덱스(Elasticsearch·BM25·샤딩)<br>
+    백엔드 핵심 리포트 21일차 · 2026-12-03
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "terms": [
     {
       "term": "DNS",
@@ -2814,6 +2814,283 @@
         {
           "lessonId": "api-auth-idempotency-ratelimit",
           "step": 8
+        }
+      ]
+    },
+    {
+      "term": "JSON 본문",
+      "aliases": [
+        "JSON payload",
+        "텍스트 본문"
+      ],
+      "shortDef": "필드 이름과 구두점을 그대로 담는 텍스트 요청 본문",
+      "detail": "값보다 이름이 더 많은 경우가 많다. 같은 데이터를 보내도 본문이 커지고, 받는 쪽은 매번 문자를 해석해야 한다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "Protobuf",
+      "aliases": [
+        "protocol buffers",
+        "프로토버프"
+      ],
+      "shortDef": "필드 번호와 이진 값으로 직렬화하는 스키마 형식",
+      "detail": "필드 이름은 스키마에만 있고 선로에는 번호와 값만 흐른다. 그래서 이름을 바꾸는 건 안전하고 번호를 바꾸는 건 위험하다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 2
+        },
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "태그 (tag)",
+      "aliases": [
+        "field tag",
+        "필드 태그"
+      ],
+      "shortDef": "필드 번호와 와이어 타입을 한 숫자로 묶은 머리",
+      "detail": "(필드번호 << 3 | wire_type)으로 계산한다. 1~15번은 1바이트, 16~2047번은 2바이트가 된다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "varint",
+      "aliases": [
+        "가변 길이 정수"
+      ],
+      "shortDef": "7비트씩 나눠 작은 숫자를 짧게 쓰는 정수 인코딩",
+      "detail": "최상위 비트가 1이면 다음 바이트로 이어진다. 작은 값은 1바이트, 음수는 10바이트가 되므로 sint(ZigZag)를 따로 둔다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "길이 프리픽스",
+      "aliases": [
+        "5바이트 머리",
+        "length prefix"
+      ],
+      "shortDef": "메시지 앞에 붙는 1바이트 압축 플래그와 4바이트 길이",
+      "detail": "HTTP/2 DATA 프레임에는 메시지 경계가 없어서 이 머리로 경계를 만든다. 서버 스트리밍에서는 메시지마다 반복된다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 2
+        },
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "grpc-status",
+      "aliases": [
+        "grpc status",
+        "트레일러"
+      ],
+      "shortDef": "gRPC 결과를 담는 트레일러 헤더",
+      "detail": "0이 성공이고 나머지는 17종의 상태 코드다. HTTP 상태가 200이어도 실패일 수 있어 모니터링이 이 값을 봐야 한다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 3
+        },
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "필드 번호",
+      "aliases": [
+        "field number"
+      ],
+      "shortDef": "Protobuf에서 필드를 식별하는 스키마상의 계약",
+      "detail": "선로에는 이름이 아니라 번호가 흐르므로 번호가 곧 계약이다. 삭제한 번호를 재사용하면 옛 메시지가 새 필드로 읽힌다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 3
+        },
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "unknown field",
+      "aliases": [
+        "미지 필드"
+      ],
+      "shortDef": "스키마에 없는 번호로 도착한 값을 보존해 두는 자리",
+      "detail": "모르는 필드를 버리지 않고 들고 있어서, 서비스를 하나씩 순서대로 배포해도 새 필드가 살아남는다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "reserved",
+      "aliases": [],
+      "shortDef": "지운 필드의 번호와 이름을 재사용 금지로 잠그는 선언",
+      "detail": "사람이 지키는 규칙이 아니라 컴파일 단계에서 막히는 규칙으로 만든다. 삭제 배포 때 반드시 함께 넣는다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "4MiB 수신 한도",
+      "aliases": [
+        "max_receive_message_length",
+        "메시지 크기 한도"
+      ],
+      "shortDef": "gRPC가 한 메시지로 받아 주는 기본 최대 크기",
+      "detail": "송신과 수신이 각각 4MiB다. 넘기면 RESOURCE_EXHAUSTED가 나고, 한도를 올리는 대신 스트리밍으로 나누는 것이 답이다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "RESOURCE_EXHAUSTED",
+      "aliases": [
+        "resource exhausted",
+        "상태 코드 8"
+      ],
+      "shortDef": "자원·한도가 바닥났다는 gRPC 상태(8)",
+      "detail": "메시지 크기 초과, 동시 스트림 초과, 사용량 한도에서 나온다. HTTP로는 429에 해당한다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "서버 스트리밍",
+      "aliases": [
+        "server streaming"
+      ],
+      "shortDef": "요청 1건에 응답을 여러 메시지로 흘려보내는 방식",
+      "detail": "큰 응답을 한 덩어리로 만들지 않아 메모리와 첫 응답 시간이 모두 좋아진다. 대신 라우트 타임아웃을 꺼야 한다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "라우트 타임아웃",
+      "aliases": [
+        "route timeout"
+      ],
+      "shortDef": "게이트웨이가 업스트림 응답 완료를 기다리는 시간",
+      "detail": "기본 15초라 서버 스트리밍이 중간에 잘린다. timeout을 끄고 idle_timeout으로 조용한 시간을 관리한다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "L4 밸런싱",
+      "aliases": [
+        "L4 로드밸런싱",
+        "TCP 밸런싱"
+      ],
+      "shortDef": "IP와 포트만 보고 연결을 나눠 주는 분배",
+      "detail": "연결이 열릴 때 한 번만 목적지를 정한다. gRPC처럼 연결을 오래 잡으면 한 파드로 트래픽이 쏠린다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "스트림 단위 분배",
+      "aliases": [
+        "L7 밸런싱",
+        "per-stream"
+      ],
+      "shortDef": "HTTP/2 스트림 하나하나를 보고 목적지를 고르는 분배",
+      "detail": "L7 gRPC 프록시가 이렇게 한다. 사이드카가 없으면 클라이언트가 직접 파드를 골라 같은 효과를 낸다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "headless Service",
+      "aliases": [
+        "헤드리스 서비스"
+      ],
+      "shortDef": "클러스터 IP 없이 파드 주소를 DNS로 알려 주는 서비스",
+      "detail": "클라이언트가 파드 IP 목록을 받아 round_robin으로 직접 고른다. L4 한 곳에 연결이 묶이는 문제를 피한다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "트랜스코딩",
+      "aliases": [
+        "grpc_json_transcoder",
+        "transcoding"
+      ],
+      "shortDef": "같은 스키마에서 REST/JSON과 gRPC를 함께 뽑아 주는 변환",
+      "detail": "게이트웨이가 JSON 요청을 gRPC 메시지로, grpc-status를 HTTP 상태로 바꾼다. 디스크립터 셋이 필요하다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "google.api.http",
+      "aliases": [
+        "http annotation",
+        "REST 매핑"
+      ],
+      "shortDef": "proto에 REST 경로와 메서드를 적어 두는 옵션",
+      "detail": "get: \"/v1/orders/{id}\"처럼 적으면 게이트웨이가 그 경로를 gRPC 메서드로 연결한다.",
+      "lessons": [
+        {
+          "lessonId": "grpc-protobuf-api-gateway",
+          "step": 9
         }
       ]
     },
