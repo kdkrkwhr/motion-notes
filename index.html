@@ -7,7 +7,7 @@
 <meta name="description" content="Motion Notes — 패킷이 흐르고 수치가 변하는 인터랙티브 레슨 뷰어. 패킷이 흐르고 수치가 변하는 애니메이션 다이어그램으로 시스템을 단계별로 배웁니다." />
 <meta name="color-scheme" content="dark light" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Cpath d='M24 18l24 14-24 14z' fill='%234cc9f0'/%3E%3C/svg%3E" />
-<link rel="stylesheet" href="viewer/styles.css?v=18" />
+<link rel="stylesheet" href="viewer/styles.css?v=19" />
 </head>
 <body>
 <div class="app" id="app">
@@ -21,13 +21,13 @@
       </span>
     </a>
     <div class="topbar-right">
-      <button type="button" class="reference-btn" id="reports-btn" aria-label="데일리 리포트 열기" title="데일리 리포트 (D)" aria-haspopup="dialog" aria-controls="report-view" hidden>
+      <button type="button" class="reference-btn" id="reports-btn" aria-label="데일리 리포트 열기" title="데일리 리포트" aria-haspopup="dialog" aria-controls="report-view" hidden>
         <span aria-hidden="true">📋</span><span class="gb-text">데일리 리포트</span>
       </button>
-      <button class="reference-btn" id="glossary-btn" aria-label="용어 사전 열기" title="용어 사전 (G)" aria-haspopup="dialog">
+      <button class="reference-btn" id="glossary-btn" aria-label="용어 사전 열기" title="용어 사전" aria-haspopup="dialog">
         <span aria-hidden="true">📖</span><span class="gb-text">용어 사전</span>
       </button>
-      <button class="icon-btn" id="theme-btn" aria-label="라이트/다크 테마 전환" title="테마 전환 (T)">
+      <button class="icon-btn" id="theme-btn" aria-label="라이트/다크 테마 전환" title="테마 전환">
         <span id="theme-icon" aria-hidden="true">☀</span>
       </button>
     </div>
@@ -44,17 +44,6 @@
         <button type="button" data-track="technology" aria-pressed="false" aria-controls="lesson-nav">기술 도감</button>
       </div>
       <nav class="lesson-nav" id="lesson-nav" aria-label="레슨 목록"></nav>
-      <div class="shortcut-hint" aria-label="키보드 단축키">
-        <p class="shortcut-kicker">SHORTCUTS</p>
-        <dl>
-          <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>이전 / 다음</dd></div>
-          <div><dt><kbd>Space</kbd></dt><dd>자동 재생</dd></div>
-          <div><dt><kbd>G</kbd></dt><dd>용어 사전</dd></div>
-          <div><dt><kbd>D</kbd></dt><dd>데일리 리포트</dd></div>
-          <div><dt><kbd>T</kbd></dt><dd>테마 전환</dd></div>
-          <div><dt><kbd>R</kbd></dt><dd>처음으로</dd></div>
-        </dl>
-      </div>
       <a class="brand-credit" href="https://github.com/kdkrkwhr/motion-notes/blob/main/docs/brand-assets.md" target="_blank" rel="noopener noreferrer">로고·상표 출처 ↗</a>
     </aside>
     <div class="scrim" id="scrim" hidden></div>
@@ -75,13 +64,13 @@
 
       <div class="metric-row" id="metric-row" aria-live="polite"></div>
 
-      <div class="stage-card">
-        <div class="view-picker" id="view-picker" hidden>
-          <div class="view-toggle" role="group" aria-label="다이어그램 보기 방식">
-            <button type="button" data-view="2d" aria-pressed="false">2D</button>
-            <button type="button" data-view="3d" aria-pressed="true">3D</button>
-          </div>
+      <div class="view-picker" id="view-picker" hidden>
+        <div class="view-toggle" role="group" aria-label="구조 보기" aria-controls="stage">
+          <button type="button" data-view="2d" aria-pressed="false">전체 구조</button>
+          <button type="button" data-view="3d" aria-pressed="true">단계별 구조</button>
         </div>
+      </div>
+      <div class="stage-card">
         <div class="stage-grid" aria-hidden="true"></div>
         <svg id="stage" viewBox="0 0 1400 760" role="img" aria-label="레슨 다이어그램"></svg>
         <div class="stage-empty" id="stage-empty" hidden></div>
@@ -143,7 +132,7 @@
       <button type="button" class="report-act" id="report-doc-btn" aria-pressed="true">📝 요약</button>
       <button type="button" class="report-act" id="report-html-btn" aria-pressed="false">📄 HTML 리포트</button>
       <a class="report-act" id="report-open" target="_blank" rel="noopener noreferrer" hidden>↗ 새 탭</a>
-      <button type="button" class="report-act primary" id="report-lesson-btn">▶ 3D 레슨</button>
+      <button type="button" class="report-act primary" id="report-lesson-btn">▶ 단계별 구조</button>
     </div>
   </div>
   <div class="report-body">
@@ -177,6 +166,6 @@
 <noscript><p class="noscript">이 뷰어는 JavaScript가 필요합니다. <code>scripts/build_standalone.py</code>로 만든 단일 HTML도 같은 요구사항을 가집니다.</p></noscript>
 <script src="viewer/atlas-visuals.js?v=5" defer></script>
 <script src="viewer/isometric.js?v=27" defer></script>
-<script src="viewer/app.js?v=27" defer></script>
+<script src="viewer/app.js?v=28" defer></script>
 </body>
 </html>

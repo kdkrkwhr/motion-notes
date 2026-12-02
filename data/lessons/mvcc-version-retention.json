@@ -15,8 +15,8 @@
     "nodes": [
       { "id": "reader", "label": "가격 조회", "icon": "user", "x": 70, "y": 120 },
       { "id": "writer", "label": "가격 수정", "icon": "server", "x": 70, "y": 370 },
-      { "id": "pg", "label": "PG 행 버전", "icon": "table", "x": 405, "y": 120 },
-      { "id": "mysql", "label": "InnoDB 행", "icon": "database", "x": 405, "y": 370 },
+      { "id": "pg", "label": "PG 행 버전", "sub": "PostgreSQL", "icon": "table", "x": 405, "y": 120 },
+      { "id": "mysql", "label": "InnoDB 행", "sub": "MySQL · InnoDB", "icon": "database", "x": 405, "y": 370 },
       { "id": "undo", "label": "Undo 로그", "icon": "tray", "x": 765, "y": 370 },
       { "id": "clean", "label": "버전 정리", "icon": "refresh", "x": 770, "y": 120 }
     ],

@@ -11,10 +11,10 @@
   var STORE_KEY = "ils.progress.v1";
   var THEME_KEY = "ils.theme.v1";
   var VIEW_KEY = "ils.view.v1";
-  var iso = null, isoOn = false, viewMode = "3d";
+  var iso = null, isoOn = false, isoFrame = 0, viewMode = "3d";
   var sidebarTrack = "design", chapterOpen = new Map();
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "19"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "20"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -68,12 +68,10 @@
     timeline: [],
     playing: false,
     autoplayStart: 0,
-    dots: [],
     metricShown: {},
     metricEls: {},
     cache: {},
     embedded: false,
-    lastTs: 0,
     glossary: null,
     glossaryIndex: {},
     glossaryReturn: null,
@@ -240,6 +238,7 @@
       state.step = timelineIndex(startStep);
       state.metricShown = {};
       state.metricEls = {};
+      els.metricRow.hidden = true;
       els.loading.classList.add("hidden");
       els.loading.setAttribute("aria-hidden", "true");
       renderLessonMeta();
@@ -392,15 +391,9 @@
     return clamp(numberedIndex + (state.lesson.opening ? 1 : 0), 0, state.timeline.length - 1);
   }
 
-  function renderStep(rebuildMetrics) {
+  function renderStep(isNewLesson) {
     var step = currentStep();
-    var wasOpening = els.metricRow.hidden;
-    els.metricRow.hidden = step.n === 0;
-    if (!els.metricRow.hidden) {
-      if (rebuildMetrics || wasOpening) renderMetricCards();
-      else updateMetrics();
-    }
-    renderCurrentStage(!rebuildMetrics);
+    renderCurrentStage(!isNewLesson);
     renderInfo(step);
     renderStepTerms(step);
     renderDots();
@@ -499,7 +492,7 @@
   }
 
   // 엣지 라벨이 노드 상자에 가리지 않도록 경로 위 후보 지점을 훑어 빈 자리를 고른다.
-  function placeEdgeLabel(geo, label, byId, W, H) {
+  function placeEdgeLabel(geo, label, byId, W, H, labelBounds) {
     var width = 0;
     Array.from(String(label)).forEach(function (ch) {
       width += /[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 13 : 7.2;
@@ -509,6 +502,7 @@
       var n = byId[k], s = nodeSize(n);
       return { l: num(n.x) - pad, r: num(n.x) + s.w + pad, t: num(n.y) - pad, b: num(n.y) + s.h + pad };
     });
+    if (labelBounds) boxes = boxes.concat(labelBounds);
     var ts = [0.5, 0.44, 0.56, 0.38, 0.62, 0.3, 0.7, 0.24, 0.76];
     // 위/아래뿐 아니라 좌우로도 물러나며 빈자리를 찾는다 (짧은 엣지가 많은 3D 장면용)
     var offs = [[0, 0], [0, -17], [0, 17], [-22, 0], [22, 0], [0, -28], [0, 28], [-34, 0], [34, 0],
@@ -520,14 +514,17 @@
         var p = bezierPoint(geo, ts[i]);
         var x = p.x + offs[j][0], y = p.y + offs[j][1];
         var half = width / 2;
-        if (x - half < 4 || x + half > W - 4) continue;
+        if (x - half < 4 || x + half > W - 4 || y < 14 || y + 4 > H) continue;
         var hit = false;
         for (var k = 0; k < boxes.length; k++) {
           var b = boxes[k];
           if (x - half < b.r && b.l < x + half && y - 12 < b.b && b.t < y + 4) { hit = true; break; }
         }
         if (!first) first = { x: x, y: y };
-        if (!hit) return { x: x, y: y };
+        if (!hit) {
+          if (labelBounds) labelBounds.push({ l: x - half - pad, r: x + half + pad, t: y - 15, b: y + 6 });
+          return { x: x, y: y };
+        }
       }
     }
     return first || { x: geo.lx, y: geo.ly };
@@ -558,45 +555,6 @@
     return [chars.slice(0, mid).join(""), chars.slice(mid).join("")];
   }
 
-  function calloutFor(node, text, tone) {
-    var chars = Array.from(String(text));
-    var lines = [String(text)];
-    if (chars.length > 18) {
-      var mid = chars.length / 2, best = -1;
-      for (var i = 0; i < chars.length; i++) {
-        if (chars[i] === " " && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
-      }
-      var cut = best > 2 ? best : Math.ceil(chars.length / 2);
-      lines = [chars.slice(0, cut).join("").trim(), chars.slice(cut).join("").trim()];
-    }
-    var maxLen = lines.reduce(function (m, l) { return Math.max(m, Array.from(l).length); }, 0);
-    var w = clamp(maxLen * 13 + 26, 120, 320);
-    var h = lines.length === 2 ? 52 : 32;
-    var nx = nodeCenter(node);
-    var x = clamp(nx.x - w / 2, 8, 2400 - w - 8);
-    var y = nx.top - h - 12;
-    if (y < 8) y = nx.top + nx.h + 12;
-    var out = '<g class="callout callout-' + esc(tone || "accent") + '">';
-    out += '<rect class="callout-box" x="' + r2(x) + '" y="' + r2(y) + '" width="' + w + '" height="' + h + '" rx="9" stroke-width="1.2"/>';
-    lines.forEach(function (line, i) {
-      out += '<text class="callout-text" x="' + r2(x + w / 2) + '" y="' + r2(y + (lines.length === 2 ? 21 + i * 18 : 21)) + '" text-anchor="middle">' + esc(line) + "</text>";
-    });
-    out += "</g>";
-    return out;
-  }
-
-  var MARKERS = "";
-
-  function buildMarkers() {
-    var colors = { idle: "var(--border-strong)", active: "var(--accent)", ok: "var(--ok)", warn: "var(--warn)", error: "var(--error)" };
-    var out = "";
-    Object.keys(colors).forEach(function (k) {
-      out += '<marker id="arrow-' + k + '" viewBox="0 0 8 8" refX="6.2" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="strokeWidth">' +
-        '<path d="M0.6 0.8 L7 4 L0.6 7.2 Z" style="fill:' + colors[k] + '"/></marker>';
-    });
-    MARKERS = out;
-  }
-
   function renderCurrentStage(transition) {
     var step = currentStep();
     var opening = step.n === 0 ? state.lesson.opening : null;
@@ -607,17 +565,27 @@
       button.setAttribute("aria-pressed", String(button.dataset.view === viewMode));
     });
     var enable = available && viewMode === "3d";
+    var hadMetrics = !els.metricRow.hidden;
+    els.metricRow.hidden = !enable || step.n === 0;
+    if (!els.metricRow.hidden) {
+      if (!hadMetrics) renderMetricCards();
+      else if (transition) updateMetrics();
+    }
     els.stage.parentElement.classList.toggle("isometric", !!enable);
     if (!enable) {
-      if (isoOn) iso.clear();
+      if (isoOn) {
+        window.cancelAnimationFrame(isoFrame);
+        iso.clear();
+      }
       isoOn = false;
-      renderStage(stageLesson, step, opening);
+      renderOverview(state.lesson, step);
       return;
     }
-    state.dots = [];
+    delete els.stage.dataset.overviewLesson;
     els.stageEmpty.hidden = true;
-    els.stage.setAttribute("aria-label", state.lesson.title + " — " + currentStep().title + " · 3D");
+    els.stage.setAttribute("aria-label", state.lesson.title + " — " + step.title + " · 단계별 구조");
     iso.render(stageLesson, step, step.n - 1, !!transition && isoOn, opening);
+    if (!isoOn) isoFrame = window.requestAnimationFrame(animate);
     isoOn = true;
   }
 
@@ -632,7 +600,31 @@
       '<text class="opening-signal" x="' + x + '" y="' + (bottom + 25) + '" font-size="' + (isIso ? 18 : 22) + '">' + esc(signal) + '</text></g>';
   }
 
-  function renderStage(lesson, step, opening) {
+  function renderOverview(lesson, step) {
+    if (els.stage.dataset.overviewLesson !== lesson.id) {
+      drawOverview(lesson);
+      els.stage.dataset.overviewLesson = lesson.id;
+    }
+    // The prologue has its own actors and routes, outside the main topology.
+    var routes = new Set(step.n ? (step.packets || []).map(function (p) { return p.edge; }) : []);
+    var focus = new Set(step.n ? step.highlights : []);
+    lesson.stage.edges.forEach(function (edge) {
+      if (routes.has(edge.id)) {
+        focus.add(edge.from);
+        focus.add(edge.to);
+      }
+    });
+    $all("[data-edge]", els.stage).forEach(function (el) {
+      el.classList.toggle("current", routes.has(el.dataset.edge));
+    });
+    $all("[data-node]", els.stage).forEach(function (el) {
+      el.classList.toggle("current", focus.has(el.dataset.node));
+    });
+    els.stage.setAttribute("aria-label", lesson.title + " · 전체 구조 · " + step.title);
+    els.stageEmpty.hidden = true;
+  }
+
+  function drawOverview(lesson) {
     var stage = lesson.stage || {};
     var nodes = stage.nodes || [];
     var edges = stage.edges || [];
@@ -641,167 +633,59 @@
 
     var W = num(stage.width, 1400), H = num(stage.height, 760);
     els.stage.setAttribute("viewBox", "0 0 " + W + " " + H);
-    els.stage.setAttribute("aria-label", lesson.title + " — " + step.title);
+    var labelBounds = [];
+    var svg = '<defs><marker id="overview-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">' +
+      '<path d="M0 0L8 4L0 8Z" fill="context-stroke"/></marker></defs>';
 
-    var nodeStates = step.nodes || {};
-    var edgeStates = step.edges || {};
-    var highlights = step.highlights || [];
-
-    var svg = "";
-    svg += "<defs>" + MARKERS + "</defs>";
-
-    /* edges (라벨은 패킷 위에 다시 그린다) */
     var labelLayer = "";
     svg += '<g class="edge-layer">';
     edges.forEach(function (edge) {
       var geo = edgeGeometry(edge, byId);
       if (!geo) return;
-      var st = edgeStates[edge.id] || "idle";
-      svg += '<g class="edge e-' + st + '" data-edge-group="' + esc(edge.id) + '">';
-      svg += '<path class="edge-path' + (edge.dashed || edge.kind === "error" ? " dash" : "") + '" data-edge="' + esc(edge.id) + '" d="' + geo.d + '" marker-end="url(#arrow-' + st + ')"/>';
-      svg += "</g>";
+      svg += '<path class="edge-path' + (edge.dashed || edge.kind === "error" ? " dash" : "") + '" data-edge="' + esc(edge.id) + '" d="' + geo.d + '" marker-end="url(#overview-arrow)"/>';
       if (edge.label) {
-        var lp = placeEdgeLabel(geo, edge.label, byId, W, H);
-        labelLayer += '<text class="edge-label e-' + st + '" x="' + r2(lp.x) + '" y="' + r2(lp.y) + '" text-anchor="middle">' + esc(edge.label) + "</text>";
+        var lp = placeEdgeLabel(geo, edge.label, byId, W, H, labelBounds);
+        labelLayer += '<text class="edge-label" data-edge="' + esc(edge.id) + '" x="' + r2(lp.x) + '" y="' + r2(lp.y) + '" text-anchor="middle">' + esc(edge.label) + "</text>";
       }
     });
     svg += "</g>";
 
-    /* packets placeholder */
-    svg += '<g class="packet-layer" id="packet-layer"></g>';
-
-    /* edge labels above packets */
     svg += '<g class="edge-label-layer">' + labelLayer + "</g>";
 
     /* nodes */
     svg += '<g class="node-layer">';
     nodes.forEach(function (n) {
       var size = nodeSize(n);
-      var st = nodeStates[n.id] || "idle";
       var lines = labelLines(n.label);
       var labelY = lines.length > 1 ? 37 : 46;
       var subY = labelY + (lines.length - 1) * 21 + 18;
-      var cls = "node s-" + st + (highlights.indexOf(n.id) > -1 ? " hl" : "");
-      svg += '<g class="' + cls + '" data-node="' + esc(n.id) + '" transform="translate(' + num(n.x) + ',' + num(n.y) + ')">';
-      svg += '<rect class="node-pulse" x="0" y="0" width="' + size.w + '" height="' + size.h + '" rx="17" stroke-width="1.6"/>';
-      svg += '<rect class="node-halo" x="-7" y="-7" width="' + (size.w + 14) + '" height="' + (size.h + 14) + '" rx="22"/>';
+      svg += '<g class="node" data-node="' + esc(n.id) + '" transform="translate(' + num(n.x) + ',' + num(n.y) + ')">';
       svg += '<rect class="node-box" x="0" y="0" width="' + size.w + '" height="' + size.h + '" rx="15"/>';
       svg += iconMarkup(n.icon, 16, 20, 26);
       lines.forEach(function (line, i) {
         svg += '<text class="node-label" x="53" y="' + (labelY + i * 21) + '">' + esc(line) + "</text>";
       });
       if (n.sub) svg += '<text class="node-sub" x="53" y="' + subY + '">' + esc(n.sub) + "</text>";
-      svg += '<circle class="node-dot" cx="' + (size.w - 13) + '" cy="13" r="3.6"/>';
       svg += "</g>";
     });
     svg += "</g>";
 
-    /* callouts */
-    (step.callouts || []).forEach(function (c) {
-      var n = byId[c.node];
-      if (n) svg += calloutFor(n, c.text, c.tone);
-    });
-
-    if (opening) svg += openingLabels(opening.signal, step.title, W, H, false);
-
-    var doc;
-    try {
-      doc = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '">' + svg + "</svg>", "image/svg+xml");
-    } catch (e) {
-      doc = null;
-    }
-
-    var parsed = doc && doc.documentElement;
-    if (parsed && parsed.nodeName.toLowerCase() === "svg" && !parsed.querySelector("parsererror")) {
-      while (els.stage.firstChild) els.stage.removeChild(els.stage.firstChild);
-      var kids = Array.prototype.slice.call(parsed.childNodes);
-      kids.forEach(function (k) { els.stage.appendChild(document.adoptNode(k)); });
-    } else {
-      els.stage.innerHTML = svg;
-    }
-
-    els.stageEmpty.hidden = true;
-    startPackets(step);
-  }
-
-  /* ----------------------------------------------------------- packets */
-
-  function packetColor(name) {
-    if (name === "ok") return "var(--ok)";
-    if (name === "warn") return "var(--warn)";
-    if (name === "error") return "var(--error)";
-    if (name === "muted") return "var(--muted)";
-    return "var(--accent)";
-  }
-
-  function startPackets(step) {
-    state.dots = [];
-    var layer = $("#packet-layer", els.stage);
-    if (!layer) return;
-    var paths = {};
-    $all("path[data-edge]", els.stage).forEach(function (p) {
-      paths[p.getAttribute("data-edge")] = p;
-    });
-
-    var now = performance.now();
-    (step.packets || []).forEach(function (spec) {
-      var path = paths[spec.edge];
-      if (!path) return;
-      var len = 0;
-      try { len = path.getTotalLength(); } catch (e) { len = 0; }
-      if (!len) return;
-      var count = clamp(num(spec.count, 1), 1, 10);
-      var duration = clamp(num(spec.duration, 2200), 300, 9000);
-      var stagger = spec.stagger != null ? clamp(num(spec.stagger), 0, 6000) : duration / count;
-      var color = packetColor(spec.color);
-      for (var i = 0; i < count; i++) {
-        var glow = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        glow.setAttribute("r", "9");
-        glow.setAttribute("class", "packet packet-glow");
-        glow.setAttribute("style", "fill:" + color);
-        layer.appendChild(glow);
-        var dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        dot.setAttribute("r", "4.8");
-        dot.setAttribute("class", "packet");
-        dot.setAttribute("style", "fill:" + color);
-        layer.appendChild(dot);
-        state.dots.push({
-          dot: dot,
-          glow: glow,
-          path: path,
-          len: len,
-          duration: duration,
-          offset: (i * stagger) / duration,
-          reverse: spec.direction === "reverse",
-          start: now
-        });
-      }
+    els.stage.innerHTML = svg;
+    $all(".node", els.stage).forEach(function (group) {
+      var room = nodeSize(byId[group.dataset.node]).w - 63;
+      $all("text", group).forEach(function (label) {
+        if (label.getComputedTextLength() > room) {
+          label.setAttribute("textLength", room);
+          label.setAttribute("lengthAdjust", "spacingAndGlyphs");
+        }
+      });
     });
   }
 
   function animate(ts) {
-    if (isoOn) iso.frame(ts);
-    var elapsed = ts - state.lastTs;
-    state.lastTs = ts;
-
-    for (var i = 0; i < state.dots.length; i++) {
-      var d = state.dots[i];
-      var p = ((ts - d.start) / d.duration + d.offset) % 1;
-      if (p < 0) p += 1;
-      var q = d.reverse ? 1 - p : p;
-      var pt;
-      try { pt = d.path.getPointAtLength(q * d.len); } catch (e) { continue; }
-      d.dot.setAttribute("cx", pt.x.toFixed(1));
-      d.dot.setAttribute("cy", pt.y.toFixed(1));
-      d.glow.setAttribute("cx", pt.x.toFixed(1));
-      d.glow.setAttribute("cy", pt.y.toFixed(1));
-      var fade = Math.min(1, Math.min(p, 1 - p) * 7);
-      d.dot.setAttribute("opacity", (0.25 + 0.75 * fade).toFixed(2));
-      d.glow.setAttribute("opacity", (0.10 + 0.16 * fade).toFixed(2));
-    }
-
+    iso.frame(ts);
     if (state.playing) updateAutoplay(ts);
-    window.requestAnimationFrame(animate);
+    isoFrame = window.requestAnimationFrame(animate);
   }
 
   /* ------------------------------------------------------------- metrics */
@@ -957,7 +841,7 @@
   /* ------------------------------------------------------------ autoplay */
 
   function startPlaying() {
-    if (!state.lesson) return;
+    if (!state.lesson || !isoOn) return;
     if (state.step >= state.timeline.length - 1) {
       state.step = 0;
       renderStep(false);
@@ -1192,6 +1076,7 @@
       var button = e.target.closest("[data-view]");
       if (!button || !iso || !window.MotionNotesIso.supports(state.lesson) || button.dataset.view === viewMode) return;
       viewMode = button.dataset.view;
+      if (viewMode === "2d") stopPlaying();
       try { localStorage.setItem(VIEW_KEY, viewMode); } catch (_) {}
       renderCurrentStage(false);
     });
@@ -1251,7 +1136,7 @@
       if ((e.code === "Space" || e.key === " ") && e.target.closest && e.target.closest("#view-picker, #step-dots, #lesson-tracks, .chapter-head, .lesson-item, .reference-btn")) return;
       if (e.key === "ArrowRight") { e.preventDefault(); nextStep(); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); prevStep(); }
-      else if (e.code === "Space" || e.key === " ") { e.preventDefault(); togglePlaying(); }
+      else if (isoOn && (e.code === "Space" || e.key === " ")) { e.preventDefault(); togglePlaying(); }
       else if (e.key === "r" || e.key === "R") { e.preventDefault(); resetStep(); }
       else if (e.key === "t" || e.key === "T") { e.preventDefault(); toggleTheme(); }
       else if (e.key === "g" || e.key === "G") { e.preventDefault(); openGlossary(""); }
@@ -1342,7 +1227,6 @@
     try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
     applyTheme(savedTheme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
 
-    buildMarkers();
     if (els.glossaryBtn) els.glossaryBtn.hidden = true;
     loadGlossary().then(function () {
       if (els.glossaryBtn) els.glossaryBtn.hidden = !state.glossary;
@@ -1350,7 +1234,6 @@
     });
     loadReports();
     bindUI();
-    window.requestAnimationFrame(function (ts) { state.lastTs = ts; animate(ts); });
 
     var embedded = window.__ILS_EMBEDDED__ && window.__ILS_EMBEDDED__.lesson;
     if (embedded) {

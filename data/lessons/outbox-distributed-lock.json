@@ -127,7 +127,7 @@
         "id": "e-direct-push",
         "from": "api",
         "to": "push",
-        "label": "동기 푸시 호출",
+        "label": "도입 전 · 동기 푸시",
         "kind": "sync",
         "dashed": true,
         "curve": {
