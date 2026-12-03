@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>백엔드 핵심 리포트 22일차 · 검색 엔진과 역인덱스</title>
+<style>
+  :root{
+    --ink:#1a1d21;
+    --ink-soft:#4a5058;
+    --ink-faint:#7b838d;
+    --line:#e3e7ec;
+    --line-strong:#cfd6de;
+    --bg:#f4f6f8;
+    --card:#ffffff;
+    --accent:#1f6feb;
+    --accent-soft:#eaf2ff;
+    --warn:#b45309;
+    --warn-soft:#fff7e6;
+    --ok:#0f766e;
+    --ok-soft:#e8f7f4;
+    --code-bg:#0f1720;
+    --code-ink:#e6edf3;
+    --code-kw:#7dd3fc;
+    --code-str:#a7f3d0;
+    --code-cm:#8b98a5;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    padding:24px 16px 56px;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI","Malgun Gothic","Noto Sans KR",Roboto,sans-serif;
+    line-height:1.68;
+    font-size:16px;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:800px;margin:0 auto;}
+  .badge{
+    display:inline-block;
+    padding:5px 11px;
+    border-radius:999px;
+    background:var(--accent-soft);
+    color:var(--accent);
+    font-size:13px;
+    font-weight:700;
+    letter-spacing:-0.01em;
+  }
+  h1{
+    font-size:27px;
+    line-height:1.32;
+    margin:14px 0 6px;
+    letter-spacing:-0.03em;
+    font-weight:800;
+  }
+  .sub{
+    color:var(--ink-soft);
+    font-size:14.5px;
+    margin:0 0 20px;
+    letter-spacing:-0.01em;
+  }
+  .lead{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-left:4px solid var(--accent);
+    border-radius:12px;
+    padding:16px 18px;
+    margin:0 0 22px;
+    font-size:15.5px;
+    color:var(--ink);
+  }
+  .lead b{color:var(--accent);}
+  section{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:20px 20px 6px;
+    margin:0 0 18px;
+    box-shadow:0 1px 2px rgba(16,24,40,.03);
+  }
+  h2{
+    font-size:18px;
+    margin:2px 0 14px;
+    letter-spacing:-0.02em;
+    font-weight:800;
+    display:flex;
+    align-items:center;
+    gap:9px;
+  }
+  h2 .num{
+    flex:0 0 auto;
+    width:24px;height:24px;
+    border-radius:7px;
+    background:var(--accent);
+    color:#fff;
+    font-size:13px;
+    font-weight:800;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+  }
+  h3{
+    font-size:15.5px;
+    margin:20px 0 8px;
+    letter-spacing:-0.015em;
+    color:var(--ink);
+  }
+  p{margin:0 0 13px;}
+  ul,ol{margin:0 0 14px;padding-left:20px;}
+  li{margin:0 0 6px;}
+  .small{font-size:14px;color:var(--ink-soft);}
+  .tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 16px;border:1px solid var(--line);border-radius:10px;}
+  table{border-collapse:collapse;width:100%;min-width:520px;font-size:14px;}
+  th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);}
+  th{background:#f8fafc;font-weight:700;color:var(--ink-soft);font-size:13px;white-space:nowrap;}
+  tr:last-child td{border-bottom:none;}
+  td code, p code, li code, th code, summary code{
+    background:#f1f4f8;
+    border:1px solid var(--line);
+    border-radius:5px;
+    padding:1px 5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:13px;
+    color:#18406e;
+    word-break:break-all;
+  }
+  pre{
+    background:var(--code-bg);
+    color:var(--code-ink);
+    border-radius:10px;
+    padding:14px 16px;
+    overflow-x:auto;
+    margin:0 0 16px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    font-size:13px;
+    line-height:1.62;
+    white-space:pre;
+    -webkit-overflow-scrolling:touch;
+  }
+  pre .c{color:var(--code-cm);}
+  pre .k{color:var(--code-kw);}
+  pre .s{color:var(--code-str);}
+  .kv{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:8px;
+    margin:0 0 16px;
+  }
+  .kv .row{
+    border:1px solid var(--line);
+    border-radius:9px;
+    padding:10px 13px;
+    background:#fcfdfe;
+    font-size:14.5px;
+  }
+  .kv .row b{color:var(--accent);}
+  .note{
+    border:1px solid var(--line);
+    background:var(--accent-soft);
+    border-radius:10px;
+    padding:12px 14px;
+    font-size:14.5px;
+    margin:0 0 16px;
+  }
+  .note.warn{background:var(--warn-soft);border-color:#f3e2be;}
+  .note.warn b{color:var(--warn);}
+  .note.ok{background:var(--ok-soft);border-color:#cfe9e4;}
+  .note.ok b{color:var(--ok);}
+  details{
+    border:1px solid var(--line);
+    border-radius:11px;
+    padding:0;
+    margin:0 0 12px;
+    background:#fcfdfe;
+    overflow:hidden;
+  }
+  details[open]{background:#fff;}
+  summary{
+    cursor:pointer;
+    padding:13px 16px;
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:-0.015em;
+    list-style:none;
+    display:flex;
+    gap:9px;
+    align-items:flex-start;
+  }
+  summary::-webkit-details-marker{display:none;}
+  summary::before{
+    content:"Q";
+    flex:0 0 auto;
+    width:20px;height:20px;
+    border-radius:6px;
+    background:var(--accent);
+    color:#fff;
+    font-size:12px;
+    font-weight:800;
+    display:inline-flex;align-items:center;justify-content:center;
+    margin-top:2px;
+  }
+  details .body{padding:0 16px 4px 45px;font-size:14.5px;}
+  details .body ol{padding-left:18px;}
+  details .body .closing{
+    background:#f6f9fc;
+    border-radius:8px;
+    padding:10px 12px;
+    margin:0 0 14px;
+    font-size:14px;
+    color:var(--ink-soft);
+  }
+  .review{
+    background:var(--ok-soft);
+    border:1px solid #cfe9e4;
+    border-radius:12px;
+    padding:16px 18px;
+    margin:0 0 0;
+  }
+  .review h2{margin-bottom:10px;}
+  .review h2 .num{background:var(--ok);}
+  .review .q{
+    margin-top:12px;
+    padding-top:12px;
+    border-top:1px dashed #b9dcd6;
+    font-weight:700;
+    font-size:14.5px;
+    color:#0b5a54;
+  }
+  footer{
+    text-align:center;
+    color:var(--ink-faint);
+    font-size:13px;
+    margin-top:26px;
+    line-height:1.7;
+  }
+  @media (max-width:480px){
+    body{padding:18px 12px 44px;font-size:15.5px;}
+    h1{font-size:23px;}
+    section{padding:16px 15px 4px;border-radius:12px;}
+    h2{font-size:17px;}
+    details .body{padding-left:16px;}
+    pre{font-size:12px;padding:12px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <span class="badge">12/04 (22일차)</span>
+  <h1>검색 엔진과 역인덱스</h1>
+  <p class="sub">역인덱스 · Lucene 세그먼트 · refresh/flush/merge · BM25 · 샤딩·라우팅 · Deep Pagination</p>
+
+  <div class="lead">
+    Elasticsearch를 “<b>LIKE를 빠르게 해 주는 DB</b>”로 이해하면 면접에서 바로 막혀요. 검색 엔진은 <b>단어 → 문서 목록</b>을 미리 뒤집어 저장하고(역인덱스), 그 저장 단위인 세그먼트를 <b>불변</b>으로 쌓고(refresh·flush·merge), 후보를 <b>BM25</b>로 정렬한 다음, 마지막에 <b>샤드</b>로 쪼개 모아요. 오늘은 이 네 단계를 기본값과 숫자로 따라가 볼게요.
+  </div>
+
+  <section>
+    <h2><span class="num">1</span>역인덱스 — 문서에서 단어로 가던 방향을 뒤집는다</h2>
+
+    <p>DB의 인덱스는 “<b>이 값이 어느 행에 있나</b>”를 빠르게 찾는 구조예요. 검색 엔진이 뒤집는 건 그 이전 단계예요. 문서를 <b>단어(token)로 쪼개 놓고</b>, 단어마다 “<b>이 단어가 들어 있는 문서 번호 목록</b>”을 매달아 둬요. 이걸 역인덱스(inverted index)라고 해요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th></th><th>정인덱스 (forward)</th><th>역인덱스 (inverted)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>키</b></td><td>문서 ID</td><td>단어(term)</td></tr>
+          <tr><td><b>값</b></td><td>그 문서의 필드 값 전체</td><td>그 단어가 든 문서 ID 목록 + 빈도</td></tr>
+          <tr><td><b>잘하는 질문</b></td><td>“문서 3번 내용 보여줘”</td><td>“<code>역인덱스</code>가 든 문서 전부 찾아줘”</td></tr>
+          <tr><td><b>못하는 질문</b></td><td>“이 단어가 든 문서 전부” → 전부 읽어야 함</td><td>“문서 3번 내용” → <code>_source</code>를 따로 읽어야 함</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>세 문서로 직접 만들어 보기</h3>
+<pre><span class="c"># 원본 문서 (정인덱스가 담는 것)</span>
+doc1 : <span class="s">"검색 엔진의 역인덱스"</span>
+doc2 : <span class="s">"역인덱스는 불변 세그먼트"</span>
+doc3 : <span class="s">"검색 색인"</span>
+
+<span class="c"># 역인덱스 (단어 → 문서 ID)</span>
+검색      → [1, 3]
+엔진      → [1]
+역인덱스  → [1, 2]     <span class="c">← 질의 한 번에 문서 목록으로 점프</span>
+불변      → [2]
+세그먼트  → [2]
+색인      → [3]</pre>
+
+    <p>구조는 두 덩어리예요. <b>Term Dictionary</b>는 단어를 사전순으로 정렬해 둔 목록이고, <b>Posting List</b>는 단어마다 매달린 문서 번호 목록이에요. 문서 번호는 정렬된 상태로 저장하고 <b>차이값(delta)</b>으로 압축해요 — <code>[1, 3]</code>은 <code>[1, 2]</code>로 저장되는 식이죠. 목록이 길면 중간중간 <b>skip 포인터</b>를 둬서 두 단어의 교집합을 훑을 때 건너뛰어요. 위치 정보(positions)까지 저장하면 <code>"역인덱스 세그먼트"</code>처럼 <b>단어 순서</b>를 따지는 구문 검색이 가능해져요. 대신 색인 크기가 커져요.</p>
+
+    <div class="kv">
+      <div class="row"><b>용어 사전은 어디에 있나</b> — 단어가 수백만 개면 사전만으로 메모리가 터져요. Lucene은 사전 전체를 힙에 올리지 않고, <b>접두사 FST(유한 상태 변환기) 색인만 힙에</b> 두고 실제 단어 블록과 포스팅 목록은 디스크에서 <b>mmap</b>으로 읽어요. 그래서 “검색 노드의 힙은 작은데 페이지 캐시는 커야 한다”는 말이 나와요.</div>
+      <div class="row"><b>포스팅 목록이 짧을수록 빠른가</b> — 맞아요. 흔한 단어(<code>the</code>, <code>입니다</code>)는 목록이 수십만 건이라 그 자체가 병목이에요. 그래서 불용어를 빼거나, 흔한 단어는 점수 기여를 낮추는(IDF가 낮은) 쪽으로 설계해요.</div>
+    </div>
+
+    <h3>그래서 <code>LIKE '%키워드%'</code>와 뭐가 다른가</h3>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th></th><th>RDB <code>LIKE '%역인덱스%'</code></th><th>Elasticsearch <code>match</code></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>인덱스 사용</b></td><td>앞이 와일드카드라 B-Tree를 못 타고 <b>전 행 스캔</b></td><td>역인덱스에서 단어를 찾아 <b>문서 목록으로 점프</b></td></tr>
+          <tr><td><b>토큰화</b></td><td>없음. 글자 그대로 비교</td><td>분석기(Nori)로 <b>형태소 단위</b>로 쪼갬</td></tr>
+          <tr><td><b>정렬</b></td><td>관련도 개념 없음(<code>ORDER BY</code> 직접)</td><td><b>BM25 점수</b>로 자동 정렬</td></tr>
+          <tr><td><b>확장</b></td><td>한 DB 인스턴스 안에서</td><td>샤드로 나눠 병렬 실행 후 <b>코디네이터가 병합</b></td></tr>
+          <tr><td><b>비용</b></td><td>O(전체 행 수)</td><td>O(포스팅 목록 길이) + 병합 비용</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note warn">
+      <b>정확히 반대인 지점도 있어요.</b> <code>LIKE '%인덱스%'</code>는 <code>역인덱스</code>에서도 걸리지만, ES의 <code>match</code>는 <b>토큰 단위</b>라 <code>인덱스</code>로 <code>역인덱스</code>를 못 찾아요(둘 다 <code>역</code>+<code>인덱스</code>, <code>역인덱스</code>로 쪼개졌다면 더더욱). 부분 문자열이 꼭 필요하면 <code>ngram</code> 토크나이저나 <code>wildcard</code> 쿼리를 쓰는데, 색인 크기와 질의 비용이 확 올라가요. “ES로 바꾸면 LIKE가 그대로 되나요?”라는 질문에 “됩니다”라고 답하면 틀려요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>세그먼트는 불변 — 그래서 refresh·flush·merge가 따로 있다</h2>
+
+    <p>색인 요청 하나가 디스크까지 가는 길은 한 번에 끝나지 않아요. <b>메모리 버퍼</b>에 쌓이고, <b>translog</b>에 기록되고, <b>새 세그먼트</b>로 열리고, 나중에 <b>커밋</b>돼요. 각 단계가 하는 일이 완전히 달라서, 이걸 섞으면 “색인 성공했는데 검색이 안 된다”에서 헤매게 돼요.</p>
+
+    <h3>한 번 쓴 세그먼트는 고치지 않는다</h3>
+    <p>Lucene의 세그먼트는 <b>불변(immutable)</b>이에요. 그래서 <b>수정(update)이 없어요</b>. 문서를 고치면 ① 기존 문서에 <b>삭제 표시</b>를 하고(<code>.liv</code> 파일의 비트셋) ② 새 문서를 새로 색인해요. 삭제도 같은 방식이에요. 표시만 하고 실제 공간은 안 비워요. 이 <b>tombstone</b>이 실제로 사라지는 건 백그라운드 <b>merge</b>가 세그먼트를 다시 쓸 때예요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>동작</th><th>하는 일</th><th>검색에 보이나</th><th>디스크에 남나</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>refresh</b></td><td>버퍼를 새 세그먼트로 만들어 <b>OS 페이지 캐시</b>에 쓰고 검색 가능하게 엶</td><td><b>보임</b></td><td>아니요 (fsync 아님)</td></tr>
+          <tr><td><b>flush</b></td><td><b>Lucene commit</b>(fsync) + <b>새 translog 세대</b> 시작</td><td>이미 보임(가시성 변화 없음)</td><td><b>예</b></td></tr>
+          <tr><td><b>merge</b></td><td>작은 세그먼트들을 합치고 삭제 문서를 <b>실제로 제거</b></td><td>계속 보임</td><td>합쳐진 파일로 대체</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>refresh — 기본 1초, 하지만 조건이 있다</h3>
+    <ul>
+      <li><code>index.refresh_interval</code> 기본값은 <b>1초</b>예요. 그래서 “저장하고 1초 뒤에 검색하면 보인다”가 near real-time이에요.</li>
+      <li>다만 <b>최근 30초 안에 검색 요청을 받은 인덱스만</b> refresh해요(<code>index.search.idle.after</code> 기본 30초). 아무도 안 찾는 인덱스를 1초마다 갱신하면 CPU만 쓰니까요.</li>
+      <li><code>refresh=wait_for</code>는 “다음 refresh를 기다린다”예요. <b>즉시 refresh를 강제하지 않아요</b>. <code>refresh=true</code>는 강제로 지금 refresh해요(비싸요).</li>
+      <li>대량 색인할 때는 <code>"refresh_interval": "-1"</code>로 끄고, 끝나면 <code>POST index/_refresh</code> 한 번으로 여는 게 정석이에요.</li>
+    </ul>
+
+    <div class="note warn">
+      <b>가장 많이 틀리는 포인트 — refresh는 내구성이 아니에요.</b> refresh는 “검색에 보이게” 할 뿐이고, fsync가 아니에요. 그런데도 색인 응답을 받은 직후 프로세스가 죽어도 데이터가 남는 이유는 translog 때문이에요. <code>index.translog.durability</code> 기본값이 <b><code>request</code></b>라서, <b>index·delete·update·bulk 요청마다 translog를 fsync</b>하고 나서 응답해요. “refresh가 디스크에 썼으니 안전하다”가 아니라 “<b>translog가 매 요청 fsync되니 안전하고, refresh는 가시성만 바꾼다</b>”가 맞아요.
+    </div>
+
+    <h3>flush — 복구 시간을 줄이려고 한다</h3>
+    <p>translog는 “마지막 커밋 이후의 모든 변경”을 들고 있어요. 안 비우고 계속 쌓으면, 재시작할 때 그 전부를 다시 재생해야 해서 복구가 끝나지 않아요. 그래서 <b>flush = Lucene commit + 새 translog 세대</b>로 잘라요. 기본값은 버전에 따라 달라요.</p>
+
+    <div class="kv">
+      <div class="row"><b>크기 기준</b> — <code>index.translog.flush_threshold_size</code>. <b>8.8부터 기본 10GB</b>이고, 항상 <b>디스크의 1% 이하</b>, 최소 10MB로 잘려요. 예전 문서에 흔히 보이는 <b>512MB는 8.8 이전 기본값</b>이에요. 면접에서 이 버전 차이를 짚으면 “문서만 외운 사람”과 갈려요.</div>
+      <div class="row"><b>시간 기준</b> — <code>index.translog.sync_interval</code> 기본 <b>5초</b>는 <code>durability: async</code>일 때의 fsync 주기예요. 기본값인 <code>request</code>에서는 요청마다 fsync하니 이 값이 내구성에 영향을 주지 않아요.</div>
+      <div class="row"><b>손으로도</b> — <code>POST index/_flush</code>. 하지만 대부분은 백그라운드가 알아서 해요. 문제는 “flush가 안 되어서 검색이 안 된다”가 아니라 “refresh가 안 되어서”예요.</div>
+    </div>
+
+    <h3>merge — 삭제를 진짜로 지우고, 세그먼트 수를 줄인다</h3>
+    <p>세그먼트가 많아지면 <b>세그먼트마다</b> 필드 메타데이터·사전·포스팅이 따로 있어서 검색이 여러 파일을 열어야 해요. merge는 이걸 합쳐요. 삭제 표시된 문서는 이때 사라지고, <code>best_compression</code> 같은 압축 설정 변경도 <b>merge 이후에</b> 적용돼요. <code>POST index/_forcemerge?max_num_segments=1</code>로 강제할 수 있지만, <b>읽기 전용 인덱스에만</b> 쓰세요 — 살아 있는 인덱스에 걸면 큰 세그먼트가 다시 쪼개지면서 오히려 낭비예요.</p>
+
+    <h3>한국어는 분석기에서 갈린다 — Nori</h3>
+    <p>역인덱스의 품질은 <b>토큰화</b>가 결정해요. 한국어는 띄어쓰기만으로 단어가 안 나뉘어서 형태소 분석기가 필요하고, Elasticsearch 공식 플러그인이 <b>Nori</b>예요. 기본 사전은 <b>mecab-ko-dic</b>이고, 복합명사를 어떻게 다룰지가 <code>decompound_mode</code>예요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th><code>decompound_mode</code></th><th><code>잠실역</code> 분석 결과</th><th>언제</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>none</code></td><td><code>[잠실역]</code></td><td>복합명사를 통째로만</td></tr>
+          <tr><td><code>discard</code> <b>(기본)</b></td><td><code>[잠실, 역]</code></td><td>원형을 버리고 어근만</td></tr>
+          <tr><td><code>mixed</code></td><td><code>[잠실역, 잠실, 역]</code></td><td>원형 + 어근을 모두</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+<pre><span class="c"># 실제로 확인하는 방법</span>
+GET my_index/_analyze
+{ <span class="s">"analyzer"</span>: <span class="s">"nori"</span>, <span class="s">"text"</span>: <span class="s">"잠실역 근처 검색"</span> }
+
+<span class="c"># 인덱스와 검색의 분석기가 다르면, 색인된 토큰과 질의 토큰이 어긋나 검색이 안 됩니다.</span>
+<span class="c">#   -> mapping의 "analyzer"와 "search_analyzer"를 맞추거나, 기본 analyzer 하나로 통일</span></pre>
+
+    <div class="note">
+      <b><code>mixed</code>의 함정 하나.</b> <code>mixed</code>는 <code>잠실역</code>과 <code>잠실</code>을 <b>같은 위치(position 0)</b>에 놓아요(overlap token). 그래서 필드 길이를 셀 때 이 중복을 빼지 않으면 길이 정규화가 망가져요. Lucene BM25의 <code>discount_overlaps</code>가 기본 <b><code>true</code></b>라서, 위치 증가가 0인 토큰은 길이 계산에서 빠져요. 기본값이 왜 그런지 설명할 수 있으면 좋아요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>BM25 — TF를 그대로 쓰면 안 되는 이유</h2>
+
+    <p>후보를 찾았으면 <b>순서</b>를 정해야 해요. Elasticsearch는 5.0부터 기본 유사도가 <b>BM25</b>예요(그 전엔 TF/IDF). 점수는 세 가지를 곱해요: <b>IDF</b>(단어가 얼마나 희귀한가) × <b>TF 포화</b>(문서에 얼마나 많이 나오나, 상한 있음) × <b>길이 정규화</b>(문서가 얼마나 긴가).</p>
+
+<pre><span class="c"># 필드 하나에 대한 BM25 점수 (Lucene 구현)</span>
+score = IDF × ( tf × (k1 + 1) ) / ( tf + k1 × (1 − b + b × dl/avgdl) )
+
+IDF    = ln( 1 + (N − n + 0.5) / (n + 0.5) )
+  N    = 전체 문서 수
+  n    = 이 단어가 든 문서 수
+tf     = 이 문서에서 이 단어가 나온 횟수
+dl     = 이 문서의 필드 길이(토큰 수)
+avgdl  = 전체 문서의 평균 필드 길이
+k1     = 1.2   <span class="c"># TF 포화 속도 (기본값)</span>
+b      = 0.75  <span class="c"># 길이 정규화 강도 (기본값)</span>
+
+<span class="c"># Lucene은 (k1+1)을 상수로 보고 생략합니다. 순위가 안 바뀌니까요.</span></pre>
+
+    <h3>① IDF — 희귀한 단어가 이긴다</h3>
+    <p>문서 100만 건에서 어떤 단어가 10건에만 나오면 <code>ln(1 + 약 95,238) ≈ 11.5</code>, 50만 건에 나오면 <code>ln(1 + 약 1) ≈ 0.69</code>예요. <b>16배 차이</b>죠. 그래서 <code>그리고</code>·<code>입니다</code> 같은 단어는 점수에 거의 기여하지 못하고, <b>고유명사·코드·에러 메시지</b>가 검색을 지배해요. “불용어를 빼는 것”보다 “IDF가 알아서 낮춘다”가 정확한 설명이에요.</p>
+
+    <h3>② TF 포화 — 10번 나온다고 점수가 10배가 되면 안 된다</h3>
+    <p>k1=1.2일 때 <code>(tf × 2.2) / (tf + 1.2)</code>를 계산해 보면 이렇게 돼요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>문서 내 등장 횟수 tf</th><th>1</th><th>2</th><th>5</th><th>10</th><th>100</th><th>∞</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>TF 기여</b></td><td>1.00</td><td>1.38</td><td>1.77</td><td><b>1.96</b></td><td>2.17</td><td><b>2.20</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>10배 많이 나와도 점수는 <b>2배가 안 돼요</b>. 상한이 <code>k1+1 = 2.2</code>예요. 이게 핵심이에요. TF를 그대로 쓰면 <b>키워드를 100번 반복한 스팸 문서</b>가 1등이 돼요. BM25는 “한 번 나온 것과 두 번 나온 것”의 차이는 크게, “열 번과 백 번”의 차이는 작게 만들어요. <code>k1</code>을 키우면 포화가 늦어져 TF 영향이 커지고, 0에 가까우면 TF를 거의 무시해요(사실상 이진).</p>
+
+    <h3>③ 길이 정규화 — 긴 문서가 불리해진다</h3>
+    <p>긴 문서는 단어가 많이 들어갈 수밖에 없어서, 그냥 두면 항상 유리해요. 그래서 <code>dl/avgdl</code>로 나눠요. <code>b=0.75</code>니까 평균 길이 문서는 계수 <code>1</code>, <b>평균의 2배 길이</b>면 <code>1 − 0.75 + 0.75×2 = 1.75</code>가 돼서 점수가 <b>약 57%</b>로 깎여요. 반대로 <b>평균의 절반</b>이면 <code>0.625</code>라 <b>1.6배</b>로 올라가요. <code>b=0</code>이면 길이를 완전히 무시하고, <code>b=1</code>이면 완전히 정규화해요.</p>
+
+    <div class="note ok">
+      <b>면접에서 이 한 줄이 제일 세요.</b> “BM25는 TF-IDF의 TF를 <b>포화 함수</b>로 바꾸고 <b>문서 길이로 정규화</b>해서, 키워드 반복과 긴 문서에 대한 편향을 없앤 모델입니다. 기본값은 <code>k1=1.2</code>, <code>b=0.75</code>이고, Lucene은 여기에 <code>discount_overlaps=true</code>로 겹친 토큰을 길이에서 뺍니다.”
+    </div>
+
+    <p>실무에서는 점수가 왜 그렇게 나왔는지 <code>"explain": true</code>로 까 볼 수 있어요. <code>boost</code>·<code>idf</code>·<code>tf</code>·<code>norm</code>이 각각 얼마인지 나와요. <b>filter</b> 절은 점수에 기여하지 않아요(캐시도 되고요). 점수에 영향을 줘야 하는 조건만 <code>must</code>/<code>should</code>에 두세요.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>샤딩·라우팅·레플리카 — 검색이 느려지는 곳</h2>
+
+    <p>인덱스는 논리적인 이름이고, 실제 저장 단위는 <b>샤드</b>예요. 샤드 하나가 <b>완전한 Lucene 인덱스 하나</b>예요 — 자기 세그먼트, 자기 translog를 가져요. 그래서 “샤드 수”는 곧 “Lucene 인덱스 수 × 복제본 수”예요.</p>
+
+    <h3>문서가 어느 샤드로 가는지 — 라우팅</h3>
+<pre><span class="c"># 기본: _routing 값이 없으면 _id를 씁니다</span>
+shard = hash(_routing) % number_of_primary_shards
+
+<span class="c"># PUT /orders/_doc/A1  ->  _id = "A1" 로 해시 -> 항상 같은 샤드</span>
+<span class="c"># GET /orders/_doc/A1  ->  같은 계산으로 그 샤드만 조회 (전 샤드 안 봄)</span>
+
+<span class="c"># 테넌트 단위로 묶고 싶으면 라우팅을 직접 준다</span>
+PUT /orders/_doc/A1?routing=<span class="s">"tenant-42"</span></pre>
+
+    <div class="note warn">
+      <b>프라이머리 샤드 수를 못 바꾸는 이유가 이 한 줄에 있어요.</b> 샤드 수가 <b>나머지 연산의 분모</b>라서, 3에서 6으로 바꾸면 <code>hash % 3</code>으로 저장해 둔 문서를 <code>hash % 6</code>으로 찾게 돼요. 절반은 다른 샤드에 있겠죠. 그래서 <b>프라이머리 샤드 수는 인덱스 생성 시 고정</b>이고, 바꾸려면 <b>reindex</b>하거나 <b>split</b>(샤드 늘리기, <code>number_of_routing_shards</code> 배수 조건) / <b>shrink</b>(줄이기)를 써야 해요. 반대로 <b>레플리카 수는 언제든</b> 바꿀 수 있어요 — 복제본은 라우팅 계산에 안 들어가니까요.
+    </div>
+
+    <h3>레플리카는 두 가지를 한다</h3>
+    <div class="kv">
+      <div class="row"><b>읽기 분산</b> — 검색 요청은 프라이머리와 레플리카에 <b>번갈아</b> 갈 수 있어요. 읽기가 많은 검색에서 처리량이 올라가요.</div>
+      <div class="row"><b>장애 복구</b> — 프라이머리 노드가 죽으면 레플리카가 승격해요. 같은 샤드의 프라이머리와 레플리카는 <b>같은 노드에 못 올라가요</b>(의미가 없으니까).</div>
+      <div class="row"><b>대가는 색인 비용</b> — 쓰기는 프라이머리에서 처리한 뒤 <b>모든 레플리카에 복제</b>돼요. 레플리카를 2로 늘리면 쓰기 작업이 3곳에서 일어나요. 기본값은 <b>1</b>이에요.</div>
+    </div>
+
+    <h3>검색은 “모든 샤드에 물어보고 합친다”</h3>
+    <p>기본 라우팅으로 검색하면 어느 샤드에 있을지 모르니 <b>전 샤드에 질의</b>해요(scatter-gather). 각 샤드가 <b>자기 기준 상위 <code>from+size</code>건</b>을 돌려주고, 코디네이터 노드가 전부 받아 <b>다시 정렬해서</b> 요청한 구간만 잘라요. 그래서 샤드가 많을수록 코디네이터의 정렬 비용과 네트워크가 커져요. 게다가 <b>샤드 하나당 검색 스레드 하나</b>를 쓰기 때문에, 샤드가 수백 개면 노드의 검색 스레드풀이 먼저 말라요.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>샤드 설계</th><th>권장/기본값</th><th>왜</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>샤드 크기</td><td><b>10~50GB</b></td><td>작으면 오버헤드, 크면 검색·복구가 느려짐</td></tr>
+          <tr><td>샤드당 문서 수</td><td><b>2억 건 미만</b></td><td>Lucene 문서 ID 상한(약 21억)과 검색 비용</td></tr>
+          <tr><td>프라이머리 기본값</td><td><b>1개</b></td><td>7.0부터 5개 → 1개로 변경</td></tr>
+          <tr><td>인덱스당 샤드 상한</td><td><b>1,024개</b></td><td>실수로 만든 인덱스가 클러스터를 흔들지 않게</td></tr>
+          <tr><td>레플리카 기본값</td><td><b>1개</b></td><td>복구 여유 + 읽기 분산의 최소선</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <b>핫 샤드(hot shard)</b>는 “샤드 수가 부족해서”가 아니라 “<b>한 키로 몰려서</b>” 생겨요. <code>routing="tenant-42"</code>를 쓰면 그 테넌트 문서가 전부 한 샤드로 가요(검색은 빨라지지만 쓰기가 몰려요). 시계열 로그를 <code>logs-2026-12-04</code>처럼 하루 단위 인덱스로 만들면 <b>오늘 인덱스의 프라이머리 하나</b>가 모든 쓰기를 받아요. 그래서 테넌트 라우팅은 큰 테넌트를 따로 빼거나, 시계열은 <b>data stream + ILM rollover</b>로 샤드를 시차를 두고 갈아 끼워요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">5</span>10,000건의 벽 — Deep Pagination</h2>
+
+    <p><code>from</code>/<code>size</code> 페이징은 “각 샤드가 <b><code>from+size</code>건</b>을 전부 메모리에 올리고, 코디네이터가 합쳐서 정렬”이에요. 3페이지(size 20)는 60건이지만, <b>500페이지</b>는 샤드마다 10,020건을 정렬해야 해요. 샤드가 5개면 <b>5만 건</b>을 힙에 올려요. 그래서 Elasticsearch는 <code>index.max_result_window</code> 기본값을 <b>10,000</b>으로 막아요. 넘기면 <code>Result window is too large</code> 400이 떨어져요.</p>
+
+    <h3>해법은 “커서”로 바꾸는 것 — <code>search_after</code></h3>
+<pre><span class="c"># 1) PIT(point in time)로 스냅샷을 연다 — 페이지 사이에 refresh가 끼어들지 않게</span>
+POST /orders/_pit?keep_alive=1m
+
+<span class="c"># 2) 첫 페이지: 정렬에 반드시 tiebreaker를 둔다 (PIT을 쓰면 _shard_doc이 자동 포함)</span>
+GET /orders/_search
+{
+  <span class="s">"size"</span>: 100,
+  <span class="s">"query"</span>: { <span class="s">"match"</span>: { <span class="s">"title"</span>: <span class="s">"역인덱스"</span> } },
+  <span class="s">"pit"</span>: { <span class="s">"id"</span>: <span class="s">"46ToAw..."</span>, <span class="s">"keep_alive"</span>: <span class="s">"1m"</span> },
+  <span class="s">"sort"</span>: [ { <span class="s">"created_at"</span>: <span class="s">"desc"</span> } ],
+  <span class="s">"track_total_hits"</span>: false
+}
+
+<span class="c"># 3) 다음 페이지: 마지막 hit의 sort 값을 그대로 넘긴다. from은 0(또는 -1)이어야 한다.</span>
+GET /orders/_search
+{
+  <span class="s">"size"</span>: 100,
+  <span class="s">"pit"</span>: { <span class="s">"id"</span>: <span class="s">"46ToAw..."</span>, <span class="s">"keep_alive"</span>: <span class="s">"1m"</span> },
+  <span class="s">"search_after"</span>: [ <span class="s">"2026-12-04T09:15:22.481Z"</span>, 4294967298 ],
+  <span class="s">"sort"</span>: [ { <span class="s">"created_at"</span>: <span class="s">"desc"</span> } ]
+}</pre>
+
+    <p>핵심은 <b>“앞에서 몇 개를 버릴지”를 서버가 다시 계산하지 않는다</b>는 거예요. 마지막으로 본 위치를 알려주면 그 뒤부터 잘라요. <b>정렬 키가 유일하지 않으면</b> 같은 값 사이에서 문서가 중복되거나 빠지므로, <b>tiebreaker</b>(<code>_id</code> 같은 유일값 또는 PIT의 <code>_shard_doc</code>)가 필수예요. PIT은 <code>keep_alive</code> 동안 스냅샷을 붙잡아서, 그 사이 refresh가 일어나도 <b>페이지 간 순서가 흔들리지 않아요</b>.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th></th><th><code>from</code>/<code>size</code></th><th><code>search_after</code> + PIT</th><th><code>scroll</code></th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>상태</b></td><td>없음(무상태)</td><td>PIT 컨텍스트(만료 있음)</td><td>서버 스냅샷 컨텍스트</td></tr>
+          <tr><td><b>페이지 점프</b></td><td><b>가능</b></td><td>불가(다음 페이지만)</td><td>불가(처음부터 순서대로)</td></tr>
+          <tr><td><b>10,000건 초과</b></td><td>불가</td><td><b>가능</b></td><td>가능</td></tr>
+          <tr><td><b>비용</b></td><td>깊을수록 (from+size)×샤드</td><td>페이지마다 일정</td><td>스냅샷 유지 비용 큼</td></tr>
+          <tr><td><b>쓰임새</b></td><td>앞쪽 몇 페이지</td><td>무한 스크롤·더보기</td><td>대량 export·reindex</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note warn">
+      <b>“페이지 번호 UI는 어떻게 하냐”가 실무 질문이에요.</b> <code>search_after</code>는 37페이지로 바로 못 가요. 그래서 ① 화면에 <b>더보기/무한 스크롤</b>로 바꾸거나, ② 전체 건수를 <b>집계(aggs)</b>로 따로 보여주고 실제 목록은 커서로 가져오거나, ③ 정말 페이지 점프가 필요하면 <b>정렬 키를 좁혀 결과를 10,000건 이내로</b> 설계해요. Scroll은 사용자 페이징에 쓰면 안 돼요 — 컨텍스트가 쌓여 힙이 터져요.
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">6</span>면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>색인 응답은 성공인데 방금 저장한 문서가 검색에 안 나옵니다. 왜이고, 어떻게 확인하나요?</summary>
+      <div class="body">
+        <ol>
+          <li><b>먼저 두 경로를 구분한다</b> — <code>GET /index/_doc/A1</code>은 <b>실시간</b>이라 translog에서 바로 읽어요. 검색은 <b>refresh된 세그먼트</b>만 봐요. “GET은 되는데 검색만 안 된다”면 <b>refresh 문제</b>로 좁혀져요. 이 구분이 답의 절반이에요.</li>
+          <li><b>기본값을 말한다</b> — <code>refresh_interval</code>은 <b>1초</b>고, 최근 <b>30초</b> 안에 검색이 없던 인덱스는 refresh를 건너뛰어요(<code>search.idle.after</code>). 그래서 “1초 안에는 안 보이는 게 정상”이에요(near real-time).</li>
+          <li><b>즉시 보여야 할 때</b> — <code>refresh=wait_for</code>는 다음 refresh를 기다리고, <code>refresh=true</code>는 강제해요. 둘 다 <b>세그먼트를 새로 만드는 비용</b>이 있어서 요청마다 걸면 색인 처리량이 떨어져요.</li>
+          <li><b>refresh와 flush를 섞지 않는다</b> — refresh는 <b>가시성</b>, flush는 <b>Lucene commit + 새 translog</b>예요. ack된 쓰기의 내구성은 <code>translog.durability=request</code>(요청마다 fsync)가 담당해요. “refresh가 fsync한다”고 말하면 틀려요.</li>
+          <li><b>refresh로도 안 되면 다른 원인</b> — <code>_id</code> 라우팅이 다르거나(같은 <code>_id</code>·다른 routing), 쓰기 별칭이 다른 인덱스를 가리키거나(rollover), 필드 매핑이 <code>text</code>가 아니라 <code>keyword</code>라 분석기가 안 걸렸거나, 분석기 불일치로 질의 토큰이 색인 토큰과 안 맞는 경우예요. <code>_analyze</code>와 <code>_mapping</code>으로 확인해요.</li>
+        </ol>
+        <div class="closing">한 줄로 — “검색은 refresh된 세그먼트만 보기 때문에 기본 1초의 near real-time이고, 즉시 필요하면 <code>refresh=wait_for</code>를 씁니다. 내구성은 refresh가 아니라 translog가 보장합니다.”</div>
+      </div>
+    </details>
+
+    <details>
+      <summary>주문 검색에서 10,000건을 넘어가면 에러가 납니다. 원인과 해결을 설명해 보세요.</summary>
+      <div class="body">
+        <ol>
+          <li><b>비용 구조부터</b> — <code>from</code>/<code>size</code>는 각 샤드가 <b><code>from+size</code>건을 힙에 올려 정렬</b>하고 코디네이터가 병합해요. 깊은 페이지일수록 <b>(from+size)×샤드 수</b>만큼 메모리와 CPU를 써요.</li>
+          <li><b>에러의 정체</b> — <code>index.max_result_window</code> 기본 <b>10,000</b>을 넘어서 나는 400이에요. 이걸 <b>무작정 올리면</b> 힙 OOM이나 노드 장애로 이어져요. “설정을 늘리면 됩니다”는 오답이에요.</li>
+          <li><b>해결 1 — <code>search_after</code></b> — 마지막 hit의 <code>sort</code> 값을 다음 요청에 넘겨 그 뒤부터 읽어요. 앞을 버리는 계산이 없어서 페이지 깊이와 무관하게 비용이 일정해요.</li>
+          <li><b>해결 2 — PIT으로 일관성</b> — 페이지 사이에 refresh·merge가 일어나면 순서가 흔들려 중복·누락이 생겨요. <code>_pit?keep_alive=1m</code>로 스냅샷을 고정하고, <b>tiebreaker</b>로 <code>_shard_doc</code>을 써요(<code>from</code>은 0 또는 -1).</li>
+          <li><b>해결 3 — 용도 구분</b> — 대량 export·reindex는 <code>scroll</code>, 사용자 페이징은 <code>search_after</code>예요. scroll은 스냅샷 컨텍스트를 오래 잡아 힙을 먹어요.</li>
+          <li><b>샤드 관점까지</b> — 샤드가 많으면 같은 페이지라도 병합 비용이 커져요. 샤드당 <b>10~50GB</b>, 문서 <b>2억 건 미만</b>을 기준으로 샤드 수를 줄이고, 프라이머리 수는 생성 시 고정이라 <b>reindex/split</b>으로만 바꾼다는 점을 덧붙여요.</li>
+        </ol>
+        <div class="closing">면접에서 갈리는 지점은 “<code>max_result_window</code>를 올리면 된다”가 아니라, <b>왜 10,000인지(샤드별 정렬 비용)</b>와 <b>커서 + 스냅샷으로 바꾸는 방법</b>을 같이 말하느냐예요.</div>
+      </div>
+    </details>
+  </section>
+
+  <section class="review">
+    <h2><span class="num">✓</span>어제(12/03) 복습 한 줄</h2>
+    <p style="margin-bottom:0;">어제는 <b>gRPC·Protobuf와 API 게이트웨이</b>였어요 — gRPC 호출은 HTTP/2 요청 한 건이고 결과는 본문이 아니라 <b>트레일러 <code>grpc-status</code></b>(0=OK)로 오며, Protobuf는 <b>필드 번호와 wire type</b>만 선로에 싣고 이름은 스키마에만 두기 때문에 <b>번호가 계약</b>이에요. 그래서 필드 추가·이름 변경은 안전하고, 번호 변경·삭제 번호 재사용은 사고가 나요.</p>
+    <p class="q">확인 질문 — 필드 <b>번호</b>를 바꾸면 왜 값이 엉뚱한 필드로 들어가고, 그걸 사람이 아니라 <b>도구로</b> 막는 방법은 무엇이었죠?</p>
+  </section>
+
+  <footer>
+    다음 회차 · 실시간 통신(WebSocket·SSE·Long Polling과 백프레셔)<br>
+    백엔드 핵심 리포트 22일차 · 2026-12-04
+  </footer>
+
+</div>
+</body>
+</html>

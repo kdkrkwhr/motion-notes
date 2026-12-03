@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~21일차",
-  "updated": "2026-12-03",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~22일차",
+  "updated": "2026-12-04",
   "reports": [
+    {
+      "day": 22,
+      "date": "2026-12-04",
+      "title": "검색 엔진과 역인덱스",
+      "subtitle": "역인덱스·Lucene 세그먼트·BM25·샤딩·Deep Pagination",
+      "topic": "검색 엔진과 역인덱스(Elasticsearch·BM25·샤딩)",
+      "summary": [
+        "역인덱스는 단어 → 문서 ID 목록(Term Dictionary + Posting List)이고, Lucene은 용어 사전 전체 대신 접두사 FST 색인만 힙에 두고 포스팅 목록은 디스크 mmap으로 읽으며, 문서 ID는 정렬·차이값 압축으로 저장해 단어 하나로 후보 문서로 바로 점프함",
+        "세그먼트는 불변이라 수정이 없고(삭제 표시 `.liv` + 새 문서), refresh(기본 1초, 최근 30초 검색이 없으면 건너뜀)는 새 세그먼트를 페이지 캐시에 열어 가시성만 바꾸며, 내구성은 flush가 아니라 `translog.durability=request`(요청마다 fsync)가 담당—flush는 Lucene commit + 새 translog 세대이고 임계는 8.8부터 10GB(디스크 1% 상한, 이전 512MB)",
+        "BM25는 `IDF × tf(k1+1)/(tf + k1(1−b+b·dl/avgdl))`에 k1=1.2·b=0.75·discount_overlaps=true가 기본이라 TF가 포화(k1+1=2.2 상한)되고 긴 문서가 불리해지며, IDF는 `ln(1+(N−n+0.5)/(n+0.5))`, Nori `decompound_mode` 기본은 `discard`(none/discard/mixed)",
+        "샤드는 `hash(_routing) % number_of_primary_shards`(기본 _routing=_id)로 배정되므로 프라이머리 수는 생성 시 고정이고 변경은 reindex/split/shrink—레플리카(기본 1)는 언제든 바꿀 수 있고 읽기 분산·장애 복구를 하며, 검색은 전 샤드 scatter-gather 후 코디네이터 병합이라 `from+size`는 샤드마다 (from+size)건을 정렬해 `index.max_result_window` 기본 10,000에서 막히고 해법은 `search_after` + PIT(`_shard_doc` tiebreaker, from=0), 샤드 권장 10~50GB·문서 2억 건 미만"
+      ],
+      "questions": [
+        "색인 응답은 성공인데 방금 저장한 문서가 검색에 안 나옵니다. 왜이고, 어떻게 확인하나요?",
+        "주문 검색에서 10,000건을 넘어가면 에러가 납니다. 원인과 해결을 설명해 보세요."
+      ],
+      "html": "reports/day-22.html",
+      "lessonId": "elasticsearch"
+    },
     {
       "day": 21,
       "date": "2026-12-03",
