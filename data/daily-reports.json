@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~22일차",
-  "updated": "2026-12-04",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~23일차",
+  "updated": "2026-12-05",
   "reports": [
+    {
+      "day": 23,
+      "date": "2026-12-05",
+      "title": "실시간 통신 · WebSocket·SSE·Long Polling과 백프레셔",
+      "subtitle": "전송 오버헤드·HTTP/1.1 6개 제한·Ping/Pong·Slow Consumer 방어",
+      "topic": "실시간 통신(WebSocket·SSE·Long Polling과 백프레셔)",
+      "summary": [
+        "Long Polling은 매 응답마다 HTTP 헤더가 반복되고(25~60초 보류), SSE(`text/event-stream`)는 서버→클라 단방향에 `EventSource` 자동 재연결·`Last-Event-ID` 복구를 기본 제공하지만 HTTP/1.1에서는 브라우저 도메인당 6개 연결 제한(HTTP/2에서 해소)·UTF-8 텍스트 전용임",
+        "WebSocket은 `Upgrade: websocket`+`101 Switching Protocols` 후 헤더 2~14바이트(클라→서버 4B 마스킹) 전이중 TCP 프레임으로 바이너리·초저지연에 강하지만, 자동 재연결과 Ping/Pong(opcode 0x9/0xA, Nginx·ALB 유휴 60초 방어용 25~30초 주기)을 직접 구현해야 함",
+        "수평 확장 시 리눅스 기본 `ulimit -n` 1,024 상향과 Redis Pub/Sub(유실 허용)·Kafka(파티션 키=방/유저) 백플레인이 필요함",
+        "느린 소비자(Slow Consumer)로 송신 버퍼가 쌓여 OOM 나지 않게 Netty 워터마크(`low=32KB, high=64KB`, `isWritable()`)와 Coalescing(최신값 덮어쓰기)·유한 버퍼 초과 시 연결 강제 종료 후 REST API 재동기화로 백프레셔를 제어함"
+      ],
+      "questions": [
+        "실시간 대시보드나 알림을 만든다면 WebSocket과 SSE 중 무엇을 쓰겠나요?",
+        "WebSocket 서버에서 일부 클라이언트가 패킷을 못 받아 서버 메모리가 치솟습니다. 어떻게 막나요?"
+      ],
+      "html": "reports/day-23.html",
+      "lessonId": "websocket"
+    },
     {
       "day": 22,
       "date": "2026-12-04",

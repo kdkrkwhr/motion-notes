@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/05 (23일차) · 실시간 통신 (WebSocket · SSE · Long Polling과 백프레셔)</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #475569;
+    --border: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --warn: #b45309;
+    --warn-soft: #fffbeb;
+    --code-bg: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 14px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", sans-serif;
+    line-height: 1.65;
+  }
+  .container {
+    max-width: 780px;
+    margin: 0 auto;
+  }
+  .header {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 22px 18px;
+    margin-bottom: 16px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    line-height: 1.35;
+  }
+  .lead {
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 14px;
+  }
+  h2 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    color: var(--text);
+  }
+  h3 {
+    margin: 16px 0 8px;
+    font-size: 15px;
+    color: var(--text);
+  }
+  p { margin: 8px 0; font-size: 14.5px; }
+  ul {
+    margin: 8px 0;
+    padding-left: 20px;
+    font-size: 14.5px;
+  }
+  li { margin: 6px 0; }
+  code {
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+  }
+  .table-wrap { overflow-x: auto; margin: 12px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #f1f5f9;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .highlight-box {
+    background: var(--accent-soft);
+    border-left: 4px solid var(--accent);
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  .warn-box {
+    background: var(--warn-soft);
+    border-left: 4px solid var(--warn);
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  details {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fcfcfd;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14.5px;
+  }
+  .review {
+    background: #f1f5f9;
+    border: 1px dashed #cbd5e1;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <span class="badge">12/05 (23일차) · 백엔드 핵심 리포트</span>
+    <h1>실시간 통신 (WebSocket · SSE · Long Polling과 백프레셔)</h1>
+    <p class="lead">서버에서 클라이언트로 즉시 밀어주는 세 가지 프로토콜의 실제 비용 차이와, 연결 수십만 개·느린 소비자 앞에서도 서버가 터지지 않게 막는 법을 정리합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 세 방식의 구조와 실제 비용 비교</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>구분</th>
+            <th>Long Polling</th>
+            <th>SSE (Server-Sent Events)</th>
+            <th>WebSocket</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>통신 방향</strong></td>
+            <td>반이중 (요청당 1응답)</td>
+            <td>단방향 (서버 → 클라이언트)</td>
+            <td>전이중 양방향 (Full-Duplex)</td>
+          </tr>
+          <tr>
+            <td><strong>전송 계층</strong></td>
+            <td>HTTP 요청·응답 반복 (보통 25~60초 보류)</td>
+            <td>단일 HTTP 장기 연결 (<code>text/event-stream</code>)</td>
+            <td>HTTP Upgrade(<code>101</code>) 후 순수 TCP 프레임</td>
+          </tr>
+          <tr>
+            <td><strong>프레임 오버헤드</strong></td>
+            <td>매번 HTTP 헤더(수백 B~수 KB) 반복</td>
+            <td>최초 1회 헤더 이후 <code>data: ...\n\n</code></td>
+            <td>프레임 헤더 <strong>2~14바이트</strong> (클라→서버 4B 마스킹)</td>
+          </tr>
+          <tr>
+            <td><strong>재연결·복구</strong></td>
+            <td>클라이언트 재요청 루프 직접 구현</td>
+            <td>브라우저 <code>EventSource</code> 자동 재연결 + <code>Last-Event-ID</code></td>
+            <td>직접 재연결 + 시퀀스 기반 복구 필요</td>
+          </tr>
+          <tr>
+            <td><strong>데이터 포맷</strong></td>
+            <td>자유 (JSON/바이너리)</td>
+            <td>UTF-8 텍스트만 (바이너리는 Base64)</td>
+            <td>텍스트(<code>0x1</code>) · 바이너리(<code>0x2</code>) 모두 지원</td>
+          </tr>
+          <tr>
+            <td><strong>주의할 제약</strong></td>
+            <td>트래픽 잦으면 커넥션·헤더 폭증</td>
+            <td>HTTP/1.1 브라우저 <strong>도메인당 6개</strong> 연결 제한</td>
+            <td>L7 프록시 타임아웃·Ping/Pong 직접 관리</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="highlight-box">
+      <strong>실무 선택 기준:</strong> 채팅·게임·실시간 협업처럼 <strong>양방향·초저지연·바이너리</strong>가 필요하면 WebSocket, AI 스트리밍 응답(LLM 토큰)·알림·대시보드처럼 <strong>서버→클라 단방향 푸시</strong>면 HTTP 인프라(방화벽·인증·재연결)를 그대로 쓰는 SSE가 훨씬 가볍습니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. SSE의 HTTP/1.1 6개 제한과 WebSocket 핸드셰이크</h2>
+    <h3>SSE와 HTTP 버전 차이</h3>
+    <ul>
+      <li><strong>HTTP/1.1:</strong> 브라우저는 같은 도메인(Origin)에 동시 TCP 연결을 최대 <strong>6개</strong>까지만 엽니다. SSE 연결을 탭 6개에 열어두면 일반 API 요청까지 전부 대기(Head-of-Line)에 걸립니다.</li>
+      <li><strong>HTTP/2 이상:</strong> 단일 TCP 연결 위에서 스트림(<code>SETTINGS_MAX_CONCURRENT_STREAMS</code>, 보통 100개 이상)으로 다중화되므로 6개 제한이 사라집니다.</li>
+    </ul>
+
+    <h3>WebSocket 연결과 유휴 타임아웃</h3>
+    <ul>
+      <li>최초 1회 <code>GET /ws</code>에 <code>Upgrade: websocket</code>, <code>Connection: Upgrade</code>, <code>Sec-WebSocket-Key</code>를 보내면 서버가 <code>101 Switching Protocols</code>로 응답하며 TCP 소켓을 유지합니다.</li>
+      <li>Nginx 기본 <code>proxy_read_timeout</code>은 <strong>60초</strong>, AWS ALB 유휴 타임아웃은 기본 <strong>60초</strong>(최대 4,000초)입니다. 메시지가 오가지 않아도 끊기므로 <strong>25~30초마다 Ping/Pong(opcode 0x9/0xA)</strong>이나 애플리케이션 하트비트를 보내야 합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. 수평 확장과 백프레셔(Backpressure)</h2>
+    <h3>연결이 늘어나면 먼저 터지는 곳</h3>
+    <ul>
+      <li><strong>파일 디스크립터(FD)와 메모리:</strong> 리눅스 기본 <code>ulimit -n</code>은 <strong>1,024</strong>인 경우가 많아 그대로 두면 동시 접속 1,000명에서 <code>Too many open files</code>가 납니다. 논블로킹 I/O(Netty/epoll) 기반에서는 FD 상한(예: 100만)과 커널 소켓 버퍼 크기(<code>net.ipv4.tcp_wmem</code>)를 함께 계산합니다.</li>
+      <li><strong>다중 서버 팬아웃:</strong> 유저 A는 서버 1에, 유저 B는 서버 2에 붙어 있을 때 서버 1의 메모리 맵만으로는 B에게 보낼 수 없습니다. <strong>Redis Pub/Sub</strong>(가벼운 브로드캐스트, 유실 허용 시) 또는 <strong>Kafka</strong>(파티션 키=방/유저 ID, 재처리 필요 시)를 백플레인으로 둡니다.</li>
+    </ul>
+
+    <h3>느린 소비자(Slow Consumer)와 백프레셔 제어</h3>
+    <p>서버는 초당 1,000건을 쓰는데 클라이언트 네트워크가 막혀 TCP 수신 윈도우가 0이 되면, 서버 커널 송신 버퍼에 이어 <strong>애플리케이션 아웃바운드 버퍼(예: Netty <code>ChannelOutboundBuffer</code>)가 무한정 커지다 OOM</strong>으로 전체 파드가 죽습니다.</p>
+    <ul>
+      <li><strong>고가/저가 워터마크:</strong> Netty 기본값은 <code>low=32KB, high=64KB</code>입니다. 아웃바운드 버퍼가 64KB를 넘으면 <code>channel.isWritable()</code>이 <code>false</code>로 바뀝니다. 이때 무조건 <code>writeAndFlush</code>를 하지 말고 분기해야 합니다.</li>
+      <li><strong>데이터 성격별 3가지 처리 전략:</strong>
+        <ul>
+          <li><strong>Coalescing(최신 값 덮어쓰기):</strong> 주가·배달 위치처럼 최신 상태만 중요하면 큐에 쌓지 않고 최신 스냅샷 1건만 유지(Reactor <code>onBackpressureLatest</code>).</li>
+          <li><strong>Drop(즉시 폐기):</strong> 실시간 로그·단순 타이핑 알림처럼 빠져도 무방하면 버림(<code>onBackpressureDrop</code>).</li>
+          <li><strong>Disconnect + 재동기화:</strong> 채팅·주문 상태처럼 유실 불가 데이터는 유한 버퍼(예: 1,000건 또는 256KB) 초과 시 <strong>해당 느린 연결을 강제 종료</strong>하고, 재접속 시 클라이언트가 마지막 <code>seq</code> 이후를 HTTP API로 끌어오게 만듭니다.</li>
+        </ul>
+      </li>
+    </ul>
+    <div class="warn-box">
+      <strong>핵심 원칙:</strong> 느린 클라이언트 1명 때문에 서버 전체의 힙 메모리를 내주지 않는 것. "유한 버퍼 + 워터마크 감지 + 끊고 재동기화"가 실시간 서버의 안전장치입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. 면접 예상 질문 &amp; 답변 뼈대</h2>
+    <details>
+      <summary>Q1. 실시간 대시보드나 알림을 만든다면 WebSocket과 SSE 중 무엇을 쓰겠나요?</summary>
+      <p><strong>답변 포인트:</strong> 서버에서 클라이언트로 일방 전달하는 구조라면 <strong>SSE</strong>를 먼저 고릅니다. 표준 HTTP/2 위에서 동작해 별도 Upgrade나 L7 프록시 특이 설정이 적고, <code>EventSource</code>가 자동 재연결과 <code>Last-Event-ID</code> 기반 놓친 이벤트 복구를 기본 제공하기 때문입니다. 다만 HTTP/1.1 환경이라면 브라우저 도메인당 6개 연결 제한이 있어 HTTP/2 적용 여부를 함께 확인하고, 양방향 제어·바이너리·초저지연 프레임이 필요할 때만 WebSocket으로 갑니다.</p>
+    </details>
+    <details>
+      <summary>Q2. WebSocket 서버에서 일부 클라이언트가 패킷을 못 받아 서버 메모리가 치솟습니다. 어떻게 막나요?</summary>
+      <p><strong>답변 포인트:</strong> TCP 흐름 제어로 수신 윈도우가 닫히면 애플리케이션 송신 버퍼가 쌓여 OOM이 납니다. Netty의 <code>WRITE_BUFFER_WATER_MARK</code>(기본 32KB/64KB) 같은 워터마크로 <code>isWritable()</code>을 확인해 송신을 멈추고, 시세·좌표처럼 최신 값이 중요한 데이터는 최신 스냅샷으로 덮어쓰며(Conflation), 유실 불가 메시지는 연결별 상한 버퍼를 넘긴 느린 연결을 끊은 뒤 재접속 시 마지막 ID 이후를 REST API로 복구하게 설계합니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>5. 어제(22일차) 복습 한 줄</h2>
+    <p>어제는 <strong>검색 엔진과 역인덱스</strong>를 봤습니다. Lucene 세그먼트는 불변이라 수정 시 삭제 표시(<code>.liv</code>)+새 문서로 쌓이고, <code>refresh</code>(기본 1초)는 가시성만 바꾸며 내구성은 <code>translog</code>가 담당합니다.</p>
+    <p><strong>확인 질문:</strong> Elasticsearch에서 <code>number_of_primary_shards</code>를 운영 중에 바로 바꿀 수 없는 이유와 변경 방법은 무엇이었나요? <br><em>(답: <code>hash(_routing) % primary_shards</code>로 문서 위치가 정해지므로 샤드 수가 바뀌면 라우팅이 깨집니다. 변경하려면 새 인덱스로 <code>reindex</code>하거나 <code>split</code>/<code>shrink</code> API를 써야 합니다.)</em></p>
+  </div>
+</div>
+</body>
+</html>
