@@ -1,0 +1,220 @@
+{
+  "id": "circuit-breaker-bulkhead",
+  "title": "결제 PG가 느려진 날 · 서킷 브레이커와 벌크헤드",
+  "subtitle": "스레드 고갈 · 타임아웃 · OPEN · HALF_OPEN · 슬롯 격리",
+  "summary": "외부 결제 API 하나가 느려질 때 공용 스레드 풀이 말라 알림과 조회까지 멈추는 장면을 따라가며, 타임아웃만으로는 왜 부족한지, 서킷 브레이커의 OPEN과 HALF_OPEN이 무엇을 막고 무엇을 남기는지, 벌크헤드가 자원을 어떻게 나누는지 살펴봅니다.",
+  "level": "intermediate",
+  "minutes": 12,
+  "tags": ["Circuit Breaker", "Bulkhead", "Timeout", "Resilience4j", "Tomcat"],
+  "source": {
+    "title": "Resilience4j · CircuitBreaker / Bulkhead 문서",
+    "url": "https://resilience4j.readme.io/docs/circuitbreaker"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      { "id": "client", "label": "주문 클라이언트", "sub": "결제 버튼", "icon": "user", "x": 70, "y": 320 },
+      { "id": "api", "label": "주문 API", "sub": "톰캣 스레드 200", "icon": "server", "x": 350, "y": 320 },
+      { "id": "breaker", "label": "서킷 브레이커", "sub": "실패 30% · 30초", "icon": "shield", "x": 640, "y": 160 },
+      { "id": "pg", "label": "결제 PG", "sub": "외부 API · 평균 180ms", "icon": "cloud", "x": 930, "y": 160 },
+      { "id": "notify", "label": "알림 발행", "sub": "푸시 · 같은 스레드 풀", "icon": "bell", "x": 640, "y": 500 },
+      { "id": "fallback", "label": "대체 응답", "sub": "잠시 후 재시도 안내", "icon": "tray", "x": 930, "y": 470 }
+    ],
+    "edges": [
+      { "id": "req", "from": "client", "to": "api", "label": "주문 요청", "kind": "sync" },
+      { "id": "call", "from": "api", "to": "breaker", "label": "결제 승인", "kind": "sync" },
+      { "id": "pg-call", "from": "breaker", "to": "pg", "label": "HTTP 호출", "kind": "sync" },
+      { "id": "push", "from": "api", "to": "notify", "label": "알림", "kind": "async" },
+      { "id": "fallback-path", "from": "api", "to": "fallback", "label": "대체 응답", "kind": "data" }
+    ]
+  },
+  "metrics": [
+    { "id": "p99", "label": "p99 응답 · 예시", "unit": "ms", "format": "int", "max": 12000, "betterWhen": "lower", "hint": "가상 장면에서 주문 요청의 느린 쪽 1% 응답 시간입니다." },
+    { "id": "other-ok", "label": "결제 외 기능 성공률 · 예시", "unit": "%", "format": "int", "max": 100, "betterWhen": "higher", "hint": "알림·조회처럼 결제와 무관한 요청이 성공한 비율입니다." },
+    { "id": "threads", "label": "점유 스레드 · 예시", "unit": "개", "format": "int", "max": 200, "betterWhen": "lower", "hint": "톰캣 스레드 200개 중 응답을 기다리며 잡혀 있는 수입니다." }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "평소 흐름",
+      "title": "결제 호출 한 번에 스레드 하나",
+      "subtitle": "180ms면 바로 반환된다",
+      "narrative": "평소에는 결제 PG가 180ms 안에 답합니다. 주문 요청 하나가 톰캣 스레드 하나를 잡고, 결제 응답을 받은 뒤 알림을 발행하고 스레드를 놓습니다. 초당 40건이면 200개 중 40개 남짓만 동시에 잡혀 여유가 있습니다. 아래 수치는 설명을 위한 가상 값입니다.",
+      "keyIdea": "스레드는 응답이 올 때까지 반환되지 않는다. 하위 호출이 느려지면 그만큼 오래 붙잡힌다.",
+      "learn": [
+        "동기 호출 하나가 톰캣 스레드 하나를 응답 시간만큼 점유한다는 것을 설명할 수 있습니다."
+      ],
+      "nodes": { "client": "active", "api": "ok", "breaker": "ok", "pg": "ok", "notify": "ok", "fallback": "idle" },
+      "edges": { "req": "active", "call": "ok", "pg-call": "ok", "push": "ok", "fallback-path": "idle" },
+      "packets": [
+        { "edge": "req", "direction": "forward", "color": "accent", "count": 1, "duration": 700, "label": "주문" },
+        { "edge": "call", "direction": "forward", "color": "accent", "count": 1, "duration": 800, "label": "승인" },
+        { "edge": "pg-call", "direction": "forward", "color": "accent", "count": 1, "duration": 900, "label": "180ms" },
+        { "edge": "pg-call", "direction": "reverse", "color": "ok", "count": 1, "duration": 900, "label": "200 OK" }
+      ],
+      "metrics": { "p99": 320, "other-ok": 100, "threads": 40 },
+      "highlights": ["api"],
+      "callouts": [{ "node": "api", "text": "스레드 40/200", "tone": "ok" }],
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "shortTitle": "PG 지연",
+      "title": "결제 PG 응답이 3초로 늘어난다",
+      "subtitle": "같은 요청 수, 세 배 긴 점유",
+      "narrative": "결제 PG 쪽 응답이 180ms에서 3초로 늘어납니다. 들어오는 주문 수는 그대로인데 요청마다 스레드를 세 배 이상 오래 잡습니다. 이 시점에는 결제만 느릴 뿐 알림과 조회는 아직 정상입니다.",
+      "keyIdea": "하위 지연은 곧바로 내 스레드 점유 시간으로 바뀐다. 처리량이 아니라 점유 시간이 먼저 늘어난다.",
+      "learn": [
+        "하위 호출 지연이 내 스레드 점유율을 어떻게 끌어올리는지 설명할 수 있습니다."
+      ],
+      "nodes": { "client": "ok", "api": "warn", "breaker": "ok", "pg": "warn", "notify": "ok", "fallback": "idle" },
+      "edges": { "req": "ok", "call": "warn", "pg-call": "warn", "push": "ok", "fallback-path": "idle" },
+      "packets": [
+        { "edge": "call", "direction": "forward", "color": "warn", "count": 3, "duration": 3000, "stagger": 600, "label": "3초 대기" }
+      ],
+      "metrics": { "p99": 3000, "other-ok": 97, "threads": 180 },
+      "highlights": ["pg", "api"],
+      "callouts": [
+        { "node": "pg", "text": "응답 3초", "tone": "warn" },
+        { "node": "api", "text": "스레드 180/200", "tone": "warn" }
+      ],
+      "dwell": 7800
+    },
+    {
+      "n": 3,
+      "shortTitle": "스레드 고갈",
+      "title": "결제 대기만으로 200개가 다 찬다",
+      "subtitle": "알림·조회·헬스체크까지 굶는다",
+      "narrative": "3초짜리 대기가 동시에 70건만 겹쳐도 200개가 넘습니다. 톰캣 스레드가 전부 결제 응답을 기다리며 잡히면, 같은 풀을 쓰는 알림 발행과 조회 API는 자기 차례를 못 받습니다. 헬스체크까지 지연되면 로드밸런서는 이 인스턴스를 비정상으로 보고 목록에서 빼고, 남은 인스턴스가 같은 부하를 이어받습니다.",
+      "keyIdea": "한 의존성의 지연이 공용 스레드 풀을 통해 다른 기능과 인스턴스 전체로 번진다.",
+      "learn": [
+        "스레드 고갈이 다른 기능과 헬스체크 실패로 이어지는 경로를 설명할 수 있습니다."
+      ],
+      "nodes": { "client": "warn", "api": "error", "breaker": "warn", "pg": "error", "notify": "error", "fallback": "idle" },
+      "edges": { "req": "error", "call": "error", "pg-call": "error", "push": "warn", "fallback-path": "idle" },
+      "packets": [
+        { "edge": "req", "direction": "forward", "color": "warn", "count": 5, "duration": 2400, "stagger": 320, "label": "대기" },
+        { "edge": "push", "direction": "forward", "color": "error", "count": 2, "duration": 4200, "stagger": 900, "label": "밀림" }
+      ],
+      "metrics": { "p99": 8000, "other-ok": 35, "threads": 200 },
+      "highlights": ["api", "notify"],
+      "callouts": [
+        { "node": "api", "text": "스레드 200/200", "tone": "error" },
+        { "node": "notify", "text": "알림도 지연", "tone": "error" }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "shortTitle": "타임아웃 단축",
+      "title": "1초에 끊어 봤지만 부하는 그대로",
+      "subtitle": "빠른 실패, 줄지 않는 호출량",
+      "narrative": "결제 호출 타임아웃을 3초에서 1초로 줄입니다. 기다리는 시간은 짧아져 스레드는 조금 빨리 반환되지만, 사용자는 여전히 실패하고 초당 실패 호출은 그대로 PG에 도착합니다. 회복이 필요한 쪽에 부하를 계속 넣는 셈입니다.",
+      "keyIdea": "타임아웃은 내 스레드를 지킬 뿐, 아픈 상대를 쉬게 하지는 않는다.",
+      "learn": [
+        "타임아웃 단축이 해결하는 것과 남기는 문제를 구분할 수 있습니다."
+      ],
+      "nodes": { "client": "warn", "api": "warn", "breaker": "warn", "pg": "error", "notify": "warn", "fallback": "idle" },
+      "edges": { "req": "warn", "call": "warn", "pg-call": "error", "push": "warn", "fallback-path": "idle" },
+      "packets": [
+        { "edge": "call", "direction": "forward", "color": "warn", "count": 4, "duration": 1000, "stagger": 380, "label": "1초 컷" },
+        { "edge": "pg-call", "direction": "forward", "color": "error", "count": 4, "duration": 1100, "stagger": 420, "label": "실패 반복" }
+      ],
+      "metrics": { "p99": 1100, "other-ok": 55, "threads": 120 },
+      "highlights": ["pg"],
+      "callouts": [{ "node": "pg", "text": "회복할 틈이 없다", "tone": "error" }],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "서킷 OPEN",
+      "title": "실패율 30%를 넘자 호출 자체를 멈춘다",
+      "subtitle": "CallNotPermittedException + 대체 응답",
+      "narrative": "최근 호출의 실패율이 임계값 30%를 넘으면 서킷 브레이커가 OPEN으로 바뀝니다. 이후 요청은 PG로 나가지 않고 즉시 예외로 끝나며, 그 자리에서 대체 응답을 돌려줍니다. PG는 30초 동안 호출을 받지 않아 스스로 회복할 시간을 얻습니다.",
+      "keyIdea": "서킷 브레이커는 실패를 빨리 끝내는 장치이자, 아픈 상대에게 휴식 시간을 주는 장치다.",
+      "learn": [
+        "OPEN 상태에서 호출이 어떻게 처리되는지와 대체 응답의 역할을 설명할 수 있습니다."
+      ],
+      "nodes": { "client": "ok", "api": "warn", "breaker": "error", "pg": "error", "notify": "ok", "fallback": "active" },
+      "edges": { "req": "ok", "call": "error", "pg-call": "idle", "push": "ok", "fallback-path": "active" },
+      "packets": [
+        { "edge": "call", "direction": "reverse", "color": "error", "count": 3, "duration": 300, "stagger": 120, "label": "즉시 거절" },
+        { "edge": "fallback-path", "direction": "forward", "color": "accent", "count": 2, "duration": 700, "stagger": 260, "label": "잠시 후 재시도" }
+      ],
+      "metrics": { "p99": 340, "other-ok": 88, "threads": 45 },
+      "highlights": ["breaker", "fallback"],
+      "callouts": [
+        { "node": "breaker", "text": "OPEN · 30초 차단", "tone": "error" },
+        { "node": "fallback", "text": "결제만 잠시 불가", "tone": "accent" }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "shortTitle": "벌크헤드",
+      "title": "결제 슬롯과 알림 슬롯을 나눈다",
+      "subtitle": "한 경로가 자원을 독식하지 못하게",
+      "narrative": "결제 승인에는 전용 동시 실행 슬롯 20개, 알림에는 10개를 따로 줍니다. 결제가 여전히 막혀 있어도 알림과 조회는 자기 슬롯에서 정상 처리됩니다. 서킷이 OPEN인 동안에는 결제 슬롯도 거의 쓰이지 않습니다.",
+      "keyIdea": "벌크헤드는 장애를 없애지 않는다. 장애가 퍼질 경로를 자원 단위로 끊는다.",
+      "learn": [
+        "경로별 동시 실행 제한이 다른 기능을 어떻게 보호하는지 설명할 수 있습니다."
+      ],
+      "nodes": { "client": "ok", "api": "ok", "breaker": "warn", "pg": "warn", "notify": "ok", "fallback": "ok" },
+      "edges": { "req": "ok", "call": "warn", "pg-call": "idle", "push": "active", "fallback-path": "ok" },
+      "packets": [
+        { "edge": "push", "direction": "forward", "color": "ok", "count": 3, "duration": 900, "stagger": 300, "label": "정상 발행" },
+        { "edge": "fallback-path", "direction": "forward", "color": "accent", "count": 1, "duration": 800, "label": "대체 응답" }
+      ],
+      "metrics": { "p99": 360, "other-ok": 100, "threads": 70 },
+      "highlights": ["notify", "api"],
+      "callouts": [{ "node": "notify", "text": "전용 슬롯 10", "tone": "ok" }],
+      "dwell": 8500
+    },
+    {
+      "n": 7,
+      "shortTitle": "HALF_OPEN",
+      "title": "30초 뒤 10건만 들여보내 본다",
+      "subtitle": "성공이 임계값을 넘으면 CLOSED",
+      "narrative": "차단 시간 30초가 지나고 요청이 들어오면 서킷은 HALF_OPEN으로 바뀌어 정해진 10건만 통과시킵니다. 이 10건의 실패율이 다시 임계값을 넘으면 OPEN으로 돌아가 30초를 다시 기다리고, 넘지 않으면 CLOSED로 복귀해 정상 호출을 재개합니다.",
+      "keyIdea": "복귀는 한 번에 열지 않는다. 소량 탐사로 확인한 뒤 연다.",
+      "learn": [
+        "HALF_OPEN에서 통과시키는 호출 수와 복귀·재차단 조건을 설명할 수 있습니다."
+      ],
+      "nodes": { "client": "ok", "api": "ok", "breaker": "active", "pg": "ok", "notify": "ok", "fallback": "idle" },
+      "edges": { "req": "ok", "call": "active", "pg-call": "ok", "push": "ok", "fallback-path": "idle" },
+      "packets": [
+        { "edge": "call", "direction": "forward", "color": "accent", "count": 2, "duration": 1400, "stagger": 500, "label": "탐사 호출" },
+        { "edge": "pg-call", "direction": "reverse", "color": "ok", "count": 2, "duration": 1000, "stagger": 500, "label": "9/10 성공" }
+      ],
+      "metrics": { "p99": 520, "other-ok": 100, "threads": 95 },
+      "highlights": ["breaker", "pg"],
+      "callouts": [
+        { "node": "breaker", "text": "HALF_OPEN · 10건", "tone": "accent" },
+        { "node": "pg", "text": "응답 회복", "tone": "ok" }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 8,
+      "shortTitle": "느린 호출 기준",
+      "title": "실패 0건이어도 느리면 연다",
+      "subtitle": "느린 호출 비율 50% · 2초 초과",
+      "narrative": "PG가 에러 대신 2초씩 늦게 답하는 날에는 실패율이 0에 가깝습니다. 그래서 실패율에만 기대면 서킷이 열리지 않습니다. 2초 넘는 호출의 비율이 50%를 넘으면 열리도록 느린 호출 기준을 함께 두고, 대체 응답은 조회에만 쓰고 결제 승인에는 쓰지 않습니다.",
+      "keyIdea": "장애는 에러로만 오지 않는다. 느려지는 조짐을 별도 지표로 차단 기준에 넣는다.",
+      "learn": [
+        "느린 호출 기준이 실패율 기준을 보완하는 이유를 설명할 수 있습니다."
+      ],
+      "nodes": { "client": "ok", "api": "ok", "breaker": "ok", "pg": "ok", "notify": "ok", "fallback": "idle" },
+      "edges": { "req": "ok", "call": "ok", "pg-call": "ok", "push": "ok", "fallback-path": "idle" },
+      "packets": [
+        { "edge": "call", "direction": "forward", "color": "ok", "count": 4, "duration": 800, "stagger": 240, "label": "정상" },
+        { "edge": "pg-call", "direction": "reverse", "color": "ok", "count": 4, "duration": 800, "stagger": 240, "label": "200 OK" }
+      ],
+      "metrics": { "p99": 330, "other-ok": 100, "threads": 60 },
+      "highlights": ["breaker"],
+      "callouts": [{ "node": "breaker", "text": "느린 호출 50% 감시", "tone": "ok" }],
+      "dwell": 8500
+    }
+  ]
+}

@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~23일차",
-  "updated": "2026-12-05",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~24일차",
+  "updated": "2026-12-06",
   "reports": [
+    {
+      "day": 24,
+      "date": "2026-12-06",
+      "title": "장애 대응과 고가용성 · 서킷 브레이커·벌크헤드·멀티 AZ·DR",
+      "subtitle": "상태 전이·기본값 함정·Retry 순서·스레드 격리·RPO/RTO",
+      "topic": "장애 대응과 고가용성(서킷 브레이커·벌크헤드·멀티 AZ·DR)",
+      "summary": [
+        "Resilience4j 서킷 브레이커는 CLOSED→OPEN→HALF_OPEN 상태 기계로 `failureRateThreshold=50%`·`waitDurationInOpenState=60s`·`permittedNumberOfCallsInHalfOpenState=10`이 기본이지만, `minimumNumberOfCalls=100`·`slowCallDurationThreshold=60s`·`slowCallRateThreshold=100%` 기본값은 저트래픽 API에서 사실상 동작하지 않아 SLA에 맞춰 낮춰야 함",
+        "Retry는 CircuitBreaker 바깥에 두어(`Retry(CircuitBreaker(RateLimiter(TimeLimiter(Bulkhead(fn)))))`) 재시도마다 서킷을 통과시켜야 OPEN일 때 재시도를 낭비하지 않고, 타임아웃 × 재시도가 사용자 응답 예산을 넘지 않게 횟수·지터·재시도 예산으로 제한하며 Fallback은 읽기에만 씀",
+        "벌크헤드는 Semaphore(`maxConcurrentCalls=25`, `maxWaitDuration=0`)와 ThreadPool(`core=CPU-1`, `max=CPU`, `queueCapacity=100`) 두 종류이고, 톰캣 `maxThreads=200`·HikariCP `maximumPoolSize=10`가 기본이라 느린 결제 API 하나가 스레드를 다 먹으면 알림·조회·헬스체크까지 무너지므로 경로별 슬롯 격리가 필요함",
+        "멀티 AZ는 99.9%=연 8.76시간·99.99%=연 52.6분이고 ALB 헬스체크 기본(`interval=30s`, `unhealthy=2`)은 죽은 타깃 제거에 약 60초, RDS Multi-AZ는 동기 복제 + 자동 페일오버 60~120초(CNAME 전환, JVM DNS TTL ≤60초)이며 DR은 Backup→Pilot Light→Warm Standby→Active-Active 순으로 RPO/RTO를 줄이는 대신 비용이 커짐"
+      ],
+      "questions": [
+        "외부 결제 API가 느려질 때 Retry, Timeout, Circuit Breaker, Bulkhead를 어떤 순서와 기준으로 조합하시겠습니까?",
+        "RDS Multi-AZ와 Read Replica, 그리고 DR 전략(Pilot Light vs Active-Active)은 RPO/RTO 관점에서 어떻게 다릅니까?"
+      ],
+      "html": "reports/day-24.html",
+      "lessonId": "circuit-breaker-bulkhead"
+    },
     {
       "day": 23,
       "date": "2026-12-05",

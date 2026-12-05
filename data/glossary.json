@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-03",
+  "updated": "2026-12-06",
   "terms": [
     {
       "term": "DNS",
@@ -293,6 +293,10 @@
         },
         {
           "lessonId": "opentelemetry",
+          "step": 1
+        },
+        {
+          "lessonId": "circuit-breaker-bulkhead",
           "step": 1
         }
       ]
@@ -2516,6 +2520,14 @@
         {
           "lessonId": "msa-communication-patterns",
           "step": 6
+        },
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 5
+        },
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 7
         }
       ]
     },
@@ -5520,6 +5532,130 @@
         {
           "lessonId": "pod-limits-graceful-shutdown",
           "step": 6
+        }
+      ]
+    },
+    {
+      "term": "톰캣 스레드 풀",
+      "aliases": [
+        "maxThreads",
+        "톰캣 스레드"
+      ],
+      "shortDef": "요청을 처리하는 톰캣의 워커 스레드 묶음(기본 200).",
+      "detail": "동기 호출이 응답을 기다리는 동안 스레드 하나를 계속 잡는다. 느린 외부 호출이 늘면 이 200개가 먼저 바닥난다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 1
+        },
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "스레드 고갈",
+      "aliases": [
+        "thread starvation",
+        "스레드 풀 고갈"
+      ],
+      "shortDef": "처리 스레드가 모두 대기 상태로 잡혀 새 요청이 차례를 못 받는 상태.",
+      "detail": "결제 대기 때문에 스레드가 다 차면 같은 풀을 쓰는 알림·조회·헬스체크까지 함께 멈춘다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "읽기 타임아웃",
+      "aliases": [
+        "read timeout"
+      ],
+      "shortDef": "응답을 얼마나 기다릴지 정한 한도.",
+      "detail": "줄이면 스레드는 빨리 돌아오지만, 실패한 호출이 상대에게 계속 도착해 회복을 늦출 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 2
+        },
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "대체 응답",
+      "aliases": [
+        "fallback",
+        "폴백"
+      ],
+      "shortDef": "실패한 호출 대신 돌려주는 미리 준비된 응답.",
+      "detail": "조회에는 유용하지만 결제·재고처럼 결과를 바꾸는 호출을 성공처럼 덮으면 안 된다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "실패율 임계값",
+      "aliases": [
+        "failureRateThreshold"
+      ],
+      "shortDef": "호출을 차단하기로 결정하는 실패 비율.",
+      "detail": "최소 호출 수가 쌓이기 전에는 계산하지 않으므로 저트래픽 API는 기본값에서 서킷이 늦게 열리거나 열리지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "벌크헤드",
+      "aliases": [
+        "bulkhead",
+        "격벽"
+      ],
+      "shortDef": "경로별로 동시 실행 수를 제한해 자원을 격리하는 방식.",
+      "detail": "결제 슬롯이 차도 알림 슬롯은 따로 남아, 한 의존성이 다른 기능의 스레드를 다 쓰지 못하게 한다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "HALF_OPEN",
+      "aliases": [
+        "하프 오픈"
+      ],
+      "shortDef": "차단 시간이 지난 뒤 소량의 호출만 통과시켜 복구를 확인하는 상태.",
+      "detail": "통과시킨 호출의 실패율이 다시 임계값을 넘으면 OPEN으로 돌아가고, 넘지 않으면 CLOSED가 된다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "느린 호출 비율",
+      "aliases": [
+        "slowCallRateThreshold"
+      ],
+      "shortDef": "정한 시간보다 오래 걸린 호출의 비율.",
+      "detail": "에러는 없는데 응답만 느려지는 장애를 잡는 기준으로, 실패율과 별도로 임계값을 둔다.",
+      "lessons": [
+        {
+          "lessonId": "circuit-breaker-bulkhead",
+          "step": 8
         }
       ]
     }

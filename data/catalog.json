@@ -118,6 +118,14 @@
           "level": "advanced",
           "minutes": 15,
           "path": "data/lessons/grpc-protobuf-api-gateway.json"
+        },
+        {
+          "id": "circuit-breaker-bulkhead",
+          "title": "결제 PG가 느려진 날 · 서킷 브레이커와 벌크헤드",
+          "subtitle": "스레드 고갈 · 타임아웃 · OPEN · HALF_OPEN · 슬롯 격리",
+          "level": "intermediate",
+          "minutes": 12,
+          "path": "data/lessons/circuit-breaker-bulkhead.json"
         }
       ]
     },
