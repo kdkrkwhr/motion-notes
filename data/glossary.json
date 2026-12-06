@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-06",
+  "updated": "2026-12-07",
   "terms": [
     {
       "term": "DNS",
@@ -2497,7 +2497,8 @@
       "term": "재시도 예산",
       "aliases": [
         "retry budget",
-        "재시도 폭주"
+        "재시도 폭주",
+        "retryBudget"
       ],
       "shortDef": "전체 요청 중 재시도로 쓸 수 있는 비율을 미리 정해 두는 것",
       "detail": "장애 중에 재시도가 몇 배로 늘어나는 것을 막는다. 예산을 넘으면 재시도를 멈춘다.",
@@ -2505,6 +2506,10 @@
         {
           "lessonId": "msa-communication-patterns",
           "step": 5
+        },
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 8
         }
       ]
     },
@@ -5655,6 +5660,197 @@
       "lessons": [
         {
           "lessonId": "circuit-breaker-bulkhead",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "서비스 메시",
+      "aliases": [
+        "service mesh",
+        "메시"
+      ],
+      "shortDef": "서비스 사이 통신을 각 애플리케이션 대신 프록시 계층에서 처리하는 구조.",
+      "detail": "재시도·암호화·인가·관측을 코드 밖으로 빼내 대신, 프록시가 두 번 지나는 지연과 자원 비용을 지불한다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 1
+        },
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "사이드카",
+      "aliases": [
+        "sidecar",
+        "사이드카 프록시"
+      ],
+      "shortDef": "애플리케이션 파드 옆에 붙어 트래픽을 대신 중계하는 프록시.",
+      "detail": "iptables가 나가는 트래픽을 15001, 들어오는 트래픽을 15006으로 돌려 코드 수정 없이 암호화·재시도·관측을 붙인다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "istiod",
+      "aliases": [
+        "control plane",
+        "제어 평면"
+      ],
+      "shortDef": "메시의 제어 평면. 설정 배포와 인증서 발급을 맡는다.",
+      "detail": "xDS로 프록시 설정을 밀어 넣고, CSR을 받아 서명한 인증서를 SDS로 전달한다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 2
+        },
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "xDS",
+      "aliases": [
+        "LDS",
+        "RDS",
+        "CDS",
+        "EDS"
+      ],
+      "shortDef": "Envoy 프록시에 리스너·라우트·클러스터를 내려주는 gRPC 스트리밍 API.",
+      "detail": "타입이 나뉘어 있어 엔드포인트 변경은 EDS만 갱신하고 리스너·라우트 설정은 그대로 둔다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "SPIFFE ID",
+      "aliases": [
+        "spiffe",
+        "서비스 신원"
+      ],
+      "shortDef": "워크로드의 신원을 URI 하나로 표현한 형식.",
+      "detail": "spiffe://cluster.local/ns/<ns>/sa/<sa> 형태라 네임스페이스와 서비스 어카운트가 곧 신원이 되고, 인가 정책의 기준이 된다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 3
+        },
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "자동 mTLS",
+      "aliases": [
+        "auto mTLS",
+        "PERMISSIVE"
+      ],
+      "shortDef": "사이드카가 양쪽에 있으면 정책 없이도 프록시 사이에 TLS를 거는 동작.",
+      "detail": "PERMISSIVE 기본값은 평문과 mTLS를 모두 받는다는 뜻이고 프록시끼리는 mTLS를 고른다. STRICT는 암호화 스위치가 아니라 평문 거부다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 2
+        },
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "워크로드 인증서",
+      "aliases": [
+        "SDS",
+        "SECRET_TTL"
+      ],
+      "shortDef": "istiod CA가 워크로드마다 발급하는 수명 짧은 X.509 인증서.",
+      "detail": "기본 수명은 24시간이고 절반이 지나면 갱신한다. 폐기 목록 없이도 탈취된 인증서의 유효 기간을 하루로 줄이는 방식이다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 3
+        },
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "AuthorizationPolicy",
+      "aliases": [
+        "인가 정책",
+        "L7 인가"
+      ],
+      "shortDef": "받는 쪽에서 신원·메서드·경로로 요청을 허용하거나 거부하는 정책.",
+      "detail": "CUSTOM·DENY·ALLOW 순으로 평가하고, ALLOW 정책이 하나도 없으면 모두 허용한다. 빈 스펙은 전부 거부다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "카나리 가중치",
+      "aliases": [
+        "weight",
+        "트래픽 시프팅"
+      ],
+      "shortDef": "VirtualService 라우트에서 버전별로 트래픽 비율을 나누는 값.",
+      "detail": "가중치 합은 100이어야 하고 대상 subset은 DestinationRule에 정의돼 있어야 한다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "재시도 폭주",
+      "aliases": [
+        "retry storm",
+        "재시도 증폭"
+      ],
+      "shortDef": "여러 층의 재시도가 곱해져 실패한 대상에 부하가 증폭되는 현상.",
+      "detail": "앱 재시도 3회와 메시 재시도 3회(1+2)가 겹치면 요청 하나가 최대 9번 도달한다. 예산과 타임아웃으로 상한을 둔다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 7
+        },
+        {
+          "lessonId": "service-mesh-mtls-rollout",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "아웃라이어 검출",
+      "aliases": [
+        "outlier detection",
+        "삭출"
+      ],
+      "shortDef": "연속 실패가 기준을 넘은 엔드포인트를 일정 시간 풀에서 빼는 기능.",
+      "detail": "기본값은 연속 5xx 5회, 판정 주기 10초, 기본 삭출 30초, 최대 10%다.",
+      "lessons": [
+        {
+          "lessonId": "service-mesh-mtls-rollout",
           "step": 8
         }
       ]

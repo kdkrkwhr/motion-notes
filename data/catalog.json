@@ -126,6 +126,14 @@
           "level": "intermediate",
           "minutes": 12,
           "path": "data/lessons/circuit-breaker-bulkhead.json"
+        },
+        {
+          "id": "service-mesh-mtls-rollout",
+          "title": "STRICT를 켠 순간 배치가 멈췄다 · 서비스 메시 mTLS",
+          "subtitle": "사이드카 주입 · 자동 mTLS · PERMISSIVE→STRICT · L7 인가 · 카나리 재시도 폭주",
+          "level": "intermediate",
+          "minutes": 13,
+          "path": "data/lessons/service-mesh-mtls-rollout.json"
         }
       ]
     },

@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/07 (25일차) · 서비스 메시·사이드카와 mTLS (Istio · Envoy · 트래픽 시프팅)</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #475569;
+    --border: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --warn: #b45309;
+    --warn-soft: #fffbeb;
+    --code-bg: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 14px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", sans-serif;
+    line-height: 1.65;
+  }
+  .container { max-width: 780px; margin: 0 auto; }
+  .header {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 22px 18px;
+    margin-bottom: 16px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.35; }
+  .lead { margin: 0; color: var(--muted); font-size: 15px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 14px;
+  }
+  h2 { margin: 0 0 12px; font-size: 17px; color: var(--text); }
+  h3 { margin: 18px 0 8px; font-size: 15px; color: var(--text); }
+  p { margin: 8px 0; font-size: 14.5px; }
+  ul { margin: 8px 0; padding-left: 20px; font-size: 14.5px; }
+  li { margin: 6px 0; }
+  code {
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+  }
+  .table-wrap { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { border: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; font-weight: 700; white-space: nowrap; }
+  .highlight-box {
+    background: var(--accent-soft);
+    border-left: 4px solid var(--accent);
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  .warn-box {
+    background: var(--warn-soft);
+    border-left: 4px solid var(--warn);
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  .states { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+  .chip {
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: #f8fafc;
+  }
+  .chip.green { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+  .chip.red { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+  .chip.amber { color: #b45309; background: #fffbeb; border-color: #fde68a; }
+  .chip.blue { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.55;
+    margin: 10px 0;
+  }
+  pre code { background: none; padding: 0; font-size: 12.5px; }
+  details {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fcfcfd;
+  }
+  summary { cursor: pointer; font-weight: 700; font-size: 14.5px; }
+  .review { background: #f1f5f9; border: 1px dashed #cbd5e1; }
+  .small { font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <span class="badge">12/07 (25일차) · 백엔드 핵심 리포트</span>
+    <h1>서비스 메시·사이드카와 mTLS (Istio · Envoy · 트래픽 시프팅)</h1>
+    <p class="lead">애플리케이션 코드는 한 줄도 안 바꿨는데 프록시가 대신 TLS를 걸고, 재시도하고, 90/10으로 트래픽을 나눠 줍니다. 오늘은 그게 <strong>어떤 경로로</strong> 일어나는지와, 그 대신 우리가 <strong>무엇을 지불하는지</strong>(2홉·자원·운영)를 숫자로 정리해 봅니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 사이드카 패턴 — 요청이 프록시를 두 번 지난다</h2>
+    <p>서비스 메시는 두 평면으로 나뉩니다. <strong>데이터 평면</strong>은 Envoy 프록시(사이드카)가 실제 요청을 중계하고, <strong>제어 평면</strong>은 <code>istiod</code>가 그 프록시들에게 "어디로 보내라"는 설정을 밀어 넣습니다. 애플리케이션은 자기 파드 안의 프록시한테 말을 걸 뿐이고, 프록시끼리 알아서 mTLS를 맺습니다.</p>
+
+    <h3>파드에 프록시가 끼어드는 방식</h3>
+    <ul>
+      <li>파드가 뜰 때 <strong>mutating admission webhook</strong>(<code>istio-sidecar-injector</code>)이 파드 스펙을 가로채 <code>istio-proxy</code> 컨테이너를 붙입니다. 저장소의 매니페스트는 그대로인데 클러스터에 실제로 만들어지는 파드만 달라집니다.</li>
+      <li>함께 붙는 <code>istio-init</code> 컨테이너가 파드의 네트워크 네임스페이스에서 <strong>iptables 규칙</strong>을 심습니다. 이때 <code>NET_ADMIN</code>·<code>NET_RAW</code> 권한이 필요해서 네임스페이스가 <code>privileged</code> PSA 수준이어야 합니다. 보안 정책상 안 되면 <strong>Istio CNI 플러그인</strong>을 쓰면 되고, 그러면 파드에 특권 권한을 주지 않아도 리다이렉트가 됩니다.</li>
+      <li>프록시는 <strong>UID 1337</strong>을 예약해서 씁니다. 애플리케이션을 1337로 띄우면 안 됩니다. (iptables가 "1337이 만든 트래픽은 다시 가로채지 않는다"는 식으로 자기 트래픽을 피합니다.)</li>
+    </ul>
+
+    <p>리다이렉트가 끝나면 파드 안의 흐름은 이렇게 됩니다. 나가는 쪽은 <code>15001</code>, 들어오는 쪽은 <code>15006</code>입니다.</p>
+<pre><code>[앱 컨테이너] --(그냥 http://payments)--> [iptables: OUTPUT] --> [Envoy 15001 outbound]
+      --> mTLS --> [상대 파드 Envoy 15006 inbound] --> [iptables: INPUT] --> [상대 앱 컨테이너]</code></pre>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>포트</th><th>주체</th><th>용도</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>15001</code></td><td>사이드카</td><td>아웃바운드 트래픽 캡처</td></tr>
+          <tr><td><code>15006</code></td><td>사이드카</td><td>인바운드 트래픽 캡처</td></tr>
+          <tr><td><code>15000</code></td><td>사이드카</td><td>Envoy admin (진단, 파드 내부 전용)</td></tr>
+          <tr><td><code>15021</code></td><td>사이드카</td><td>헬스체크(프로브 재작성 대상)</td></tr>
+          <tr><td><code>15090</code> / <code>15020</code></td><td>사이드카</td><td>Envoy 메트릭 / 통합 텔레메트리</td></tr>
+          <tr><td><code>15053</code></td><td>사이드카</td><td>DNS 캡처(켜져 있을 때)</td></tr>
+          <tr><td><code>15008</code></td><td>ztunnel</td><td>HBONE mTLS 터널</td></tr>
+          <tr><td><code>15012</code></td><td>istiod</td><td>xDS·CA (TLS/mTLS, 운영 권장)</td></tr>
+          <tr><td><code>15010</code></td><td>istiod</td><td>xDS·CA 평문(신뢰된 망에서만)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>설정은 어떻게 내려오나 — xDS</h3>
+    <p>istiod는 YAML(CRD)을 Envoy가 알아듣는 형태로 번역해 <strong>xDS</strong>로 밀어 넣습니다. 타입이 나뉘어 있어서, 서비스에 파드 한 대가 추가되면 <strong>엔드포인트(EDS)만</strong> 갱신되고 리스너·라우트 설정은 그대로 둡니다.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>xDS</th><th>내용</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>LDS</td><td>리스너 — 어떤 포트에서 무엇을 받을지</td></tr>
+          <tr><td>RDS</td><td>라우트 — 호스트·경로·헤더로 어디로 보낼지</td></tr>
+          <tr><td>CDS</td><td>클러스터 — 업스트림 묶음(로드밸런싱 단위)</td></tr>
+          <tr><td>EDS</td><td>엔드포인트 — 클러스터 안의 실제 파드 IP</td></tr>
+          <tr><td>SDS</td><td>시크릿 — 인증서와 키</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>전송은 <strong>gRPC 양방향 스트리밍</strong>이고, 전체 스냅샷(SotW)과 변경분(Delta) 두 방식이 있습니다. <strong>ADS</strong>는 이 타입들을 한 스트림에 모아 순서를 보장하는 모드입니다. HTTP 폴링이 아니라 스트림을 계속 열어 두는 구조라서, 설정이 바뀌면 거의 즉시 도착합니다.</li>
+      <li>운영에서 이게 중요한 이유: 프록시마다 들고 있는 설정 크기가 메모리를 결정합니다. 서비스가 수천 개인데 모든 프록시가 전체를 들고 있으면 메모리가 터지므로 <code>Sidecar</code> 리소스로 도달 범위를 줄입니다.</li>
+    </ul>
+
+    <h3>값 — 무엇을 지불하나</h3>
+    <p>Istio 1.24 벤치마크(1KB payload, 초당 1,000 요청, worker 2개) 기준입니다.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>구성</th><th>CPU</th><th>메모리</th><th>비고</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>사이드카(Envoy)</td><td><strong>약 0.20 vCPU</strong></td><td><strong>약 60MB</strong></td><td>파드마다 1개</td></tr>
+          <tr><td>waypoint(Envoy)</td><td>약 0.25 vCPU</td><td>약 60MB</td><td>네임스페이스/서비스 단위</td></tr>
+          <tr><td>ztunnel</td><td>약 0.06 vCPU</td><td>약 12MB</td><td>노드마다 1개</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>파드 1,000개짜리 클러스터라면 사이드카만 CPU 200 vCPU·메모리 60GB 수준입니다. 같은 조건에서 노드 수십 개의 ztunnel은 그 10분의 1 이하로 떨어지죠. 그래서 "사이드카가 자원을 너무 먹는다"는 말이 나오면 대안이 <strong>ambient 모드</strong>입니다.</p>
+
+    <h3>레이턴시 — 홉이 두 개라는 사실</h3>
+    <ul>
+      <li>사이드카 모드에서 요청 한 건은 <strong>클라이언트 쪽 프록시 → 서버 쪽 프록시</strong>를 지납니다. 한 방향에 두 번, 응답까지 치면 프록시를 네 번 지나는 셈입니다.</li>
+      <li>Istio는 이 2홉의 P90/P99를 벤치마크 <strong>차트</strong>로만 공개합니다(하드웨어·프로토콜·payload에 따라 달라서 단일 숫자가 없습니다). 숫자 하나를 외우기보다 구조를 말하는 게 정확합니다 — <em>요청마다 프록시를 두 번 지나고, 텔레메트리 필터가 워커 스레드를 잡아서 다음 요청의 큐 대기가 늘어난다.</em> 꼬리 지연(p99)은 이 큐 대기에서 먼저 나빠집니다.</li>
+      <li>TLS 핸드셰이크는 요청마다가 아니라 <strong>커넥션마다</strong>입니다. Envoy가 업스트림 커넥션을 재사용하니, 지연에 민감하면 keep-alive와 <code>maxRequestsPerConnection</code>을 손대는 게 핸드셰이크를 줄이는 길입니다.</li>
+    </ul>
+
+    <h3>Ambient — 사이드카를 없앤 모드</h3>
+    <p>Istio 1.24(2024-11-07)에서 정식(GA)이 됐습니다. 기능을 두 층으로 쪼갠 게 핵심입니다.</p>
+    <ul>
+      <li><strong>ztunnel</strong>(Rust, 노드당 1개): L3/L4만 담당. mTLS, L4 인가, L4 텔레메트리. HTTP 헤더는 읽지 않습니다. 노드 사이는 <strong>HBONE</strong>(HTTP CONNECT 기반 터널, <code>15008</code>)으로 감쌉니다.</li>
+      <li><strong>waypoint</strong>(Envoy): L7이 필요할 때만 네임스페이스나 서비스 단위로 띄웁니다. VirtualService 라우팅, L7 인가, 재시도 같은 기능이 여기서 돕니다.</li>
+      <li>파드 재시작 없이 <strong>네임스페이스 라벨</strong>만으로 편입됩니다. 대신 ambient에서는 <code>DISABLE</code> mTLS 모드가 지원되지 않고(구조상 항상 암호화), 멀티클러스터·VM은 사이드카 모드보다 지원 범위가 좁습니다. 사이드카도 계속 1급으로 유지됩니다.</li>
+    </ul>
+    <div class="highlight-box">
+      <strong>한 줄 정리:</strong> 사이드카는 "파드마다 프록시, 모든 기능", ambient는 "노드마다 L4, 필요한 곳에만 L7". 얻는 것은 자원과 운영 편의, 잃는 것은 즉시성과 예외 처리의 자유도입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. mTLS와 SPIFFE — 인증서가 곧 신원</h2>
+    <p>메시 안에서 "누가 보냈나"는 IP가 아니라 <strong>인증서에 박힌 신원</strong>으로 판단합니다. 형식은 SPIFFE이고, 기본 신뢰 도메인은 <code>cluster.local</code>입니다.</p>
+<pre><code>spiffe://cluster.local/ns/order/sa/order-api
+        └ trust domain ┘ └ ns ┘   └ service account ┘</code></pre>
+    <p>즉 <strong>네임스페이스 + 서비스 어카운트</strong>가 신원의 전부입니다. 그래서 서비스마다 SA를 따로 주는 게 중요합니다. 모든 서비스가 <code>default</code> SA를 쓰면 신원이 전부 같아져서 인가 정책을 세울 수가 없습니다.</p>
+
+    <h3>발급·갱신 흐름</h3>
+    <ul>
+      <li>파드가 뜨면 <strong>istio-agent</strong>가 <em>개인키를 파드 안에서</em> 만들고 CSR을 만듭니다. 개인키는 파드 밖으로 나가지 않습니다.</li>
+      <li>CSR을 <strong>istiod의 CA</strong>(과거 이름 Citadel)에 gRPC로 보내고, 서비스 어카운트 토큰으로 신원을 확인받은 뒤 서명된 인증서를 받습니다.</li>
+      <li>Envoy는 <strong>SDS</strong>(Secret Discovery Service)로 에이전트에게 인증서·키를 받아 갑니다. 파일을 디스크에 두고 읽는 방식이 아닙니다.</li>
+      <li>에이전트가 만료를 지켜보다가 갱신합니다. <strong>기본 수명 24시간</strong>(<code>DEFAULT_WORKLOAD_CERT_TTL</code>), 최대 2,160시간(<code>MAX_WORKLOAD_CERT_TTL</code>), 그리고 <strong>수명의 절반이 지나면 갱신</strong>(<code>SECRET_GRACE_PERIOD_RATIO=0.5</code>)입니다. 갱신 시각에 지터를 섞어 수천 개 프록시가 동시에 CA를 때리지 않게 합니다.</li>
+    </ul>
+    <div class="highlight-box">
+      <strong>왜 24시간인가:</strong> 짧은 수명이 곧 폐기(revocation) 전략입니다. 인증서가 털려도 최대 하루면 쓸모가 없어지니, CRL·OCSP를 매 요청 경로에 넣지 않아도 됩니다. 대신 CA가 죽으면 갱신이 밀려 하루 안에 메시 전체가 멈출 수 있으니, CA 가용성은 메시의 단일 실패점입니다.
+    </div>
+
+    <h3>핸드셰이크에서 실제로 확인하는 것</h3>
+    <ul>
+      <li>양쪽이 인증서를 제시하고, 최소 <strong>TLS 1.2</strong>로 협상합니다(Istio 기본 암호 스위트는 ECDHE 계열 GCM).</li>
+      <li><strong>secure naming</strong>: 인증서의 신원이 "정말 그 서비스를 운영할 수 있는 주체인가"를 별도 매핑으로 확인합니다. 예를 들어 <code>test-team</code> 신원이 <code>datastore</code>를 사칭하면, 클라이언트 프록시가 이 매핑을 보고 거부합니다. DNS를 속여 트래픽을 가로채도 막히는 이유입니다.</li>
+      <li>단, 이 방어는 HTTP처럼 Host가 있는 트래픽에서 강합니다. TCP는 Host가 없어 목적지 IP로 판단하므로 secure naming이 DNS 스푸핑을 완전히 막지는 못합니다.</li>
+    </ul>
+
+    <h3>PeerAuthentication — 받는 쪽의 mTLS 정책</h3>
+    <div class="states">
+      <span class="chip blue">UNSET · 부모 상속 (없으면 PERMISSIVE)</span>
+      <span class="chip amber">PERMISSIVE · 평문 + mTLS 둘 다</span>
+      <span class="chip green">STRICT · mTLS만</span>
+      <span class="chip red">DISABLE · 암호화 안 함</span>
+    </div>
+    <ul>
+      <li>이 리소스는 <strong>들어오는 연결</strong>에 대한 정책입니다. 나가는 쪽 설정은 <code>DestinationRule</code>의 TLS 설정이 담당합니다.</li>
+      <li><code>portLevelMtls</code>로 특정 워크로드 포트만 예외로 둘 수 있는데, <strong>selector가 있을 때만</strong> 동작합니다. 루트 네임스페이스에 selector를 붙인 정책은 무시됩니다(메시 전체 정책만 가능).</li>
+      <li>마이그레이션 순서는 정해져 있습니다: ① <strong>PERMISSIVE</strong>로 전역 전환 → ② 사이드카 없는 클라이언트를 하나씩 편입 → ③ 트래픽이 다 암호화된 걸 확인 → ④ <strong>STRICT</strong>. ②에서 빠뜨리기 쉬운 게 크론잡, 배치, 다른 클러스터, 외부 SaaS, VM입니다.</li>
+      <li>PERMISSIVE의 대가는 두 가지입니다. 아직 <strong>보안이 강제되지 않고</strong>(평문도 통과), 프로토콜을 <strong>첫 바이트로 추측</strong>하기 때문에 서버가 먼저 말하는 프로토콜(MySQL 3306, MongoDB 27017, SMTP 25, DNS 53)은 <code>TCP</code>로 명시해 줘야 합니다.</li>
+    </ul>
+
+    <h3>AuthorizationPolicy — 누가 무엇을 할 수 있나</h3>
+    <p>받는 쪽에서 "어떤 신원이 어떤 요청을 할 수 있는지"를 정하는 리소스입니다. 평가 순서가 정해져 있습니다.</p>
+    <ol style="font-size:14.5px; padding-left:20px; margin:8px 0;">
+      <li>CUSTOM 정책이 매칭되면 그 결과를 따릅니다(거부면 거부).</li>
+      <li>DENY가 매칭되면 거부.</li>
+      <li><strong>ALLOW 정책이 하나도 없으면 허용</strong>.</li>
+      <li>ALLOW 중 매칭되는 게 있으면 허용.</li>
+      <li>그 외에는 거부.</li>
+    </ol>
+<pre><code>apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: order-api-read, namespace: order }
+spec:
+  selector: { matchLabels: { app: order-api } }
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+        principals: ["cluster.local/ns/gateway/sa/gateway"]
+    to:
+    - operation:
+        methods: ["GET"]
+        paths: ["/orders/*"]</code></pre>
+    <ul>
+      <li>빈 스펙(<code>spec: {}</code>)은 "전부 거부", <code>rules: [{}]</code>는 "전부 허용"입니다. 사고가 나기 쉬운 지점이라 정책을 넣기 전에 <code>istio.io/dry-run</code> 애노테이션으로 로그만 남겨 볼 수 있습니다.</li>
+      <li>L7(메서드·경로·JWT 클레임) 인가는 <strong>사이드카나 waypoint</strong>가 필요합니다. ztunnel만 있는 ambient L4 구간에서는 신원·네임스페이스 수준까지만 판단합니다.</li>
+      <li>사용자 인증(JWT)은 <code>RequestAuthentication</code>, 서비스 간 인증은 <code>PeerAuthentication</code>으로 역할이 다릅니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. 트래픽 시프팅과 복원력</h2>
+    <h3>가중치 카나리 — 90/10</h3>
+<pre><code>apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: { name: order-api }
+spec:
+  hosts: ["order-api"]
+  http:
+  - route:
+    - destination: { host: order-api, subset: v1 }
+      weight: 90
+    - destination: { host: order-api, subset: v2 }
+      weight: 10
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: { name: order-api }
+spec:
+  host: order-api
+  subsets:
+  - { name: v1, labels: { version: v1 } }
+  - { name: v2, labels: { version: v2 } }</code></pre>
+    <ul>
+      <li>가중치는 합이 100이어야 하고, <code>subset</code>은 반드시 <code>DestinationRule</code>에 정의돼 있어야 합니다. VirtualService만 있고 subset이 없으면 라우트가 적용되지 않습니다.</li>
+      <li>헤더·URI·메서드로 매칭할 수 있고, 특정 사용자만 새 버전으로 보내려면 <code>headers: { end-user: { exact: "kim" } }</code>처럼 씁니다. 쿠키는 결국 헤더라서 <code>cookie</code> 헤더를 정규식으로 매칭하거나, 같은 사용자를 계속 같은 버전에 붙이려면 <code>DestinationRule</code>의 <code>consistentHash.httpCookie</code>를 씁니다.</li>
+      <li><strong>미러링</strong>은 <code>mirror</code>로 복제본을 보내는 방식입니다. <code>mirrorPercentage</code>를 생략하면 <strong>100%</strong>가 복제됩니다. 복제 요청은 best effort라 원본 응답을 기다리지 않죠. 대신 쓰기 요청을 미러링하면 부작용이 두 번 생깁니다. 미러 트래픽은 보통 Host에 <code>-shadow</code>가 붙어 가니, 그걸 보고 sink나 읽기 전용 경로로 보내야 합니다.</li>
+      <li><strong>Fault injection</strong>으로 일부러 지연·에러를 넣어 봅니다(<code>delay.fixedDelay: 5s</code>, <code>abort.httpStatus: 503</code>, 각각 <code>percentage</code>). 주의할 점: 결함이 켜진 라우트에서는 <strong>타임아웃과 재시도가 동작하지 않습니다</strong>(Istio 문서에 명시). "재시도가 잘 되는지" 시험하려고 fault를 켰는데 재시도가 안 도는 이유가 이겁니다.</li>
+    </ul>
+
+    <h3>DestinationRule 기본값 — 여기가 함정입니다</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>설정</th><th>기본값</th><th>의미</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>connectionPool.tcp.maxConnections</code></td><td><code>2^32-1</code></td><td>사실상 무제한</td></tr>
+          <tr><td><code>connectionPool.tcp.connectTimeout</code></td><td><code>10s</code></td><td>연결 타임아웃</td></tr>
+          <tr><td><code>connectionPool.http.http2MaxRequests</code></td><td><code>2^32-1</code></td><td>동시 요청 무제한</td></tr>
+          <tr><td><code>connectionPool.http.maxRetries</code></td><td><code>2^32-1</code></td><td>동시 재시도 무제한</td></tr>
+          <tr><td><code>connectionPool.*.idleTimeout</code></td><td><code>1h</code></td><td>유휴 커넥션 정리</td></tr>
+          <tr><td><code>outlierDetection.consecutive5xxErrors</code></td><td><code>5</code></td><td>연속 5xx 5회면 축출</td></tr>
+          <tr><td><code>outlierDetection.interval</code></td><td><code>10s</code></td><td>축출 판정 주기</td></tr>
+          <tr><td><code>outlierDetection.baseEjectionTime</code></td><td><code>30s</code></td><td>축출 시간(축출 횟수만큼 선형 증가)</td></tr>
+          <tr><td><code>outlierDetection.maxEjectionPercent</code></td><td><code>10%</code></td><td>풀에서 한 번에 빼는 최대 비율</td></tr>
+          <tr><td><code>outlierDetection.failurePercentageThreshold</code></td><td><code>85</code></td><td>연속이 아니어도 실패율로 축출</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="warn-box">
+      <strong>어제와 연결되는 함정:</strong> 커넥션 풀 기본값이 <code>2^32-1</code>이라 "Istio를 켰으니 서킷 브레이커가 걸리겠지"는 성립하지 않습니다. 어제 Resilience4j의 <code>minimumNumberOfCalls=100</code>이 저트래픽에서 서킷을 안 열었던 것과 같은 구조입니다. <strong>기본값은 안전장치가 아니라 "아무것도 안 함"에 가깝습니다.</strong> <code>maxConnections</code>·<code>http2MaxRequests</code>·<code>maxRetries</code>를 서비스 특성에 맞게 명시해야 실제로 막힙니다.
+    </div>
+
+    <h3>재시도 — 기본은 2회, 그리고 5xx는 안 합니다</h3>
+    <ul>
+      <li>라우트에 재시도를 안 적으면 클러스터 기본 정책이 붙습니다: <strong>최대 2회</strong>(총 3번 시도), <code>retryOn: connect-failure,refused-stream,unavailable,cancelled</code>. 메시 전역 기본값에는 <code>retriable-status-codes</code>가 더 붙습니다. 재시도 간격은 25ms 이상에서 자동으로 정해집니다.</li>
+      <li>중요한 건 <strong>기본 목록에 5xx가 없다</strong>는 점입니다. 그리고 Istio 1.24에서 <strong>503 자동 재시도가 기본에서 빠졌습니다</strong>. 예전에 "503은 재시도된다"고 배웠다면 지금은 아닙니다. 500·503을 재시도하고 싶으면 <code>retryOn</code>에 직접 적어야 합니다.</li>
+      <li><strong>HTTP 타임아웃은 기본이 비활성</strong>입니다. 업스트림이 응답을 안 주면 클라이언트가 포기할 때까지 커넥션이 잡혀 있습니다. 24일차의 "타임아웃 없는 호출" 문제가 메시 레벨에서도 똑같이 재현됩니다.</li>
+      <li>폭주 방지는 <code>retryBudget</code>으로 겁니다. 기본 <strong>20%</strong>, 최소 동시 재시도 <strong>3</strong>. 활성 요청 대비 재시도가 이 비율을 넘으면 새 재시도를 버립니다.</li>
+    </ul>
+
+    <h3>앱 재시도와 메시 재시도가 겹치면</h3>
+    <p>여기가 실무에서 제일 자주 사고가 나는 지점입니다. 앱에 Spring Retry <code>maxAttempts=3</code>이 있고, 메시 기본 재시도가 2회(총 3회)라면, 사용자 클릭 한 번이 다운스트림에는 <strong>최대 9번</strong> 도달합니다. 게이트웨이에 한 겹 더 있으면 27번까지 늘어납니다.</p>
+<pre><code>사용자 1회 클릭
+  └ 앱 재시도 3회
+      └ 메시 재시도 3회(1 + 2)
+          = 다운스트림 호출 최대 9회
+          + 타임아웃이 없으면 실패를 알기까지 더 오래 붙잡힘</code></pre>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>구분</th><th>앱 레벨 (Spring Retry / Resilience4j)</th><th>메시 레벨 (Envoy / Istio)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>가장 잘하는 일</td><td>의미를 아는 재시도 — 어떤 예외를, 얼마나, 백오프로</td><td>전송 실패 대응 — 연결 실패·리셋·업스트림 소실</td></tr>
+          <tr><td>관측</td><td>내 코드·내 로그, 비즈니스 맥락 포함</td><td>프록시 메트릭(<code>envoy_cluster_upstream_rq_retry</code>, <code>..._retry_overflow</code>), 코드 수정 불필요</td></tr>
+          <tr><td>위험</td><td>의존성마다 중복 구현, 폭주 시 상한 없음</td><td>앱이 모르게 재시도 → <strong>중복 부작용</strong>, 기본값이 넓어 폭주</td></tr>
+          <tr><td>권장 역할</td><td>멱등성·비즈니스 재시도, 상태 변경 호출의 최종 결정</td><td>전송 계층 재시도만, <code>attempts</code>를 낮추거나 0으로</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>실무 규칙은 이렇게 잡는 게 안전합니다. <strong>재시도는 한 층에서만</strong> — 메시 재시도를 끄고(<code>attempts: 0</code>) 앱에서 관리하거나, 반대로 앱 재시도를 끄고 메시에 맡깁니다. 메시에 맡긴다면 <strong>모든 쓰기 API에 멱등 키</strong>를 붙입니다. 그리고 라우트 <code>timeout</code>과 <code>perTryTimeout</code>을 함께 정해 "재시도 예산 × 시도 시간 ≤ 사용자 SLA"가 되게 맞춥니다.</p>
+    <div class="highlight-box">
+      <strong>한 줄 원칙:</strong> 메시는 "네트워크가 흔들린 것"을 고쳐 주지만, "이미 처리된 요청"은 구별하지 못합니다. 그래서 재시도의 책임은 <em>전송 실패</em>에 두고, <em>중복 실행</em>은 앱의 멱등 키가 막습니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. 면접 예상 질문 &amp; 답변 뼈대</h2>
+    <details>
+      <summary>Q1. 서비스 간 mTLS를 STRICT로 바로 켜면 무슨 일이 나나요? 장애 없이 전환하려면 어떻게 하시겠습니까?</summary>
+      <p><strong>답변 포인트:</strong> STRICT는 "클라이언트 인증서가 없으면 연결 거부"입니다. 그래서 사이드카가 없는 클라이언트(크론잡·배치·다른 클러스터·VM·외부 SaaS)가 즉시 <code>503 upstream connect error</code>류로 깨집니다. 절차는 ① 사이드카를 모든 워크로드에 주입하고 <strong>PERMISSIVE</strong>로 전역 전환(평문과 mTLS를 동시에 수용), ② 트래픽 메트릭에서 <code>connection_security_policy=none</code>인 흐름을 세어 남은 평문 클라이언트를 찾아내고, ③ 하나씩 편입하며 그 수치가 0에 가까워지는 걸 확인한 뒤, ④ 네임스페이스 단위 STRICT → 마지막에 메시 전역 STRICT로 올립니다. 예외는 <code>portLevelMtls</code>로 남기고, 서버가 먼저 말하는 프로토콜(MySQL 3306 등)은 <code>TCP</code>로 명시합니다. 전환 전에 <code>RequestAuthentication</code>과 <code>AuthorizationPolicy</code>를 dry-run으로 확인하고, 롤백은 PERMISSIVE로 되돌리는 한 줄이라는 것도 같이 말하면 좋습니다. 마지막으로 "인증서는 기본 24시간·절반에서 갱신이라 CA가 죽으면 하루 안에 갱신이 밀린다"는 가용성 리스크를 덧붙이면 깊이가 보입니다.</p>
+    </details>
+    <details>
+      <summary>Q2. 메시 레벨 재시도와 애플리케이션 재시도가 겹치면 무엇이 문제이고, 어떻게 조합하시겠습니까?</summary>
+      <p><strong>답변 포인트:</strong> 문제는 <strong>증폭</strong>입니다. 앱 3회 × 메시 3회(1+2) = 다운스트림 최대 9회. 게이트웨이가 한 겹 더 있으면 27회까지 갑니다. 여기에 HTTP 타임아웃이 기본 비활성이라 실패를 알기까지 커넥션이 오래 잡히고, 이미 처리된 쓰기 요청이 재시도되면 중복 결제·중복 발송이 됩니다. 조합 원칙은 ① <strong>재시도는 한 층에서만</strong> — 메시는 <code>attempts: 0</code>으로 끄거나 앱을 끄고, ② 메시에 맡긴다면 기본 <code>retryOn</code>이 5xx를 재시도하지 않는다는 것(1.24에서 503도 빠짐)을 알고 필요한 상태 코드만 추가, ③ <code>perTryTimeout</code>과 라우트 <code>timeout</code>으로 예산을 정해 SLA 안에서 끝내기, ④ <code>retryBudget</code>(기본 20%, 최소 3)으로 동시 재시도 상한, ⑤ 쓰기 API에는 멱등 키. 관측은 <code>envoy_cluster_upstream_rq_retry</code>와 <code>retry_overflow</code>, 앱의 재시도 카운터를 같이 보면 어느 층이 폭주하는지 갈립니다. 마무리는 "재시도는 실패를 숨기는 장치가 아니라 일시적 실패를 흡수하는 장치라서, 아픈 의존성은 재시도가 아니라 아웃라이어 검출·서킷으로 빼야 한다"로 닫으면 됩니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>5. 어제(24일차) 복습 한 줄</h2>
+    <p>어제는 <strong>장애 대응과 고가용성(서킷 브레이커·벌크헤드·멀티 AZ·DR)</strong>을 봤습니다. Resilience4j는 <code>failureRateThreshold=50%</code>·<code>waitDurationInOpenState=60s</code>가 기본이지만 <code>minimumNumberOfCalls=100</code>·<code>slowCallDurationThreshold=60s</code>·<code>slowCallRateThreshold=100%</code> 때문에 저트래픽 API에서는 사실상 동작하지 않고, Retry는 CircuitBreaker <em>바깥</em>에 두어야 재시도마다 서킷을 통과합니다. 오늘 Istio의 커넥션 풀 기본값 <code>2^32-1</code>도 정확히 같은 성격의 함정이었죠.</p>
+    <p><strong>확인 질문:</strong> 초당 1~2건짜리 조회 API에 Resilience4j 서킷 브레이커를 기본값으로 걸었습니다. 의존성이 죽어도 서킷이 안 열리는데, 원인과 고치는 법은?<br><em>(답: <code>minimumNumberOfCalls=100</code>이라 실패율을 계산할 만큼 호출이 쌓이지 않습니다. <code>slidingWindowSize</code>와 <code>minimumNumberOfCalls</code>를 10~20 수준으로 함께 줄이고, 느린 호출도 잡으려면 <code>slowCallDurationThreshold</code>를 SLA(1~3초)에 맞춰 내려야 합니다.)</em></p>
+  </div>
+</div>
+</body>
+</html>

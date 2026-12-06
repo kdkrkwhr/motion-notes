@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~24일차",
-  "updated": "2026-12-06",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~25일차",
+  "updated": "2026-12-07",
   "reports": [
+    {
+      "day": 25,
+      "date": "2026-12-07",
+      "title": "서비스 메시·사이드카와 mTLS · Istio·Envoy·트래픽 시프팅",
+      "subtitle": "iptables 2홉·자동 mTLS·24시간 인증서·PERMISSIVE→STRICT·재시도 폭주",
+      "topic": "서비스 메시·사이드카와 mTLS(Istio·Envoy·트래픽 시프팅)",
+      "summary": [
+        "사이드카 모드에서 요청은 클라이언트 프록시와 서버 프록시를 지나고(아웃바운드 `15001`·인바운드 `15006`, `istio-init`이 iptables로 리다이렉트), istiod는 xDS(LDS/RDS/CDS/EDS/SDS)를 gRPC 스트리밍으로 밀어 넣으며 1KB·1,000rps 기준 사이드카 1개가 약 0.20 vCPU·60MB(ztunnel은 0.06 vCPU·12MB, waypoint 0.25 vCPU·60MB)를 씀",
+        "mTLS 신원은 `spiffe://cluster.local/ns/<ns>/sa/<sa>`이고 istiod CA가 서명한 인증서를 SDS로 받아 기본 수명 24시간·절반 경과 시 갱신(SECRET_GRACE_PERIOD_RATIO=0.5)하며, PeerAuthentication 기본은 PERMISSIVE(UNSET도 PERMISSIVE로 해석)라 사이드카끼리는 정책 없이도 자동 mTLS가 걸리고 STRICT는 평문을 거부하는 정책임",
+        "AuthorizationPolicy는 CUSTOM→DENY→ALLOW 순으로 평가하고 ALLOW 정책이 없으면 전부 허용, 빈 스펙은 전부 거부이며, L7 인가·재시도·가중치 라우팅은 사이드카나 waypoint가 필요하고 ambient 모드(1.24 GA)는 노드당 ztunnel(L4·HBONE 15008)과 필요한 곳의 waypoint(L7)로 나뉨",
+        "VirtualService 가중치 90/10 카나리, `mirrorPercentage` 생략 시 100% 미러링, 결함 주입 시 타임아웃·재시도가 비활성되고, DestinationRule 커넥션 풀 기본값이 `2^32-1`(사실상 무제한)이라 서킷이 걸리지 않으며 HTTP 타임아웃은 기본 비활성·재시도는 기본 2회에 5xx(1.24부터 503 포함)를 재시도하지 않아 앱 재시도 3회와 겹치면 요청이 최대 9배 증폭됨"
+      ],
+      "questions": [
+        "서비스 간 mTLS를 STRICT로 바로 켜면 무슨 일이 나나요? 장애 없이 전환하려면 어떻게 하시겠습니까?",
+        "메시 레벨 재시도와 애플리케이션 재시도가 겹치면 무엇이 문제이고, 어떻게 조합하시겠습니까?"
+      ],
+      "html": "reports/day-25.html",
+      "lessonId": "service-mesh-mtls-rollout"
+    },
     {
       "day": 24,
       "date": "2026-12-06",
