@@ -858,6 +858,14 @@ atlas += [
     ("재시도 폭주", "여러 층의 재시도가 곱해져 실패한 대상에 부하가 증폭되는 현상.", "앱 재시도 3회와 메시 재시도 3회(1+2)가 겹치면 요청 하나가 최대 9번 도달한다. 예산과 타임아웃으로 상한을 둔다.", [(SM, 7), (SM, 8)], ["retry storm", "재시도 증폭"]),
     ("아웃라이어 검출", "연속 실패가 기준을 넘은 엔드포인트를 일정 시간 풀에서 빼는 기능.", "기본값은 연속 5xx 5회, 판정 주기 10초, 기본 삭출 30초, 최대 10%다.", [(SM, 8)], ["outlier detection", "삭출"]),
     ("재시도 예산", "활성 요청 대비 재시도 비율의 상한.", "기본 20%, 최소 동시 3건. 이 비율을 넘는 재시도는 버려서 장애 중 부하 증폭을 막는다.", [(SM, 8)], ["retryBudget"]),
+    ("Quorum", "분산 합의에서 쓰기 커밋이나 리더 선출에 필요한 최소 과반수 노드 수.", "N대 클러스터에서 ⌊N/2⌋ + 1대. 3대는 2대, 5대는 3대이며 홀수로 둬야 동률과 낭비를 피한다.", [("raft-quorum-consensus", 1), ("raft-quorum-consensus", 2)], ["정족수", "과반수 합의"]),
+    ("Split Brain", "네트워크 단절로 두 파티션이 각자 리더로 동작해 데이터가 갈라지는 현상.", "Quorum을 얻은 한쪽만 쓰기를 허용하면 물리적으로 두 리더가 동시에 커밋할 수 없어 차단된다.", [("raft-quorum-consensus", 2)], ["스플릿 브레인", "뇌 분리"]),
+    ("Raft Term", "리더 선출 주기마다 1씩 증가하는 논리적 임기 번호.", "구 리더가 네트워크 복구 후 더 높은 Term을 보면 즉시 팔로워로 내려와 상태를 동기화한다.", [("raft-quorum-consensus", 4), ("raft-quorum-consensus", 7)], ["임기", "Term"]),
+    ("Election Timeout", "팔로워가 리더의 Heartbeat를 기다리다 후보(Candidate)로 전환하는 제한 시간.", "노드마다 랜덤으로 둬(etcd 기본 1000ms) 동시 출마로 표가 갈리는 Split Vote를 줄인다.", [("raft-quorum-consensus", 4)], ["선출 타임아웃"]),
+    ("Stale Read", "고립된 구 리더나 복제 지연 팔로워가 최신이 아닌 옛 값을 응답하는 현상.", "etcd는 ReadIndex로 과반수 Heartbeat를 확인해 막고, ZooKeeper는 기본 읽기에서 발생할 수 있다.", [("raft-quorum-consensus", 3), ("raft-quorum-consensus", 5)], ["오래된 읽기"]),
+    ("ReadIndex", "리더가 디스크 쓰기 없이 과반수 Heartbeat 1 RTT만으로 최신성을 확인해 응답하는 기법.", "etcd 기본 선형성(Linearizable) 읽기의 핵심으로, 고립된 구 리더의 Stale Read를 차단한다.", [("raft-quorum-consensus", 5)], ["리드 인덱스"]),
+    ("Fencing Token", "분산 락 발급 시마다 단조 증가해 최종 저장소가 옛 락 요청을 거부하게 하는 번호.", "GC Pause로 락이 만료된 뒤 깨어난 클라이언트가 새 락 주인의 데이터를 덮어쓰는 사고를 막는다.", [("raft-quorum-consensus", 6)], ["펜싱 토큰", "mod_revision", "zxid"]),
+    ("etcd", "Raft 합의와 MVCC Revision을 사용하는 분산 Key-Value 저장소.", "Kubernetes 컨트롤 플레인 상태 저장과 Lease(TTL) 기반 분산 락에 널리 쓰인다.", [("raft-quorum-consensus", 1), ("raft-quorum-consensus", 5)], ["에치디"]),
 ]
 
 by_term = {term["term"].strip().casefold(): term for term in T}
@@ -878,7 +886,7 @@ atlas += [('gRPC', 'HTTP/2 위에 스키마 기반 RPC를 얹은 통신 방식',
            '호출 하나가 HTTP/2 스트림 하나이고, 경로는 /패키지.서비스/메서드로 고정된다. 결과는 본문이 아니라 트레일러로 온다.',
            [(GG, 2), (GG, 9)], ['grpc'])]
 
-doc = {"version": 1, "updated": "2026-12-07", "terms": T}
+doc = {"version": 1, "updated": "2026-12-08", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "terms": [
     {
       "term": "DNS",
@@ -5852,6 +5852,139 @@
         {
           "lessonId": "service-mesh-mtls-rollout",
           "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Quorum",
+      "aliases": [
+        "정족수",
+        "과반수 합의"
+      ],
+      "shortDef": "분산 합의에서 쓰기 커밋이나 리더 선출에 필요한 최소 과반수 노드 수.",
+      "detail": "N대 클러스터에서 ⌊N/2⌋ + 1대. 3대는 2대, 5대는 3대이며 홀수로 둬야 동률과 낭비를 피한다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 1
+        },
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Split Brain",
+      "aliases": [
+        "스플릿 브레인",
+        "뇌 분리"
+      ],
+      "shortDef": "네트워크 단절로 두 파티션이 각자 리더로 동작해 데이터가 갈라지는 현상.",
+      "detail": "Quorum을 얻은 한쪽만 쓰기를 허용하면 물리적으로 두 리더가 동시에 커밋할 수 없어 차단된다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Raft Term",
+      "aliases": [
+        "임기",
+        "Term"
+      ],
+      "shortDef": "리더 선출 주기마다 1씩 증가하는 논리적 임기 번호.",
+      "detail": "구 리더가 네트워크 복구 후 더 높은 Term을 보면 즉시 팔로워로 내려와 상태를 동기화한다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 4
+        },
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Election Timeout",
+      "aliases": [
+        "선출 타임아웃"
+      ],
+      "shortDef": "팔로워가 리더의 Heartbeat를 기다리다 후보(Candidate)로 전환하는 제한 시간.",
+      "detail": "노드마다 랜덤으로 둬(etcd 기본 1000ms) 동시 출마로 표가 갈리는 Split Vote를 줄인다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Stale Read",
+      "aliases": [
+        "오래된 읽기"
+      ],
+      "shortDef": "고립된 구 리더나 복제 지연 팔로워가 최신이 아닌 옛 값을 응답하는 현상.",
+      "detail": "etcd는 ReadIndex로 과반수 Heartbeat를 확인해 막고, ZooKeeper는 기본 읽기에서 발생할 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 3
+        },
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "ReadIndex",
+      "aliases": [
+        "리드 인덱스"
+      ],
+      "shortDef": "리더가 디스크 쓰기 없이 과반수 Heartbeat 1 RTT만으로 최신성을 확인해 응답하는 기법.",
+      "detail": "etcd 기본 선형성(Linearizable) 읽기의 핵심으로, 고립된 구 리더의 Stale Read를 차단한다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Fencing Token",
+      "aliases": [
+        "펜싱 토큰",
+        "mod_revision",
+        "zxid"
+      ],
+      "shortDef": "분산 락 발급 시마다 단조 증가해 최종 저장소가 옛 락 요청을 거부하게 하는 번호.",
+      "detail": "GC Pause로 락이 만료된 뒤 깨어난 클라이언트가 새 락 주인의 데이터를 덮어쓰는 사고를 막는다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "etcd",
+      "aliases": [
+        "에치디"
+      ],
+      "shortDef": "Raft 합의와 MVCC Revision을 사용하는 분산 Key-Value 저장소.",
+      "detail": "Kubernetes 컨트롤 플레인 상태 저장과 Lease(TTL) 기반 분산 락에 널리 쓰인다.",
+      "lessons": [
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 1
+        },
+        {
+          "lessonId": "raft-quorum-consensus",
+          "step": 5
         }
       ]
     }

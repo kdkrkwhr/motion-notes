@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~25일차",
-  "updated": "2026-12-07",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~26일차",
+  "updated": "2026-12-08",
   "reports": [
+    {
+      "day": 26,
+      "date": "2026-12-08",
+      "title": "분산 합의와 Raft·ZooKeeper·etcd · 리더 선출·Split Brain·Quorum",
+      "subtitle": "과반수 홀수 클러스터·랜덤 타임아웃·ReadIndex·Fencing Token·etcd vs ZK",
+      "topic": "분산 합의와 Raft·ZooKeeper·etcd(리더 선출·Split Brain·Quorum)",
+      "summary": [
+        "N대 클러스터에서 Quorum = ⌊N/2⌋ + 1이며 3대는 2대(1대 장애 허용), 4대는 3대(마찬가지로 1대 장애만 허용 + 2:2 동률 위험)이므로 항상 3·5·7대 같은 홀수로 구성해 Split Brain을 물리적으로 차단함",
+        "Raft는 단조 증가하는 Term과 랜덤 Election Timeout(etcd 기본 heartbeat 100ms · election-timeout 1000ms)으로 Split Vote를 줄이고, 후보의 로그가 자기보다 최신 이상일 때만 선착순 1표를 주며 Quorum 응답 시 커밋함",
+        "고립된 구 리더의 Stale Read는 etcd 기본 ReadIndex(팔로워 과반수 Heartbeat 1 RTT 확인)로 막고, GC Pause로 락이 만료된 뒤 깨어난 클라이언트의 덮어쓰기는 단조 증가 Fencing Token(etcd mod_revision · ZK zxid)으로 최종 저장소가 거부해야 함",
+        "etcd(Raft · 기본 선형성 읽기 · Flat KV+Prefix · Lease TTL · 2~8GB)와 ZooKeeper(ZAB · 기본 팔로워 읽기로 Stale 주의 · znode 트리 · TCP Session+Ephemeral Sequential Watch)는 일관성과 데이터 모델이 다름"
+      ],
+      "questions": [
+        "Raft 기반 클러스터(etcd)는 왜 3대나 5대 같은 홀수로 구성하나요? 4대와 3대는 어떻게 다른가요?",
+        "네트워크 단절이나 GC Pause 때문에 옛 리더(또는 옛 락 보유자)가 잘못 쓰는 사고는 어떻게 막나요?"
+      ],
+      "html": "reports/day-26.html",
+      "lessonId": "raft-quorum-consensus"
+    },
     {
       "day": 25,
       "date": "2026-12-07",

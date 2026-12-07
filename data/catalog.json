@@ -134,6 +134,14 @@
           "level": "intermediate",
           "minutes": 13,
           "path": "data/lessons/service-mesh-mtls-rollout.json"
+        },
+        {
+          "id": "raft-quorum-consensus",
+          "title": "네트워크가 갈라져도 리더는 하나다 · Raft와 Quorum",
+          "subtitle": "과반수 합의 · 리더 선출(Term) · ReadIndex · Fencing Token",
+          "level": "intermediate",
+          "minutes": 12,
+          "path": "data/lessons/raft-quorum-consensus.json"
         }
       ]
     },

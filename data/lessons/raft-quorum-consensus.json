@@ -1,0 +1,572 @@
+{
+  "id": "raft-quorum-consensus",
+  "title": "네트워크가 갈라져도 리더는 하나다 · Raft와 Quorum",
+  "subtitle": "과반수 합의 · 리더 선출(Term) · ReadIndex · Fencing Token",
+  "summary": "네트워크 단절로 클러스터가 두 동강 나면 두 노드가 동시에 리더 행세를 하는 Split Brain이 벌어질 수 있습니다. 과반수(Quorum)가 어떻게 동시 쓰기를 막는지, 그리고 고립된 구 리더의 Stale Read와 GC Pause 락 만료 사고를 ReadIndex·Fencing Token으로 어떻게 차단하는지 따라갑니다.",
+  "level": "intermediate",
+  "minutes": 12,
+  "tags": [
+    "Raft",
+    "Consensus",
+    "Quorum",
+    "etcd",
+    "ZooKeeper",
+    "Split Brain"
+  ],
+  "source": {
+    "title": "Raft Consensus & etcd Linearizable Reads",
+    "url": "https://raft.github.io/"
+  },
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "sub": "API 서버 · 락 요청",
+        "icon": "server",
+        "x": 80,
+        "y": 320
+      },
+      {
+        "id": "n1",
+        "label": "합의 노드 1",
+        "sub": "초기 리더 (Term 1)",
+        "icon": "database",
+        "x": 450,
+        "y": 110
+      },
+      {
+        "id": "n2",
+        "label": "합의 노드 2",
+        "sub": "팔로워 → Term 2 리더",
+        "icon": "database",
+        "x": 450,
+        "y": 530
+      },
+      {
+        "id": "n3",
+        "label": "합의 노드 3",
+        "sub": "팔로워 (투표 · 복제)",
+        "icon": "database",
+        "x": 830,
+        "y": 320
+      },
+      {
+        "id": "storage",
+        "label": "최종 저장소",
+        "sub": "DB · Revision 검증",
+        "icon": "lock",
+        "x": 1140,
+        "y": 320
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-cli-n1",
+        "from": "client",
+        "to": "n1",
+        "label": "쓰기 / 읽기",
+        "kind": "sync"
+      },
+      {
+        "id": "e-cli-n2",
+        "from": "client",
+        "to": "n2",
+        "label": "새 리더 요청",
+        "kind": "sync"
+      },
+      {
+        "id": "e-n1-n2",
+        "from": "n1",
+        "to": "n2",
+        "label": "AppendEntries",
+        "kind": "data"
+      },
+      {
+        "id": "e-n1-n3",
+        "from": "n1",
+        "to": "n3",
+        "label": "AppendEntries",
+        "kind": "data"
+      },
+      {
+        "id": "e-n2-n3",
+        "from": "n2",
+        "to": "n3",
+        "label": "투표 / Heartbeat",
+        "kind": "async"
+      },
+      {
+        "id": "e-cli-db",
+        "from": "client",
+        "to": "storage",
+        "label": "토큰 포함 쓰기",
+        "kind": "sync",
+        "curve": {
+          "c1": [
+            360,
+            680
+          ],
+          "c2": [
+            920,
+            680
+          ]
+        }
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "latency",
+      "label": "합의 응답 · 예시",
+      "unit": "ms",
+      "format": "int",
+      "max": 1500,
+      "betterWhen": "lower",
+      "hint": "클라이언트가 합의 또는 타임아웃을 겪는 시간입니다."
+    },
+    {
+      "id": "quorum",
+      "label": "활성 Quorum",
+      "unit": "노드",
+      "format": "int",
+      "max": 3,
+      "betterWhen": "higher",
+      "hint": "3대 클러스터에서 현재 연결되어 합의 가능한 노드 수입니다(최소 2대 필요)."
+    },
+    {
+      "id": "stale-risk",
+      "label": "오래된 값·중복 위험",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "lower",
+      "hint": "고립된 리더의 Stale Read 또는 만료된 락으로 덮어쓸 위험도입니다."
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "정상 합의 쓰기",
+      "title": "리더가 로그를 받고 과반수 복제 후 커밋한다",
+      "subtitle": "3대 클러스터 · Quorum = 2대 · Term 1",
+      "narrative": "클라이언트가 리더(노드 1)에 쓰기를 보내면 리더는 로컬 로그에 기록한 뒤 팔로워(노드 2·3)로 AppendEntries RPC를 보냅니다. 본인 포함 과반수(2대 이상)가 디스크에 기록하면 커밋이 확정되고 클라이언트에 성공을 돌려줍니다.",
+      "keyIdea": "N대 클러스터에서 쓰기 커밋은 항상 Quorum(⌊N/2⌋ + 1) 응답이 모여야 완료된다.",
+      "learn": [
+        "Raft 클러스터에서 리더가 과반수 복제를 확인한 뒤 커밋한다는 것을 설명할 수 있습니다."
+      ],
+      "nodes": {
+        "client": "active",
+        "n1": "ok",
+        "n2": "ok",
+        "n3": "ok",
+        "storage": "idle"
+      },
+      "edges": {
+        "e-cli-n1": "active",
+        "e-cli-n2": "idle",
+        "e-n1-n2": "ok",
+        "e-n1-n3": "ok",
+        "e-n2-n3": "idle",
+        "e-cli-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cli-n1",
+          "color": "accent",
+          "count": 1,
+          "duration": 800,
+          "label": "SET"
+        },
+        {
+          "edge": "e-n1-n2",
+          "color": "ok",
+          "count": 1,
+          "duration": 900,
+          "label": "복제"
+        },
+        {
+          "edge": "e-n1-n3",
+          "color": "ok",
+          "count": 1,
+          "duration": 900,
+          "label": "복제"
+        }
+      ],
+      "metrics": {
+        "latency": 18,
+        "quorum": 3,
+        "stale-risk": 0
+      },
+      "highlights": [
+        "n1"
+      ],
+      "callouts": [
+        {
+          "node": "n1",
+          "text": "2/3 이상 복제 시 커밋",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "shortTitle": "네트워크 단절",
+      "title": "리더 1이 고립되면 과반수를 못 채워 쓰기가 멈춘다",
+      "subtitle": "1대(노드 1) vs 2대(노드 2·3) 파티션 분리",
+      "narrative": "갑자기 네트워크가 갈라져 노드 1이 혼자 고립됐습니다. 클라이언트가 노드 1에 쓰기를 보내도 팔로워 응답이 오지 않아 Quorum(2대)을 채우지 못합니다. 노드 1은 커밋하지 못하고 타임아웃으로 실패합니다.",
+      "keyIdea": "소수 파티션에 갇힌 리더는 아무리 쓰기를 받아도 커밋할 수 없으므로 데이터가 갈라지지 않는다.",
+      "learn": [
+        "네트워크 단절 시 소수 파티션의 쓰기가 차단되어 Split Brain을 막는 원리를 이해합니다."
+      ],
+      "nodes": {
+        "client": "warn",
+        "n1": "error",
+        "n2": "warn",
+        "n3": "warn",
+        "storage": "idle"
+      },
+      "edges": {
+        "e-cli-n1": "error",
+        "e-cli-n2": "idle",
+        "e-n1-n2": "error",
+        "e-n1-n3": "error",
+        "e-n2-n3": "ok",
+        "e-cli-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cli-n1",
+          "color": "error",
+          "count": 1,
+          "duration": 1400,
+          "label": "대기→실패"
+        }
+      ],
+      "metrics": {
+        "latency": 1000,
+        "quorum": 1,
+        "stale-risk": 45
+      },
+      "highlights": [
+        "n1"
+      ],
+      "callouts": [
+        {
+          "node": "n1",
+          "text": "Quorum 미달 · 커밋 불가",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 3,
+      "shortTitle": "Stale Read 함정",
+      "title": "고립된 구 리더가 로컬 값으로 응답하면 옛 데이터가 나간다",
+      "subtitle": "리더 확인 없는 로컬 읽기의 위험",
+      "narrative": "노드 1이 자신이 고립된 줄 모르고 읽기 요청에 자기 메모리 값만 바로 돌려주면 큰 문제가 생깁니다. 반대쪽 파티션에서 이미 새 리더가 값을 바꿨을 수 있기 때문입니다(Stale Read).",
+      "keyIdea": "구 리더가 로컬 상태만 믿고 응답하면 선형성(Linearizability)이 깨진다.",
+      "learn": [
+        "고립된 리더의 로컬 응답이 Stale Read를 일으키는 이유를 설명할 수 있습니다."
+      ],
+      "nodes": {
+        "client": "error",
+        "n1": "error",
+        "n2": "warn",
+        "n3": "warn",
+        "storage": "idle"
+      },
+      "edges": {
+        "e-cli-n1": "error",
+        "e-cli-n2": "idle",
+        "e-n1-n2": "error",
+        "e-n1-n3": "error",
+        "e-n2-n3": "ok",
+        "e-cli-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cli-n1",
+          "direction": "reverse",
+          "color": "error",
+          "count": 2,
+          "duration": 900,
+          "stagger": 400,
+          "label": "옛 값 응답"
+        }
+      ],
+      "metrics": {
+        "latency": 1200,
+        "quorum": 1,
+        "stale-risk": 95
+      },
+      "highlights": [
+        "client",
+        "n1"
+      ],
+      "callouts": [
+        {
+          "node": "client",
+          "text": "옛 값 수신 위험",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 4,
+      "shortTitle": "Term 2 리더 선출",
+      "title": "랜덤 타임아웃이 먼저 끝난 노드 2가 새 리더가 된다",
+      "subtitle": "Election Timeout 만료 · Term 2 · 2/3 과반수 득표",
+      "narrative": "노드 2의 electionTimeout(예: etcd 기본 1000ms)이 먼저 끝나면 Candidate가 되어 Term을 2로 올리고 노드 3에 RequestVote를 보냅니다. 로그가 최신 이상인 노드 2는 노드 3의 표를 얻어 2/3 과반수로 새 리더에 당선됩니다.",
+      "keyIdea": "랜덤 Election Timeout은 동시 출마(Split Vote)를 줄이고, 로그 최신성 검사는 미복제 노드의 당선을 막는다.",
+      "learn": [
+        "Term 단조 증가와 랜덤 Election Timeout으로 새 리더가 선출되는 과정을 설명할 수 있습니다."
+      ],
+      "nodes": {
+        "client": "idle",
+        "n1": "error",
+        "n2": "active",
+        "n3": "ok",
+        "storage": "idle"
+      },
+      "edges": {
+        "e-cli-n1": "error",
+        "e-cli-n2": "active",
+        "e-n1-n2": "error",
+        "e-n1-n3": "error",
+        "e-n2-n3": "active",
+        "e-cli-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-n2-n3",
+          "color": "accent",
+          "count": 1,
+          "duration": 700,
+          "label": "Vote 요청"
+        },
+        {
+          "edge": "e-n2-n3",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 700,
+          "label": "찬성(2/3)"
+        }
+      ],
+      "metrics": {
+        "latency": 350,
+        "quorum": 2,
+        "stale-risk": 20
+      },
+      "highlights": [
+        "n2",
+        "n3"
+      ],
+      "callouts": [
+        {
+          "node": "n2",
+          "text": "Term 2 리더 당선",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "shortTitle": "ReadIndex 검증",
+      "title": "새 리더는 팔로워 과반수와 Heartbeat를 확인한 뒤 읽기를 응답한다",
+      "subtitle": "etcd 기본 선형성 읽기(Linearizable Read)",
+      "narrative": "etcd의 기본 읽기는 디스크 쓰기 없이 ReadIndex를 씁니다. 리더(노드 2)는 현재 commitIndex를 고정하고 팔로워(노드 3)에 Heartbeat를 보내 자신이 여전히 유효한 리더임을 1 RTT로 확인한 뒤 응답합니다.",
+      "keyIdea": "ReadIndex는 디스크 fsync 없이 과반수 Heartbeat 확인만으로 Stale Read를 원천 차단한다.",
+      "learn": [
+        "etcd의 ReadIndex가 ZooKeeper의 기본 팔로워 읽기와 달리 선형성을 보장하는 방식을 구분할 수 있습니다."
+      ],
+      "nodes": {
+        "client": "active",
+        "n1": "error",
+        "n2": "ok",
+        "n3": "ok",
+        "storage": "idle"
+      },
+      "edges": {
+        "e-cli-n1": "idle",
+        "e-cli-n2": "active",
+        "e-n1-n2": "error",
+        "e-n1-n3": "error",
+        "e-n2-n3": "ok",
+        "e-cli-db": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cli-n2",
+          "color": "accent",
+          "count": 1,
+          "duration": 700,
+          "label": "GET"
+        },
+        {
+          "edge": "e-n2-n3",
+          "color": "ok",
+          "count": 1,
+          "duration": 600,
+          "label": "Heartbeat"
+        },
+        {
+          "edge": "e-cli-n2",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 700,
+          "label": "최신 값"
+        }
+      ],
+      "metrics": {
+        "latency": 28,
+        "quorum": 2,
+        "stale-risk": 5
+      },
+      "highlights": [
+        "n2"
+      ],
+      "callouts": [
+        {
+          "node": "n2",
+          "text": "1 RTT 리더 확인 후 응답",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "shortTitle": "Fencing Token 방어",
+      "title": "GC Pause로 락이 만료된 클라이언트는 단조 증가 토큰으로 거부한다",
+      "subtitle": "etcd mod_revision · ZooKeeper zxid 기반 최종 방어선",
+      "narrative": "분산 락을 잡은 클라이언트가 GC Pause로 멈춘 사이 Lease가 만료되어 다른 클라이언트가 더 큰 토큰(rev=11)을 받았습니다. 뒤늦게 깨어난 옛 요청(rev=10)이 최종 저장소에 쓰려 해도 저장소가 토큰 번호를 비교해 거절합니다.",
+      "keyIdea": "합의 서버 밖의 DB·스토리지까지 보호하려면 단조 증가하는 Fencing Token을 저장소가 검증해야 한다.",
+      "learn": [
+        "분산 락의 TTL 만료·GC Pause 상황에서 Fencing Token이 필요한 이유를 설명할 수 있습니다."
+      ],
+      "nodes": {
+        "client": "warn",
+        "n1": "idle",
+        "n2": "ok",
+        "n3": "ok",
+        "storage": "active"
+      },
+      "edges": {
+        "e-cli-n1": "idle",
+        "e-cli-n2": "ok",
+        "e-n1-n2": "idle",
+        "e-n1-n3": "idle",
+        "e-n2-n3": "ok",
+        "e-cli-db": "error"
+      },
+      "packets": [
+        {
+          "edge": "e-cli-db",
+          "color": "error",
+          "count": 1,
+          "duration": 1000,
+          "label": "옛 토큰 rev=10"
+        },
+        {
+          "edge": "e-cli-db",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 900,
+          "label": "거부 (최신 11)"
+        }
+      ],
+      "metrics": {
+        "latency": 42,
+        "quorum": 2,
+        "stale-risk": 2
+      },
+      "highlights": [
+        "storage"
+      ],
+      "callouts": [
+        {
+          "node": "storage",
+          "text": "rev=10 < 11 · 덮어쓰기 차단",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "shortTitle": "단절 복구 완료",
+      "title": "노드 1이 복귀해 Term 2를 확인하고 팔로워로 동기화된다",
+      "subtitle": "3/3 클러스터 정상화 · 무결성 유지",
+      "narrative": "네트워크가 복구되면 노드 1은 노드 2의 더 높은 Term(2)을 보고 즉시 리더 지위를 내려놓습니다. 미커밋 로그는 버리고 Term 2의 커밋 로그를 따라잡아 3대 클러스터가 다시 완전해집니다.",
+      "keyIdea": "높은 Term을 만난 구 리더는 즉시 팔로워로 내려와 클러스터를 단일 리더 상태로 수렴시킨다.",
+      "learn": [
+        "네트워크 복구 후 구 리더가 높은 Term을 인지해 안전하게 팔로워로 합류하는 과정을 정리할 수 있습니다."
+      ],
+      "nodes": {
+        "client": "ok",
+        "n1": "ok",
+        "n2": "active",
+        "n3": "ok",
+        "storage": "ok"
+      },
+      "edges": {
+        "e-cli-n1": "idle",
+        "e-cli-n2": "ok",
+        "e-n1-n2": "ok",
+        "e-n1-n3": "ok",
+        "e-n2-n3": "ok",
+        "e-cli-db": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-cli-n2",
+          "color": "accent",
+          "count": 1,
+          "duration": 800,
+          "label": "요청"
+        },
+        {
+          "edge": "e-n1-n2",
+          "direction": "reverse",
+          "color": "ok",
+          "count": 1,
+          "duration": 900,
+          "label": "Term 2 동기화"
+        },
+        {
+          "edge": "e-n2-n3",
+          "color": "ok",
+          "count": 1,
+          "duration": 900,
+          "label": "복제"
+        }
+      ],
+      "metrics": {
+        "latency": 16,
+        "quorum": 3,
+        "stale-risk": 0
+      },
+      "highlights": [
+        "n2"
+      ],
+      "callouts": [
+        {
+          "node": "n2",
+          "text": "3/3 합의 정상화",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 7500
+    }
+  ]
+}
