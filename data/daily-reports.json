@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~26일차",
-  "updated": "2026-12-08",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~27일차",
+  "updated": "2026-12-09",
   "reports": [
+    {
+      "day": 27,
+      "date": "2026-12-09",
+      "title": "멀티 리전 아키텍처와 데이터 정합성 · Active-Active·CRDT·Dynamo Quorum",
+      "subtitle": "대륙 간 RTT·PACELC·LWW 시계 오차·Vector Clock·CRDT·W+R>N",
+      "topic": "멀티 리전 아키텍처와 데이터 정합성(Active-Active·CRDT·Dynamo 스타일 Quorum)",
+      "summary": [
+        "대륙 간 리전은 서울↔미국 동부 RTT 180~200ms처럼 광속 한계가 있어 평상시에도 일관성(C)과 지연(L)을 맞바꾸며(PACELC), Active-Passive·Read-Local/Write-Global·Active-Active 중 도메인에 맞게 선택함",
+        "Active-Active의 동시 쓰기 충돌에서 LWW(Last-Write-Wins)는 NTP 시계 오차(수~수십 ms)로 무음 데이터 유실을 낼 수 있고, Vector Clock은 인과 선후와 동시 충돌(Siblings)을 구분해 보존함",
+        "CRDT(PN-Counter · OR-Set)는 교환·결합·멱등 법칙이 성립해 패킷이 뒤섞여도 모든 리전이 동일 상태로 자동 수렴함",
+        "Dynamo 스타일 Quorum(W+R>N, 예: N=3·W=2·R=2)은 교집합으로 최신 버전을 읽되 Sloppy Quorum/Hinted Handoff 탓에 Read Repair와 Merkle Tree Anti-Entropy로 사후 수렴을 보완하며, 결제·재고 원장은 Geo-Sharding(홈 리전 고정)으로 분리함"
+      ],
+      "questions": [
+        "글로벌 서비스에서 결제·재고 데이터를 Active-Active 멀티 리전으로 운영해도 될까요?",
+        "Dynamo 스타일 DB에서 N=3, W=2, R=2로 두면 무조건 최신 값을 읽나요?"
+      ],
+      "html": "reports/day-27.html",
+      "lessonId": "multi-region-consistency"
+    },
     {
       "day": 26,
       "date": "2026-12-08",

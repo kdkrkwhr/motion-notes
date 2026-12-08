@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "terms": [
     {
       "term": "DNS",
@@ -5985,6 +5985,122 @@
         {
           "lessonId": "raft-quorum-consensus",
           "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Active-Active",
+      "aliases": [
+        "멀티 마스터",
+        "Multi-Master"
+      ],
+      "shortDef": "여러 리전이 동시에 읽기와 로컬 쓰기를 직접 처리하고 비동기로 복제하는 아키텍처.",
+      "detail": "로컬 쓰기 지연(수 ms)과 가용성이 높지만 동시 쓰기 충돌 해결이 필수다.",
+      "lessons": [
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 1
+        },
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 3
+        },
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "PACELC 정리",
+      "aliases": [
+        "PACELC"
+      ],
+      "shortDef": "네트워크 단절(P) 시 A/C를 고르고, 평상시(E)에도 지연(L)과 일관성(C) 중 하나를 택해야 한다는 정리.",
+      "detail": "대륙 간 왕복 지연(서울↔미국 약 195ms) 때문에 평상시에도 강한 일관성은 지연 비용이 크다.",
+      "lessons": [
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "LWW",
+      "aliases": [
+        "Last-Write-Wins"
+      ],
+      "shortDef": "Last-Write-Wins. 타임스탬프가 가장 큰 쓰기를 남기는 단순 충돌 해결 방식.",
+      "detail": "NTP 시계 오차 때문에 실제로 나중에 쓴 데이터가 먼저 쓴 데이터에 덮여 유실될 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Vector Clock",
+      "aliases": [
+        "벡터 클락",
+        "DVV"
+      ],
+      "shortDef": "노드·리전별 논리 카운터 벡터로 이벤트의 인과 순서와 동시 충돌을 판별하는 기법.",
+      "detail": "인과 선후가 없는 동시 수정(Siblings)을 모두 보존해 애플리케이션 병합으로 넘긴다.",
+      "lessons": [
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "CRDT",
+      "aliases": [
+        "충돌 없는 복제 데이터 타입",
+        "PN-Counter",
+        "OR-Set"
+      ],
+      "shortDef": "Conflict-free Replicated Data Type. 교환·결합·멱등 법칙으로 순서 무관 자동 수렴하는 자료구조.",
+      "detail": "PN-Counter(좋아요·조회수)와 OR-Set(장바구니·태그)이 대표적이다.",
+      "lessons": [
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 5
+        },
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Dynamo Quorum",
+      "aliases": [
+        "W+R>N",
+        "Sloppy Quorum"
+      ],
+      "shortDef": "N개 복제본에 대해 W+R > N을 만족시켜 쓰기와 읽기 집합이 최소 1대 겹치게 하는 정족수 모델.",
+      "detail": "N=3, W=2, R=2가 대표적이며 Sloppy Quorum 상황에서는 엄격한 선형성이 보장되지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "Read Repair",
+      "aliases": [
+        "리드 리페어",
+        "Hinted Handoff"
+      ],
+      "shortDef": "읽기 시점에 복제본 간 버전 불일치를 발견하면 뒤처진 노드를 비동기로 최신화하는 기법.",
+      "detail": "Dynamo 스타일 저장소에서 Hinted Handoff·Merkle Tree Anti-Entropy와 함께 최종 수렴을 완성한다.",
+      "lessons": [
+        {
+          "lessonId": "multi-region-consistency",
+          "step": 6
         }
       ]
     }

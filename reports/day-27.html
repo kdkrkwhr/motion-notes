@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/09 (27일차) · 멀티 리전 아키텍처와 데이터 정합성 (Active-Active · CRDT · Dynamo Quorum)</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #475569;
+    --border: #e2e8f0;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --warn: #b45309;
+    --warn-soft: #fffbeb;
+    --code-bg: #f1f5f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 20px 14px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", sans-serif;
+    line-height: 1.65;
+  }
+  .container { max-width: 780px; margin: 0 auto; }
+  .header {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 22px 18px;
+    margin-bottom: 16px;
+  }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  h1 { margin: 0 0 8px; font-size: 22px; line-height: 1.35; }
+  .lead { margin: 0; color: var(--muted); font-size: 15px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 14px;
+  }
+  h2 { margin: 0 0 12px; font-size: 17px; color: var(--text); }
+  h3 { margin: 18px 0 8px; font-size: 15px; color: var(--text); }
+  p { margin: 8px 0; font-size: 14.5px; }
+  ul { margin: 8px 0; padding-left: 20px; font-size: 14.5px; }
+  li { margin: 6px 0; }
+  code {
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+  }
+  .table-wrap { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { border: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; font-weight: 700; }
+  .callout {
+    background: var(--accent-soft);
+    border-left: 4px solid var(--accent);
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  .warn {
+    background: var(--warn-soft);
+    border-left: 4px solid #d97706;
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  details {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fcfcfd;
+  }
+  summary { font-weight: 700; cursor: pointer; font-size: 14.5px; }
+  .answer { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .review {
+    background: #f1f5f9;
+    border-radius: 14px;
+    padding: 16px 20px;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <span class="badge">12/09 (27일차) · 백엔드 핵심 리포트</span>
+    <h1>멀티 리전 아키텍처와 데이터 정합성</h1>
+    <p class="lead">서울과 미국 리전이 동시에 쓰기를 받을 때 왜 데이터가 꼬이고, CRDT와 Dynamo Quorum은 그 충돌을 어떻게 푸는지 정리합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 광속의 한계와 멀티 리전 토폴로지</h2>
+    <p>단일 리전 안의 AZ 간 왕복 지연(RTT)은 <strong>1~2ms</strong> 수준이라 동기 복제(Raft, Multi-AZ)를 써도 부담이 적습니다. 반면 대륙 간 리전은 광케이블의 물리적 거리 때문에 <strong>서울↔도쿄 약 30~40ms</strong>, <strong>서울↔미국 동부 약 180~200ms</strong>, <strong>서울↔유럽(프랑크푸르트) 약 230~260ms</strong>의 RTT가 고정으로 붙습니다.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>토폴로지</th>
+            <th>쓰기 / 읽기 경로</th>
+            <th>지연 · 정합성</th>
+            <th>적합한 도메인</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Active-Passive</strong></td>
+            <td>Primary 리전 단독 처리, 타 리전은 비동기 복제 대기</td>
+            <td>단일 리전과 같은 강한 정합성 가능. 장애 시 승격·DNS 전환(RTO 수십 초~수 분), 비동기 지연만큼 RPO &gt; 0</td>
+            <td>재해 복구(DR)가 주목적인 일반 B2B·사내 시스템</td>
+          </tr>
+          <tr>
+            <td><strong>Read-Local / Write-Global</strong></td>
+            <td>읽기는 가까운 리전 레플리카(보통 지연 &lt; 1초), 쓰기는 Primary 리전으로 전달</td>
+            <td>읽기는 빠르고 쓰기 충돌이 없음. 다만 원거리 유저의 쓰기는 크로스 리전 RTT(180ms+) 부담</td>
+            <td>글로벌 읽기 비중이 압도적인 콘텐츠·결제 원장</td>
+          </tr>
+          <tr>
+            <td><strong>Active-Active (Multi-Master)</strong></td>
+            <td>모든 리전이 로컬에서 읽기와 쓰기를 직접 처리 후 비동기 복제</td>
+            <td>로컬 쓰기 수 ms·리전 장애에도 쓰기 지속(A/L 우선). 대신 <strong>동시 쓰기 충돌</strong>을 반드시 풀어야 함</td>
+            <td>좋아요·장바구니·협업 문서·세션·피드</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <strong>PACELC 정리로 보면:</strong> 네트워크가 단절되면(<strong>P</strong>) 가용성(<strong>A</strong>)과 일관성(<strong>C</strong>) 중 하나를 골라야 하고, 평상시에도(<strong>E</strong>) 리전 간 복제에서 지연(<strong>L</strong>)과 일관성(<strong>C</strong>)을 맞바꿉니다. 결제·재고 원장을 함부로 Active-Active로 두지 않고 <strong>유저/테넌트별 홈 리전 고정(Geo-Sharding)</strong>을 택하는 이유입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 동시 쓰기 충돌 해결: LWW vs Vector Clock vs CRDT</h2>
+    <p>서울 리전과 미국 리전이 네트워크 지연 사이에 같은 키를 동시에 수정하면, 복제가 도착한 뒤 무엇을 정답으로 남길지 정해야 합니다.</p>
+    <ul>
+      <li><strong>LWW (Last-Write-Wins, Cassandra 기본):</strong> 타임스탬프가 더 큰 쓰기를 남깁니다. 구현은 가장 단순하지만 NTP 시계 오차(수~수십 ms) 때문에 실제로 <em>나중에 쓴 데이터</em>가 타임스탬프가 더 작아 <strong>조용히 유실(Silent Data Loss)</strong>될 수 있습니다. (Google Spanner는 GPS+원자시계 TrueTime으로 오차 상한 &epsilon; &le; 7ms를 보장하고 커밋 전 2&epsilon;를 기다려 선형성을 맞춥니다.)</li>
+      <li><strong>Vector Clock / DVV (인과관계 추적):</strong> <code>{Seoul: 2, US: 1}</code>처럼 리전별 논리 카운터 벡터를 기록해 <em>선후 관계(A &rarr; B)</em>와 <em>동시 충돌(A &#8741; B)</em>을 구분합니다. 동시 충돌이면 임의로 덮어쓰지 않고 두 버전(Siblings)을 모두 보관해 읽기 시점에 합집합 등으로 병합합니다.</li>
+      <li><strong>CRDT (Conflict-free Replicated Data Type):</strong> 자료구조 자체에 <strong>교환·결합·멱등 법칙</strong>이 성립하는 병합 규칙을 넣어, 패킷이 어떤 순서로 몇 번 중복 도착해도 결국 모든 리전이 같은 상태로 수렴합니다.
+        <ul>
+          <li><code>PN-Counter</code>: 리전마다 증가(P)·감소(N) 슬롯을 따로 두고 합산(&Sigma;P &minus; &Sigma;N)해 좋아요·조회수 동시 갱신 유실 방지</li>
+          <li><code>OR-Set (Observed-Remove Set)</code>: 원소 추가마다 고유 태그를 붙여 동시 추가·삭제 시 Add-Wins 같은 결정적 규칙으로 장바구니·태그 수렴</li>
+          <li><code>State-based(CvRDT)</code> vs <code>Op-based(CmRDT)</code>: 상태 전체를 보내 <code>merge()</code>하면 중복·유실에 강하고, 연산만 보내면 대역폭이 적지만 중복 없는 인과 전달이 필요</li>
+        </ul>
+      </li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. Dynamo 스타일 Quorum (<code>W + R &gt; N</code>)과 한계</h2>
+    <p>리더 없는(Leaderless) 분산 저장소(Dynamo, Cassandra)는 <code>N</code>개의 복제본에 대해 쓰기 성공 기준 <code>W</code>와 읽기 응답 기준 <code>R</code>을 조정해 정합성과 지연을 튜닝합니다.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>설정 예시 (N=3)</th>
+            <th>교집합 (W + R &gt; N)</th>
+            <th>특징과 트레이드오프</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>W = 2, R = 2</code></td>
+            <td>2 + 2 &gt; 3 (만족)</td>
+            <td>가장 균형 잡힌 Quorum. 노드 1대가 죽어도 읽기·쓰기 모두 가능하며 최소 1대 겹침</td>
+          </tr>
+          <tr>
+            <td><code>W = 3, R = 1</code></td>
+            <td>3 + 1 &gt; 3 (만족)</td>
+            <td>읽기 초고속. 단, 복제본 1대만 죽어도 쓰기가 실패하므로 가용성 하락</td>
+          </tr>
+          <tr>
+            <td><code>W = 1, R = 1</code></td>
+            <td>1 + 1 &le; 3 (불만족)</td>
+            <td>최고 가용성·최저 지연이지만 구버전 응답(Stale Read) 가능성이 큼</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="warn">
+      <strong>주의할 함정:</strong> 리더 없는 시스템에서는 <code>W + R &gt; N</code>이어도 엄격한 선형성(Linearizability)이 보장되지 않습니다. 쓰기 중 일부 노드만 성공하고 타임아웃이 났거나, 장애 중 임시 노드에 저장하는 <strong>Sloppy Quorum + Hinted Handoff</strong>가 켜져 있으면 겹치는 노드가 없을 수 있습니다. 그래서 백그라운드에서 <strong>Read Repair</strong>(읽기 시 뒤처진 노드 비동기 갱신)와 <strong>Merkle Tree 기반 Anti-Entropy</strong>로 최종 수렴시킵니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. 면접 예상 질문</h2>
+    <details>
+      <summary>Q1. 글로벌 서비스에서 결제·재고 데이터를 Active-Active 멀티 리전으로 운영해도 될까요?</summary>
+      <div class="answer">
+        <p><strong>권장하지 않습니다.</strong> Active-Active에서 로컬 쓰기를 허용하면 리전 간 복제 지연(예: 180ms) 사이에 이중 출금이나 마이너스 재고가 발생할 수 있습니다. LWW는 시계 오차로 유실 위험이 있고, 결제 원장은 CRDT로 합칠 수 없는 불변식(잔액 &ge; 0)이 있습니다. 대신 <strong>사용자/테넌트별 홈 리전을 고정(Geo-Sharding)</strong>해 한 계정의 쓰기는 단일 리전에서만 처리하거나, 크로스 리전 쓰기를 홈 리전으로 포워딩하는 <strong>Read-Local / Write-Home</strong> 구조가 안전합니다.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Q2. Dynamo 스타일 DB에서 <code>N=3, W=2, R=2</code>로 두면 무조건 최신 값을 읽나요?</summary>
+      <div class="answer">
+        <p><strong>그렇지 않습니다.</strong> 쓰기와 읽기 집합이 최소 1개 노드에서 겹치므로 최신 버전을 받을 확률은 높지만, ① 동시 쓰기가 LWW 시계 오차로 덮이거나 ② <code>W=2</code>가 아직 안 끝난 시점에 읽기가 겹치거나 ③ 장애 시 <strong>Sloppy Quorum + Hinted Handoff</strong>로 원래 <code>N</code>개 밖의 임시 노드에 쓰였다면 최신 값을 못 읽을 수 있습니다. <strong>Read Repair</strong>와 <strong>Merkle Tree Anti-Entropy</strong>로 사후 수렴을 보완하며, 강한 선형성이 필요하면 Raft 기반 단일 리더 합의가 필요합니다.</p>
+      </div>
+    </details>
+  </div>
+
+  <div class="review">
+    <strong>어제(26일차) 복습 한 줄:</strong> N대 Raft 클러스터(etcd)는 <code>Quorum = &lfloor;N/2&rfloor; + 1</code> 과반수 합의로 Split Brain을 막기 때문에 4대 대신 3·5·7대 같은 홀수로 두고, 고립된 구 리더의 Stale Read는 ReadIndex로, 만료된 락의 늦은 쓰기는 단조 증가 Fencing Token으로 차단합니다.<br>
+    <em>확인 질문:</em> etcd가 <code>ReadIndex</code>에서 디스크 쓰기 없이 선형성 읽기를 보장할 때 내부적으로 무엇을 1 RTT 확인하나요? (답: 팔로워 과반수에게 Heartbeat를 보내 자신이 여전히 유효한 리더인지 확인)
+  </div>
+
+</div>
+</body>
+</html>

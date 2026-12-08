@@ -866,6 +866,13 @@ atlas += [
     ("ReadIndex", "리더가 디스크 쓰기 없이 과반수 Heartbeat 1 RTT만으로 최신성을 확인해 응답하는 기법.", "etcd 기본 선형성(Linearizable) 읽기의 핵심으로, 고립된 구 리더의 Stale Read를 차단한다.", [("raft-quorum-consensus", 5)], ["리드 인덱스"]),
     ("Fencing Token", "분산 락 발급 시마다 단조 증가해 최종 저장소가 옛 락 요청을 거부하게 하는 번호.", "GC Pause로 락이 만료된 뒤 깨어난 클라이언트가 새 락 주인의 데이터를 덮어쓰는 사고를 막는다.", [("raft-quorum-consensus", 6)], ["펜싱 토큰", "mod_revision", "zxid"]),
     ("etcd", "Raft 합의와 MVCC Revision을 사용하는 분산 Key-Value 저장소.", "Kubernetes 컨트롤 플레인 상태 저장과 Lease(TTL) 기반 분산 락에 널리 쓰인다.", [("raft-quorum-consensus", 1), ("raft-quorum-consensus", 5)], ["에치디"]),
+    ("Active-Active", "여러 리전이 동시에 읽기와 로컬 쓰기를 직접 처리하고 비동기로 복제하는 아키텍처.", "로컬 쓰기 지연(수 ms)과 가용성이 높지만 동시 쓰기 충돌 해결이 필수다.", [("multi-region-consistency", 1), ("multi-region-consistency", 3), ("multi-region-consistency", 7)], ["멀티 마스터", "Multi-Master"]),
+    ("PACELC 정리", "네트워크 단절(P) 시 A/C를 고르고, 평상시(E)에도 지연(L)과 일관성(C) 중 하나를 택해야 한다는 정리.", "대륙 간 왕복 지연(서울↔미국 약 195ms) 때문에 평상시에도 강한 일관성은 지연 비용이 크다.", [("multi-region-consistency", 2)], ["PACELC"]),
+    ("LWW", "Last-Write-Wins. 타임스탬프가 가장 큰 쓰기를 남기는 단순 충돌 해결 방식.", "NTP 시계 오차 때문에 실제로 나중에 쓴 데이터가 먼저 쓴 데이터에 덮여 유실될 수 있다.", [("multi-region-consistency", 3)], ["Last-Write-Wins"]),
+    ("Vector Clock", "노드·리전별 논리 카운터 벡터로 이벤트의 인과 순서와 동시 충돌을 판별하는 기법.", "인과 선후가 없는 동시 수정(Siblings)을 모두 보존해 애플리케이션 병합으로 넘긴다.", [("multi-region-consistency", 4)], ["벡터 클락", "DVV"]),
+    ("CRDT", "Conflict-free Replicated Data Type. 교환·결합·멱등 법칙으로 순서 무관 자동 수렴하는 자료구조.", "PN-Counter(좋아요·조회수)와 OR-Set(장바구니·태그)이 대표적이다.", [("multi-region-consistency", 5), ("multi-region-consistency", 7)], ["충돌 없는 복제 데이터 타입", "PN-Counter", "OR-Set"]),
+    ("Dynamo Quorum", "N개 복제본에 대해 W+R > N을 만족시켜 쓰기와 읽기 집합이 최소 1대 겹치게 하는 정족수 모델.", "N=3, W=2, R=2가 대표적이며 Sloppy Quorum 상황에서는 엄격한 선형성이 보장되지 않는다.", [("multi-region-consistency", 6)], ["W+R>N", "Sloppy Quorum"]),
+    ("Read Repair", "읽기 시점에 복제본 간 버전 불일치를 발견하면 뒤처진 노드를 비동기로 최신화하는 기법.", "Dynamo 스타일 저장소에서 Hinted Handoff·Merkle Tree Anti-Entropy와 함께 최종 수렴을 완성한다.", [("multi-region-consistency", 6)], ["리드 리페어", "Hinted Handoff"]),
 ]
 
 by_term = {term["term"].strip().casefold(): term for term in T}
@@ -886,7 +893,7 @@ atlas += [('gRPC', 'HTTP/2 위에 스키마 기반 RPC를 얹은 통신 방식',
            '호출 하나가 HTTP/2 스트림 하나이고, 경로는 /패키지.서비스/메서드로 고정된다. 결과는 본문이 아니라 트레일러로 온다.',
            [(GG, 2), (GG, 9)], ['grpc'])]
 
-doc = {"version": 1, "updated": "2026-12-08", "terms": T}
+doc = {"version": 1, "updated": "2026-12-09", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)
