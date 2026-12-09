@@ -1,0 +1,161 @@
+{
+  "id": "lsm-tree-btree",
+  "title": "스토리지 엔진과 LSM-Tree·B+Tree",
+  "subtitle": "쓰기 증폭 · WAL · MemTable · SSTable · Compaction",
+  "summary": "B+Tree의 제자리 페이지 갱신과 LSM-Tree의 순차 WAL·MemTable·SSTable Flush·Compaction 과정을 비교하며, 쓰기 증폭(WA)과 읽기 증폭(RA)의 트레이드오프를 따라갑니다.",
+  "level": "advanced",
+  "minutes": 12,
+  "tags": ["storage-engine", "lsm-tree", "btree", "wal", "compaction", "bloom-filter"],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      { "id": "client", "label": "클라이언트", "sub": "Read / Write", "icon": "user", "x": 80, "y": 325 },
+      { "id": "btree", "label": "B+Tree 페이지", "sub": "8~16KB In-place", "icon": "database", "x": 350, "y": 140 },
+      { "id": "wal", "label": "WAL 로그", "sub": "순차 Append + fsync", "icon": "queue", "x": 350, "y": 500 },
+      { "id": "memtable", "label": "MemTable", "sub": "메모리 SkipList 64MB", "icon": "chip", "x": 640, "y": 500 },
+      { "id": "bloom", "label": "Bloom Filter", "sub": "부재 O(1) 필터", "icon": "shield", "x": 640, "y": 240 },
+      { "id": "sstable", "label": "SSTable L0~L3", "sub": "불변 정렬 파일", "icon": "database", "x": 960, "y": 370 },
+      { "id": "compaction", "label": "Compaction", "sub": "STCS / LCS 병합", "icon": "refresh", "x": 1180, "y": 370 }
+    ],
+    "edges": [
+      { "id": "e-cli-bt", "from": "client", "to": "btree", "label": "랜덤 페이지 RW", "kind": "sync" },
+      { "id": "e-cli-wal", "from": "client", "to": "wal", "label": "순차 WAL 기록", "kind": "sync" },
+      { "id": "e-wal-mem", "from": "wal", "to": "memtable", "label": "메모리 반영", "kind": "data" },
+      { "id": "e-mem-sst", "from": "memtable", "to": "sstable", "label": "SSTable Flush", "kind": "async" },
+      { "id": "e-cli-blm", "from": "client", "to": "bloom", "label": "키 존재 확인", "kind": "data" },
+      { "id": "e-blm-sst", "from": "bloom", "to": "sstable", "label": "유력 파일만 조회", "kind": "data" },
+      { "id": "e-sst-cmp", "from": "sstable", "to": "compaction", "label": "병합 및 Tombstone 정리", "kind": "async" }
+    ]
+  },
+  "metrics": [
+    { "id": "write-amp", "label": "쓰기 증폭(WA)", "unit": "x", "format": "float1", "max": 30, "betterWhen": "lower" },
+    { "id": "read-io", "label": "읽기 I/O 횟수", "unit": "회", "format": "int", "max": 12, "betterWhen": "lower" },
+    { "id": "write-tput", "label": "쓰기 처리량", "unit": "%", "format": "int", "max": 100, "betterWhen": "higher" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "B+Tree는 읽기에 강하지만 랜덤 쓰기에 약하다",
+      "subtitle": "고정 크기 8~16KB 페이지 제자리 갱신",
+      "narrative": "B+Tree는 InnoDB(16KB)·PostgreSQL(8KB)처럼 고정 크기 페이지를 균형 트리로 유지합니다. 읽기는 3~4홉 만에 끝나 빠르지만, UUID 같은 랜덤 키를 INSERT하면 디스크 페이지를 랜덤 I/O로 고쳐 쓰고 페이지 분할(Page Split)까지 일어납니다.",
+      "keyIdea": "B+Tree는 제자리 갱신 구조라 읽기 지연은 일정하지만 랜덤 쓰기 시 쓰기 증폭이 커진다.",
+      "learn": ["B+Tree 페이지 크기: InnoDB 16KB · PG 8KB", "랜덤 키 삽입 시 Page Split과 쓰기 증폭 발생"],
+      "nodes": { "client": "active", "btree": "warn", "wal": "idle", "memtable": "idle", "bloom": "idle", "sstable": "idle", "compaction": "idle" },
+      "edges": { "e-cli-bt": "warn", "e-cli-wal": "idle", "e-wal-mem": "idle", "e-mem-sst": "idle", "e-cli-blm": "idle", "e-blm-sst": "idle", "e-sst-cmp": "idle" },
+      "packets": [
+        { "edge": "e-cli-bt", "count": 2, "duration": 900, "label": "16KB Page Split", "color": "warn" }
+      ],
+      "metrics": { "write-amp": 12.0, "read-io": 3, "write-tput": 35 },
+      "highlights": ["btree"],
+      "callouts": [{ "node": "btree", "text": "랜덤 I/O + Page Split", "tone": "warn" }],
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "title": "LSM-Tree는 WAL에 순차 기록부터 한다",
+      "subtitle": "내구성을 확보한 뒤 메모리 MemTable로",
+      "narrative": "LSM-Tree는 디스크의 기존 페이지를 찾아 수정하지 않습니다. 먼저 WAL(Write-Ahead Log) 파일 끝에 순차 append로 변경 로그를 남긴 뒤, 메모리 안의 정렬 자료구조인 MemTable(보통 64MB SkipList)에 바로 기록해 쓰기를 끝냅니다.",
+      "keyIdea": "LSM-Tree의 쓰기는 WAL 순차 I/O와 메모리 기록만으로 끝나 랜덤 쓰기보다 훨씬 빠르다.",
+      "learn": ["WAL 순차 기록 + fsync로 MemTable 휘발성 보완", "MemTable은 메모리 SkipList로 정렬 유지"],
+      "nodes": { "client": "active", "btree": "idle", "wal": "ok", "memtable": "active", "bloom": "idle", "sstable": "idle", "compaction": "idle" },
+      "edges": { "e-cli-bt": "idle", "e-cli-wal": "ok", "e-wal-mem": "active", "e-mem-sst": "idle", "e-cli-blm": "idle", "e-blm-sst": "idle", "e-sst-cmp": "idle" },
+      "packets": [
+        { "edge": "e-cli-wal", "count": 2, "duration": 550, "label": "순차 WAL", "color": "ok" },
+        { "edge": "e-wal-mem", "count": 2, "duration": 550, "label": "MemTable", "color": "ok" }
+      ],
+      "metrics": { "write-amp": 1.0, "read-io": 1, "write-tput": 95 },
+      "highlights": ["wal", "memtable"],
+      "callouts": [{ "node": "wal", "text": "순차 I/O로 즉시 내구성 확보", "tone": "ok" }],
+      "dwell": 7500
+    },
+    {
+      "n": 3,
+      "title": "가득 찬 MemTable은 불변 SSTable로 Flush된다",
+      "subtitle": "디스크 L0에 정렬된 파일 생성",
+      "narrative": "MemTable이 임계치(예: 64MB)에 차면 읽기 전용 Immutable MemTable로 동결되고 새 MemTable이 쓰기를 받습니다. 백그라운드 스레드는 동결된 데이터를 디스크 L0에 정렬된 불변 파일인 SSTable로 한꺼번에 Flush합니다.",
+      "keyIdea": "SSTable은 한 번 쓰면 절대 수정하지 않는 불변 파일이므로 디스크 기록이 순차적으로 일어난다.",
+      "learn": ["Immutable MemTable → L0 SSTable 순차 Flush", "Flush 완료 후 해당 WAL 세그먼트 정리"],
+      "nodes": { "client": "idle", "btree": "idle", "wal": "idle", "memtable": "active", "bloom": "idle", "sstable": "ok", "compaction": "idle" },
+      "edges": { "e-cli-bt": "idle", "e-cli-wal": "idle", "e-wal-mem": "idle", "e-mem-sst": "active", "e-cli-blm": "idle", "e-blm-sst": "idle", "e-sst-cmp": "idle" },
+      "packets": [
+        { "edge": "e-mem-sst", "count": 2, "duration": 800, "label": "SSTable Flush", "color": "accent" }
+      ],
+      "metrics": { "write-amp": 2.0, "read-io": 5, "write-tput": 90 },
+      "highlights": ["memtable", "sstable"],
+      "callouts": [{ "node": "sstable", "text": "불변 정렬 파일 L0 생성", "tone": "ok" }],
+      "dwell": 7500
+    },
+    {
+      "n": 4,
+      "title": "대신 읽기는 여러 SSTable을 뒤져야 한다",
+      "subtitle": "읽기 증폭(RA)과 Bloom Filter의 역할",
+      "narrative": "수정을 제자리에서 하지 않았으므로 같은 키의 옛 값과 새 값이 여러 SSTable에 흩어져 있습니다. 모든 파일을 열면 읽기 I/O가 폭증하므로, 각 SSTable 앞단의 Bloom Filter가 '이 키는 파일에 절대 없음'을 O(1)에 걸러 불필요한 디스크 읽기를 막습니다.",
+      "keyIdea": "Bloom Filter는 거짓 음성이 0%이므로 키가 없는 SSTable을 디스크 접근 없이 즉시 건너뛴다.",
+      "learn": ["읽기 증폭: MemTable + L0~Ln SSTable 탐색", "Bloom Filter로 없는 파일 O(1) 필터링"],
+      "nodes": { "client": "active", "btree": "idle", "wal": "idle", "memtable": "idle", "bloom": "ok", "sstable": "active", "compaction": "idle" },
+      "edges": { "e-cli-bt": "idle", "e-cli-wal": "idle", "e-wal-mem": "idle", "e-mem-sst": "idle", "e-cli-blm": "ok", "e-blm-sst": "active", "e-sst-cmp": "idle" },
+      "packets": [
+        { "edge": "e-cli-blm", "count": 2, "duration": 550, "label": "O(1) 체크", "color": "ok" },
+        { "edge": "e-blm-sst", "count": 1, "duration": 750, "label": "1개만 Read", "color": "accent" }
+      ],
+      "metrics": { "write-amp": 2.0, "read-io": 2, "write-tput": 90 },
+      "highlights": ["bloom", "sstable"],
+      "callouts": [{ "node": "bloom", "text": "없는 SSTable 즉시 스킵", "tone": "ok" }],
+      "dwell": 7500
+    },
+    {
+      "n": 5,
+      "title": "삭제(DELETE)는 Tombstone 마커를 추가하는 쓰기다",
+      "subtitle": "대량 삭제 뒤 범위 조회가 느려지는 이유",
+      "narrative": "SSTable은 불변이라 DELETE가 들어와도 기존 파일을 지우지 못하고 Tombstone(삭제 마커)을 새로 append합니다. 단일 키 조회는 Bloom Filter 도움을 받지만, 범위 조회(Range Scan)는 수많은 Tombstone을 일일이 건너뛰어야 해 지연이 급증합니다.",
+      "keyIdea": "Tombstone은 Compaction으로 최하위 레벨까지 내려가야 실제 디스크 공간이 회수된다.",
+      "learn": ["DELETE = Tombstone 마커 append", "범위 조회 시 누적 Tombstone 스캔으로 지연 증가"],
+      "nodes": { "client": "active", "btree": "idle", "wal": "ok", "memtable": "warn", "bloom": "idle", "sstable": "warn", "compaction": "idle" },
+      "edges": { "e-cli-bt": "idle", "e-cli-wal": "ok", "e-wal-mem": "warn", "e-mem-sst": "warn", "e-cli-blm": "idle", "e-blm-sst": "warn", "e-sst-cmp": "idle" },
+      "packets": [
+        { "edge": "e-cli-wal", "count": 2, "duration": 600, "label": "Tombstone", "color": "warn" },
+        { "edge": "e-blm-sst", "count": 3, "duration": 900, "label": "Range Scan 지연", "color": "warn" }
+      ],
+      "metrics": { "write-amp": 2.5, "read-io": 10, "write-tput": 85 },
+      "highlights": ["sstable"],
+      "callouts": [{ "node": "sstable", "text": "Tombstone 누적으로 스캔 저하", "tone": "warn" }],
+      "dwell": 7500
+    },
+    {
+      "n": 6,
+      "title": "Compaction이 파일과 Tombstone을 정리한다",
+      "subtitle": "STCS(낮은 WA·큰 공간) vs LCS(작은 공간·높은 WA)",
+      "narrative": "쌓인 SSTable을 병합하는 Compaction은 두 갈래입니다. STCS는 비슷한 크기 4개를 한 번에 합쳐 쓰기 증폭은 낮지만 병합 중 여유 디스크가 최대 50% 필요합니다. RocksDB 기본인 LCS는 L1 이상에서 키 범위를 겹치지 않게 관리해 공간 증폭은 ~1.1배로 작지만, 하위 레벨 재기록 때문에 쓰기 증폭이 10~30배까지 커집니다.",
+      "keyIdea": "Leveled Compaction(LCS)은 읽기와 공간을 아끼는 대신 10~30배의 쓰기 증폭(WA)을 치른다.",
+      "learn": ["STCS: 낮은 WA, 여유 공간 최대 50% 필요", "LCS: 레벨 10배 성장, 공간 1.1배·WA 10~30배"],
+      "nodes": { "client": "idle", "btree": "idle", "wal": "idle", "memtable": "idle", "bloom": "idle", "sstable": "active", "compaction": "warn" },
+      "edges": { "e-cli-bt": "idle", "e-cli-wal": "idle", "e-wal-mem": "idle", "e-mem-sst": "idle", "e-cli-blm": "idle", "e-blm-sst": "idle", "e-sst-cmp": "warn" },
+      "packets": [
+        { "edge": "e-sst-cmp", "count": 3, "duration": 1000, "label": "LCS 병합 (WA 20x)", "color": "warn" }
+      ],
+      "metrics": { "write-amp": 22.0, "read-io": 2, "write-tput": 72 },
+      "highlights": ["compaction", "sstable"],
+      "callouts": [{ "node": "compaction", "text": "레벨 병합으로 공간·읽기 회복", "tone": "warn" }],
+      "dwell": 8000
+    },
+    {
+      "n": 7,
+      "title": "워크로드에 맞춰 스토리지 엔진을 고른다",
+      "subtitle": "정형 트랜잭션·조인은 B+Tree, 대량 쓰기·시계열은 LSM-Tree",
+      "narrative": "결국 읽기·쓰기·공간 셋을 다 최저로 만들 수는 없습니다. 포인트·범위 조회와 트랜잭션이 중심인 OLTP(MySQL InnoDB·PostgreSQL)는 B+Tree가 유리하고, 로그·시계열·채팅·메트릭처럼 쓰기가 압도적인 워크로드(RocksDB·Cassandra)는 LSM-Tree가 빛을 발합니다.",
+      "keyIdea": "B+Tree는 안정적 읽기와 OLTP, LSM-Tree는 높은 쓰기 처리량과 시계열·로그에 적합하다.",
+      "learn": ["RUM 추측: 읽기·쓰기·공간 동시 최적화 불가", "조회 중심=B+Tree, 쓰기 폭주=LSM-Tree"],
+      "nodes": { "client": "active", "btree": "ok", "wal": "ok", "memtable": "ok", "bloom": "ok", "sstable": "ok", "compaction": "ok" },
+      "edges": { "e-cli-bt": "ok", "e-cli-wal": "ok", "e-wal-mem": "ok", "e-mem-sst": "ok", "e-cli-blm": "ok", "e-blm-sst": "ok", "e-sst-cmp": "ok" },
+      "packets": [
+        { "edge": "e-cli-bt", "count": 1, "duration": 700, "label": "OLTP 읽기", "color": "ok" },
+        { "edge": "e-cli-wal", "count": 1, "duration": 700, "label": "Write-heavy", "color": "ok" }
+      ],
+      "metrics": { "write-amp": 10.0, "read-io": 2, "write-tput": 88 },
+      "highlights": ["btree", "sstable"],
+      "callouts": [{ "node": "btree", "text": "읽기 중심 OLTP", "tone": "ok" }],
+      "dwell": 7500
+    }
+  ]
+}

@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~27일차",
-  "updated": "2026-12-09",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~28일차",
+  "updated": "2026-12-10",
   "reports": [
+    {
+      "day": 28,
+      "date": "2026-12-10",
+      "title": "스토리지 엔진과 LSM-Tree·B+Tree · 쓰기 증폭·Compaction·WAL",
+      "subtitle": "제자리 갱신 vs Append-only·MemTable·SSTable·Bloom Filter·STCS vs LCS·Tombstone",
+      "topic": "스토리지 엔진과 LSM-Tree·B+Tree(쓰기 증폭·Compaction·WAL)",
+      "summary": [
+        "B+Tree(InnoDB 16KB·PG 8KB)는 제자리 갱신(In-place Update) 구조라 3~4홉 만에 읽기가 끝나지만, UUID 같은 랜덤 키 삽입 시 페이지 분할(Page Split)과 랜덤 쓰기로 쓰기 증폭(WA)이 커짐",
+        "LSM-Tree(RocksDB·Cassandra)는 먼저 디스크 WAL에 순차 append하고 메모리 MemTable(SkipList 64MB)에 기록한 뒤 불변 SSTable로 Flush해 쓰기가 빠름",
+        "대신 여러 SSTable을 읽어야 하는 읽기 증폭(RA)은 Bloom Filter(부재 O(1) 필터)와 Block Cache로 방어하고, DELETE는 Tombstone 마커를 추가하는 방식이라 대량 삭제 뒤 범위 조회(Range Scan)가 느려짐",
+        "Compaction은 쓰기 증폭이 낮고 여유 공간이 최대 50% 필요한 STCS와, 공간 증폭이 ~1.1배로 작지만 하위 레벨 재기록으로 WA가 10~30배인 Leveled Compaction(LCS) 중 워크로드에 맞게 선택함"
+      ],
+      "questions": [
+        "LSM-Tree가 B+Tree보다 쓰기에 유리한 이유와, 읽기 성능이 떨어지는 이유 및 보완책을 설명해 보세요.",
+        "LSM-Tree 기반 DB에서 대량 DELETE 이후 범위 조회(Range Scan)가 갑자기 느려졌다면 원인이 무엇인가요?"
+      ],
+      "html": "reports/day-28.html",
+      "lessonId": "lsm-tree-btree"
+    },
     {
       "day": 27,
       "date": "2026-12-09",

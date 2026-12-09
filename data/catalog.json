@@ -150,6 +150,14 @@
           "level": "advanced",
           "minutes": 12,
           "path": "data/lessons/multi-region-consistency.json"
+        },
+        {
+          "id": "lsm-tree-btree",
+          "title": "스토리지 엔진과 LSM-Tree·B+Tree",
+          "subtitle": "쓰기 증폭 · WAL · MemTable · SSTable · Compaction",
+          "level": "advanced",
+          "minutes": 12,
+          "path": "data/lessons/lsm-tree-btree.json"
         }
       ]
     },

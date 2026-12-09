@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/10 (28일차) · 스토리지 엔진과 LSM-Tree·B+Tree</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 14px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/10 · 28일차 백엔드 핵심 리포트</span>
+    <h1>스토리지 엔진과 LSM-Tree · B+Tree</h1>
+    <p>디스크 I/O 비용을 쓰기 쪽으로 밀 것인가, 읽기 쪽으로 밀 것인가 — 쓰기 증폭(WA)·Compaction·WAL까지 한 번에 정리합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 왜 스토리지 엔진이 둘로 나뉠까?</h2>
+    <p>디스크(특히 대용량 환경이나 랜덤 접근)는 <strong>순차 I/O가 랜덤 I/O보다 압도적으로 유리</strong>합니다. B+Tree는 읽기를 빠르게 유지하려고 쓰기 시 디스크 페이지에 <strong>제자리 덮어쓰기(In-place Update)</strong>를 하고, LSM-Tree는 쓰기를 빠르게 만들려고 디스크에 <strong>순차 추가(Append-only)</strong>만 한 뒤 나중에 백그라운드에서 정리합니다.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>구분</th>
+          <th>B+Tree (InnoDB · PostgreSQL)</th>
+          <th>LSM-Tree (RocksDB · Cassandra)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>쓰기 방식</strong></td>
+          <td>고정 크기 페이지(<span class="num">InnoDB 16KB · PG 8KB</span>) 제자리 수정</td>
+          <td>메모리 MemTable + 순차 WAL 기록 후 불변 SSTable Flush</td>
+        </tr>
+        <tr>
+          <td><strong>읽기 성능</strong></td>
+          <td>루트→리프 <span class="num">3~4홉</span> 탐색으로 일관되고 빠름 (범위 조회 강함)</td>
+          <td>MemTable + 여러 SSTable 확인 필요 → <strong>Bloom Filter</strong>로 보완</td>
+        </tr>
+        <tr>
+          <td><strong>쓰기 증폭 (WA)</strong></td>
+          <td>랜덤 키(UUID v4) 삽입 시 페이지 분할·전체 페이지 기록으로 큼</td>
+          <td>순차 쓰기로 초기 WA는 작지만 <strong>Compaction</strong> 시 재기록 발생</td>
+        </tr>
+        <tr>
+          <td><strong>공간 효율</strong></td>
+          <td>페이지 분할 뒤 평균 <span class="num">50~70%</span> 채워져 내부 단편화 발생</td>
+          <td>Leveled 기준 공간 증폭 <span class="num">약 1.1배</span> (단 STCS는 최대 2배 필요)</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>RUM 추측(Conjecture):</strong> 읽기(Read), 쓰기(Update), 공간(Memory/Space) 오버헤드는 셋 다 동시에 최저로 만들 수 없습니다. B+Tree는 <strong>읽기</strong>, LSM-Tree는 <strong>쓰기</strong>에 베팅한 구조입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. LSM-Tree의 쓰기/읽기 경로와 WAL</h2>
+    <div class="flow">
+      <strong>쓰기 경로:</strong> Client Write → <code>WAL</code>(디스크 순차 append) → <code>MemTable</code>(메모리 SkipList, 보통 <span class="num">64MB</span>) → 가득 차면 <code>Immutable MemTable</code>로 동결 → 백그라운드에서 정렬된 불변 파일 <code>SSTable</code>(L0)로 Flush
+    </div>
+    <ul>
+      <li><strong>WAL과 fsync 트레이드오프:</strong> MemTable은 휘발성이므로 장애 복구를 위해 WAL에 먼저 순차 기록합니다. 매 쓰기마다 <code>fsync</code>하면 안전하지만 지연이 커지고, 1초 주기 배치 <code>fsync</code>(InnoDB <code>innodb_flush_log_at_trx_commit=2</code> 유사)를 택하면 처리량은 오르지만 최대 1초치 유실 위험을 안습니다.</li>
+      <li><strong>읽기 증폭 방어 — Bloom Filter &amp; Block Cache:</strong> 최신 L0 SSTable부터 차례로 찾으면 디스크 I/O가 폭증합니다. 그래서 각 SSTable마다 비트 배열 기반 <strong>Bloom Filter</strong>를 메모리에 올려 <em>"이 키가 파일에 절대 없음"</em>을 <span class="num">O(1)</span>에 걸러냅니다(거짓 음성은 0%, 거짓 양성은 보통 1% 수준으로 튜닝).</li>
+      <li><strong>삭제(Delete)의 함정 — Tombstone:</strong> 불변 파일 구조라 제자리 삭제를 못 하고 <strong>Tombstone(삭제 마커)</strong>을 새로 append합니다. 실제 용량은 최하위 레벨까지 Compaction이 내려가야 회수됩니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. Compaction 전략: STCS vs LCS</h2>
+    <p>SSTable이 계속 쌓이면 읽기가 느려지고 같은 키의 옛 버전이 공간을 잡아먹으므로 주기적으로 병합(Compaction)해야 합니다.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>전략</th>
+          <th>동작 방식</th>
+          <th>장점 / 단점</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>STCS</strong><br>(Size-Tiered)</td>
+          <td>비슷한 크기 SSTable이 N개(예: <span class="num">4개</span>) 모이면 한 번에 큰 파일로 병합</td>
+          <td>쓰기 증폭(WA)이 낮아 쓰기 폭주에 강함. 단, 병합 중 디스크 여유 공간 <span class="warn">최대 50%</span>가 필요하고 Tombstone이 오래 남음</td>
+        </tr>
+        <tr>
+          <td><strong>LCS</strong><br>(Leveled, RocksDB 기본)</td>
+          <td>레벨당 크기 배율 <span class="num">10배</span>(L1 64MB → L2 640MB → L3 6.4GB…). L1 이상은 파일 간 키 범위 비중복</td>
+          <td>레벨당 1개 파일만 조회하면 돼 읽기 빠르고 디스크 여유 <span class="num">~10%</span>면 충분. 단, 상위 1개 파일이 하위 최대 10개 파일과 겹쳐 <strong>WA가 <span class="warn">10~30배</span></strong>로 큼</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout red">
+      <strong>면접 단골 함정:</strong> B+Tree는 <code>UPDATE</code> 시 리프 페이지 전체(<span class="num">16KB</span>)와 Redo/Doublewrite 로그까지 써야 해 랜덤 쓰기에서 WA가 크고, LSM-Tree는 L0 Flush 땐 1배지만 LCS Compaction이 돌면서 결국 <span class="num">10~30배</span> 쓰기 증폭과 백그라운드 I/O 스파이크(Latency Tail)를 냅니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. 면접 예상 질문 &amp; 답변 뼈대</h2>
+    <details>
+      <summary>Q1. LSM-Tree가 B+Tree보다 쓰기에 유리한 이유와, 읽기 성능이 떨어지는 이유 및 보완책을 설명해 보세요.</summary>
+      <ul>
+        <li><strong>쓰기 유리:</strong> B+Tree는 랜덤 키 삽입 시 디스크 8~16KB 페이지를 랜덤 I/O로 찾아가 수정·분할(Page Split)해야 하지만, LSM-Tree는 디스크 WAL과 메모리 MemTable에만 순차 기록한 뒤 불변 SSTable로 한꺼번에 Flush합니다.</li>
+        <li><strong>읽기 약점 &amp; 보완:</strong> 키가 MemTable과 여러 레벨의 SSTable에 흩어져 있어 여러 파일을 봐야 합니다(읽기 증폭). 이를 각 SSTable의 <strong>Bloom Filter</strong>(없는 파일 O(1) 제외), <strong>Block Cache</strong>, 그리고 키 범위를 겹치지 않게 관리하는 <strong>Leveled Compaction(LCS)</strong>으로 보완합니다.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Q2. LSM-Tree 기반 DB에서 대량 DELETE 이후 범위 조회(Range Scan)가 갑자기 느려졌다면 원인이 무엇인가요?</summary>
+      <ul>
+        <li><strong>원인:</strong> LSM-Tree는 삭제 시 데이터를 바로 지우지 않고 <strong>Tombstone</strong> 마커를 추가합니다. 범위 조회 시 Bloom Filter는 단일 키 조회에만 쓰여 범위 스캔에는 도움이 안 되고, 실제 데이터를 찾기 위해 수많은 Tombstone을 순회하며 건너뛰어야 합니다.</li>
+        <li><strong>해결:</strong> Compaction을 강제/튜닝해 최하위 레벨까지 Tombstone을 정리(GC)하거나, 시계열성 만료 데이터라면 <code>DELETE</code> 대신 TTL 기반 <strong>Time-Window Compaction(TWCS)</strong>으로 만료된 SSTable 파일 통째로 드롭합니다.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>5. 어제(27일차) 복습 한 줄</h2>
+    <p>대륙 간 리전은 광속 RTT 한계 때문에 평상시에도 일관성(C)과 지연(L)을 맞바꾸며(PACELC), Active-Active 동시 충돌은 Vector Clock이나 CRDT로 풉니다.</p>
+    <p><strong>확인 질문:</strong> Dynamo 스타일 DB에서 <code>N=3, W=2, R=2</code>로 두면 Sloppy Quorum이 켜진 장애 상황에서도 무조건 최신 값을 읽을 수 있을까요?</p>
+    <details>
+      <summary>정답 확인</summary>
+      <p><strong>아니오.</strong> Sloppy Quorum과 Hinted Handoff가 켜지면 원래 복제본 3대가 아닌 임시 노드에 쓰기가 성공 처리될 수 있어 W+R&gt;N 교집합이 깨지고 Stale Read가 납니다. 그래서 Read Repair와 Merkle Tree 기반 Anti-Entropy로 사후 수렴시킵니다.</p>
+    </details>
+  </div>
+</div>
+</body>
+</html>

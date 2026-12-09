@@ -830,6 +830,17 @@ atlas += [
     ("EndpointSlice", "서비스가 트래픽을 보낼 엔드포인트와 상태를 나타내는 객체.", "파드 종료 상태와 각 경로가 이를 반영하는 시간은 다를 수 있다.", [("pod-limits-graceful-shutdown", 5)], []),
     ("종료 유예 시간", "파드 종료 과정에서 정상적으로 작업을 마칠 수 있도록 주는 시간.", "preStop 실행과 종료 신호 뒤 앱 정리가 같은 유예 예산을 사용한다.", [("pod-limits-graceful-shutdown", 6)], []),
 ]
+
+ST = "lsm-tree-btree"
+atlas += [
+    ("B+Tree", "고정 크기 디스크 페이지에 키를 정렬해 제자리 갱신하는 균형 트리 인덱스.", "읽기는 3~4홉으로 일관되게 빠르지만, 랜덤 키 삽입 시 페이지 분할(Page Split)과 쓰기 증폭이 발생한다.", [(ST, 1), (ST, 7)], ["B-Tree", "Page Split"]),
+    ("WAL", "Write-Ahead Log. 데이터 파일보다 변경 로그를 먼저 순차 기록해 내구성을 확보하는 방식.", "LSM-Tree의 MemTable은 휘발성이므로 장애 복구를 위해 WAL에 먼저 기록한 뒤 메모리에 반영한다.", [(ST, 2), (ST, 5)], ["Write-Ahead Log"]),
+    ("MemTable", "LSM-Tree가 쓰기를 가장 먼저 받는 메모리 내 정렬 버퍼(보통 SkipList 64MB).", "가득 차면 읽기 전용 Immutable MemTable로 동결된 뒤 디스크 SSTable로 순차 Flush된다.", [(ST, 2), (ST, 3)], ["SkipList", "Immutable MemTable"]),
+    ("SSTable", "Sorted String Table. 키 순서로 정렬되어 디스크에 기록되는 불변 데이터 파일.", "수정 시 제자리 갱신 대신 새 버전을 쓰므로 여러 SSTable에 키가 흩어져 읽기 증폭이 생긴다.", [(ST, 3), (ST, 4)], ["Sorted String Table"]),
+    ("Bloom Filter", "원소가 집합에 '절대 없음'을 O(1)에 판별하는 확률적 비트 배열 자료구조.", "거짓 음성은 0%이므로 키가 없는 SSTable을 디스크 접근 없이 즉시 건너뛸 수 있다.", [(ST, 4)], ["블룸 필터"]),
+    ("Tombstone", "불변 파일 구조(LSM-Tree)에서 삭제를 표현하기 위해 추가하는 삭제 마커.", "Compaction으로 최하위 레벨까지 내려가야 실제 공간이 회수되며, 범위 조회 시 스캔 지연을 유발한다.", [(ST, 5)], ["삭제 마커"]),
+    ("Compaction", "여러 SSTable을 병합해 중복 키와 Tombstone을 정리하고 읽기 성능을 회복하는 작업.", "STCS는 쓰기 증폭이 낮고 여유 공간 최대 50%가 필요하며, LCS는 공간 증폭 ~1.1배 대신 WA가 10~30배다.", [(ST, 6)], ["STCS", "LCS", "쓰기 증폭"]),
+]
 CB = "circuit-breaker-bulkhead"
 atlas += [
     ("톰캣 스레드 풀", "요청을 처리하는 톰캣의 워커 스레드 묶음(기본 200).", "동기 호출이 응답을 기다리는 동안 스레드 하나를 계속 잡는다. 느린 외부 호출이 늘면 이 200개가 먼저 바닥난다.", [(CB, 1), (CB, 3)], ["maxThreads", "톰캣 스레드"]),
@@ -893,7 +904,7 @@ atlas += [('gRPC', 'HTTP/2 위에 스키마 기반 RPC를 얹은 통신 방식',
            '호출 하나가 HTTP/2 스트림 하나이고, 경로는 /패키지.서비스/메서드로 고정된다. 결과는 본문이 아니라 트레일러로 온다.',
            [(GG, 2), (GG, 9)], ['grpc'])]
 
-doc = {"version": 1, "updated": "2026-12-09", "terms": T}
+doc = {"version": 1, "updated": "2026-12-10", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)
