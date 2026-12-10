@@ -25,6 +25,7 @@
       { "id": "e-mem-sst", "from": "memtable", "to": "sstable", "label": "SSTable Flush", "kind": "async" },
       { "id": "e-cli-blm", "from": "client", "to": "bloom", "label": "키 존재 확인", "kind": "data" },
       { "id": "e-blm-sst", "from": "bloom", "to": "sstable", "label": "유력 파일만 조회", "kind": "data" },
+      { "id": "e-cli-scan", "from": "client", "to": "sstable", "label": "범위 스캔", "kind": "data" },
       { "id": "e-sst-cmp", "from": "sstable", "to": "compaction", "label": "병합 및 Tombstone 정리", "kind": "async" }
     ]
   },
@@ -110,17 +111,16 @@
     },
     {
       "n": 5,
-      "shortTitle": "삭제 표시",
-      "title": "삭제(DELETE)는 Tombstone 마커를 추가하는 쓰기다",
+      "shortTitle": "삭제 뒤 범위 조회",
+      "title": "범위 조회에서 삭제 표시가 옛값을 가린다",
       "subtitle": "대량 삭제 뒤 범위 조회가 느려지는 이유",
-      "narrative": "SSTable은 불변이라 DELETE가 들어와도 기존 파일을 지우지 못하고 Tombstone(삭제 마커)을 새로 append합니다. 단일 키 조회는 Bloom Filter 도움을 받지만, 범위 조회(Range Scan)는 수많은 Tombstone을 일일이 건너뛰어야 해 지연이 급증합니다.",
-      "keyIdea": "Tombstone은 Compaction으로 최하위 레벨까지 내려가야 실제 디스크 공간이 회수된다.",
+      "narrative": "키 42를 삭제한 뒤 Flush가 끝났습니다. 새 파일에는 Tombstone이 있고, 옛 파일에는 42의 값이 남아 있습니다. 이제 40~45 구간을 스캔하면 두 파일의 기록을 대조하고 42를 결과에서 제외합니다.",
+      "keyIdea": "범위 조회는 삭제된 키를 반환하지 않아도 그 키의 버전과 삭제 표시를 읽는 비용을 치를 수 있다.",
       "learn": ["DELETE = Tombstone 마커 append", "범위 조회 시 누적 Tombstone 스캔으로 지연 증가"],
-      "nodes": { "client": "active", "btree": "idle", "wal": "ok", "memtable": "warn", "bloom": "idle", "sstable": "warn", "compaction": "idle" },
-      "edges": { "e-cli-bt": "idle", "e-cli-wal": "ok", "e-wal-mem": "warn", "e-mem-sst": "warn", "e-cli-blm": "idle", "e-blm-sst": "warn", "e-sst-cmp": "idle" },
+      "nodes": { "client": "active", "btree": "idle", "wal": "idle", "memtable": "idle", "bloom": "idle", "sstable": "warn", "compaction": "idle" },
+      "edges": { "e-cli-scan": "warn" },
       "packets": [
-        { "edge": "e-cli-wal", "count": 2, "duration": 600, "label": "Tombstone", "color": "warn" },
-        { "edge": "e-blm-sst", "count": 3, "duration": 900, "label": "Range Scan 지연", "color": "warn" }
+        { "edge": "e-cli-scan", "count": 3, "duration": 900, "label": "40~45 조회", "color": "warn" }
       ],
       "metrics": { "write-amp": 2.5, "read-io": 10, "write-tput": 85 },
       "highlights": ["sstable"],

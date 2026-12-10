@@ -4,6 +4,7 @@
 "use strict";
 
 const sets = {
+  "lsm-tree-btree": ["스토리지 엔진", "B+Tree · LSM-Tree", "#121722", "#83d8ee", "#91dfc8", "#ffd095", "sheet", "", ["wal","sstable"]],
   "database": ["Database","INDEX · QUERY PLAN","#17263c","#9cc8ff","#77dfbf","#ffcf94","column","DULRSFD",["root","branch","composite","plan"]],
   "airflow": ["Airflow","SCHEDULE · DATA INTERVAL","#172c2c","#81e1cf","#aac4ff","#ffd283","sheet","DRSLUFR",["scheduler","window","report","late"]],
   "elasticsearch": ["Elasticsearch","SEARCH · REFRESH","#242039","#cdb7ff","#8ce0c5","#ffcf82","choice","DFRSULD",["analyzer","postings","rank","segments"]],
@@ -75,6 +76,7 @@ function theme(id) {
 }
 
 const technicalStories = {
+  "lsm-tree-btree": new Set([3, 4, 5]),
   database: new Set([2, 6]),
   airflow: new Set([3, 4, 6]),
   elasticsearch: new Set([1, 4, 6]),
@@ -109,6 +111,15 @@ function technicalLayout(shot, width, height, docked, mobile) {
 }
 function layout(shot, mobile, t, i) {
   const width=mobile?560:850, height=mobile?628:480;
+  if (t.id === "lsm-tree-btree") {
+    const actors = shot[0].split(" ");
+    if (!mobile && actors.length === 2) return technicalLayout(shot, width, height, technicalStories[t.id].has(i), false);
+    // Leave room between stops for route names and the data strip below them.
+    const stops = !mobile ? [[.15,.52],[.50,.40],[.85,.52]]
+      : actors.length === 2 ? [[.23,.38],[.77,.63]] : [[.18,.37],[.50,.63],[.82,.37]];
+    const byId = Object.fromEntries(actors.map((id, j) => [id, [width * stops[j][0], height * stops[j][1]]]));
+    return {width, height, byId, scale:mobile ? .90 : 1};
+  }
   if (Object.hasOwn(technicalStories, t.id)) return technicalLayout(shot, width, height, technicalStories[t.id].has(i), mobile);
   const actors=shot[0].replaceAll("/", " ").trim().split(/\s+/);
   const p=t.poses[i]||"D";
@@ -193,6 +204,7 @@ function payload(t,c) {
   return '<path d="M-12 0h5l4 -7 5 14 4 -7h6" fill="none" stroke="'+c+'" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
 }
 const dataStoryTitles = {
+  "lsm-tree-btree": ["단일 키 조회 · 예시", "같은 키를 삭제한 뒤 · 예시", "파일 병합 · 예시"],
   database: ["키 순서와 읽는 범위", "같은 조회 비교 · 가상 예시"],
   airflow: ["지연 도착 · KST", "Backfill 범위 · KST", "같은 입력을 다시 처리"],
   elasticsearch: ["색인 응답과 검색은 별개", "토큰별 Postings와 교집합", "검색 가능해질 때까지 대기"],
@@ -209,7 +221,11 @@ function dataStory(t,i,width,esc) {
   const slots=(labels,tones)=>{const gap=26,w=(width-28-gap*(labels.length-1))/labels.length;
     return labels.map((label,k)=>{const x=14+k*(w+gap);return tile(x,32,w,label,tones[k]||main)+(k<labels.length-1?arrow(x+w+3,44):'');}).join("");};
   let art="";
-  if(t.id==="database"&&i===2){
+  if(t.id==="lsm-tree-btree"){
+    if(i===3) art=slots(["키 42 조회","파일 A 건너뜀","파일 B에서 42 확인"],[main,main,good]);
+    if(i===4) art=slots(["옛 파일에 42","새 파일에 삭제 표시","결과에서 42 제외"],[main,warn,good]);
+    if(i===5) art=slots(["키 42의 옛값","삭제 표시와 병합","옛값 정리"],[main,warn,good]);
+  }else if(t.id==="database"&&i===2){
     const w=(width-62)/5;
     art=["고객 17","42 · 최신","42 · …","42 · 10번째","고객 87"].map((label,k)=>tile(15+k*(w+8),30,w,label,k>0&&k<4?good:main)).join("")+
       lab(width/2,70,"같은 고객 구간 안에서 최신순으로 읽고 LIMIT 10", "#c3d7ec",12);

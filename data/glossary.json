@@ -5035,10 +5035,6 @@
         {
           "lessonId": "lsm-tree-btree",
           "step": 2
-        },
-        {
-          "lessonId": "lsm-tree-btree",
-          "step": 5
         }
       ]
     },
@@ -5603,6 +5599,10 @@
         {
           "lessonId": "lsm-tree-btree",
           "step": 4
+        },
+        {
+          "lessonId": "lsm-tree-btree",
+          "step": 5
         }
       ]
     },
