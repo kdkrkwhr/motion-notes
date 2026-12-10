@@ -77,14 +77,53 @@
     vertical-align: top;
   }
   th { background: #f8fafc; font-weight: 700; color: #334155; }
-  .flow {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+  .storage-map {
+    background: #121722;
+    color: #e9eef8;
     border-radius: 10px;
-    padding: 12px 14px;
-    margin-top: 10px;
-    font-size: 13px;
-    line-height: 1.7;
+    padding: 18px;
+  }
+  .storage-paths {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .storage-map h3 { color: #e9eef8; margin: 0 0 10px; font-size: 15px; }
+  .storage-paths > div { display: grid; grid-template-rows: auto 1fr auto; }
+  .storage-map ol { display: grid; grid-template-rows: repeat(3, 1fr); gap: 16px; list-style: none; }
+  .storage-map li {
+    position: relative;
+    padding: 8px 12px;
+    margin: 0;
+    background: #1b2434;
+    border: 1px solid #31405a;
+    border-radius: 6px;
+  }
+  .storage-map li + li::before {
+    content: "";
+    position: absolute;
+    width: 1px;
+    height: 13px;
+    bottom: calc(100% + 3px);
+    left: 18px;
+    background: #8593aa;
+  }
+  .storage-map li + li::after {
+    content: "";
+    position: absolute;
+    bottom: calc(100% + 1px);
+    left: 15px;
+    border-left: 3.5px solid transparent;
+    border-right: 3.5px solid transparent;
+    border-top: 5px solid #8593aa;
+  }
+  .storage-map li span { display: block; color: #b9c4d6; font-size: 13px; }
+  .storage-map a { display: inline-block; color: #4cc9f0; margin-top: 8px; font-size: 14px; text-underline-offset: 3px; }
+  .storage-map a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  .storage-map figcaption { margin-top: 14px; padding-top: 10px; border-top: 1px solid #31405a; color: #b9c4d6; font-size: 13px; }
+  @media (max-width: 520px) {
+    .storage-paths { grid-template-columns: 1fr; }
+    .storage-map ol { grid-template-rows: none; }
   }
   .callout {
     background: #eff6ff;
@@ -167,11 +206,31 @@
 
   <div class="card">
     <h2>2. LSM-Tree의 쓰기/읽기 경로와 WAL</h2>
-    <div class="flow">
-      <strong>쓰기 경로:</strong> Client Write → <code>WAL</code>(디스크 순차 append) → <code>MemTable</code>(메모리 SkipList, 보통 <span class="num">64MB</span>) → 가득 차면 <code>Immutable MemTable</code>로 동결 → 백그라운드에서 정렬된 불변 파일 <code>SSTable</code>(L0)로 Flush
-    </div>
+    <figure class="storage-map" aria-label="LSM-Tree에서 키 하나를 쓰고 읽는 경로">
+      <div class="storage-paths">
+        <div>
+          <h3>키 하나를 쓸 때</h3>
+          <ol role="list">
+            <li><strong>WAL</strong><span>복구에 쓸 변경 기록을 로그 끝에 덧붙인다.</span></li>
+            <li><strong>MemTable</strong><span>메모리에 새 값을 반영한다. 여기서부터 읽을 수 있다.</span></li>
+            <li><strong>L0 SSTable</strong><span>나중에 동결된 MemTable을 정렬된 파일로 쓴다.</span></li>
+          </ol>
+          <a href="../index.html?view=3d#lsm-tree-btree/2" target="_blank" rel="noopener">2단계에서 WAL 기록 보기 ↗</a>
+        </div>
+        <div>
+          <h3>같은 키를 다시 읽을 때</h3>
+          <ol role="list">
+            <li><strong>MemTable</strong><span>활성·동결 테이블에서 보이는 최신 값이나 삭제 표시를 찾으면 끝난다.</span></li>
+            <li><strong>Bloom Filter</strong><span>메모리에서 못 찾으면 후보 파일 중 키가 확실히 없는 파일을 건너뛴다.</span></li>
+            <li><strong>SSTable 데이터 블록</strong><span>남은 후보에서 키를 확인한다. 블록이 캐시에 있으면 디스크 읽기를 아낀다.</span></li>
+          </ol>
+          <a href="../index.html?view=3d#lsm-tree-btree/4" target="_blank" rel="noopener">4단계에서 단일 키 조회 보기 ↗</a>
+        </div>
+      </div>
+      <figcaption>Flush로 생긴 L0 파일이 Compaction보다 빠르게 쌓이면 읽기가 확인할 후보도 늘어난다. RocksDB는 적체가 설정한 임계값에 이르면 새 쓰기를 늦추거나 일시 중단한다.</figcaption>
+    </figure>
     <ul>
-      <li><strong>WAL과 fsync 트레이드오프:</strong> MemTable은 휘발성이므로 장애 복구를 위해 WAL에 먼저 순차 기록합니다. 매 쓰기마다 <code>fsync</code>하면 안전하지만 지연이 커지고, 1초 주기 배치 <code>fsync</code>(InnoDB <code>innodb_flush_log_at_trx_commit=2</code> 유사)를 택하면 처리량은 오르지만 최대 1초치 유실 위험을 안습니다.</li>
+      <li><strong>WAL과 동기 쓰기.</strong> MemTable은 메모리에 있으므로 장애 뒤에는 WAL에서 변경 내역을 복구합니다. 동기 쓰기는 WAL이 저장 장치에 반영된 뒤 성공을 응답합니다. 비동기 쓰기는 먼저 응답할 수 있어 장치 전원이 끊기면 마지막 동기화 이후의 변경을 잃을 수 있습니다.</li>
       <li><strong>읽기 증폭 방어 — Bloom Filter &amp; Block Cache:</strong> 최신 L0 SSTable부터 차례로 찾으면 디스크 I/O가 폭증합니다. 그래서 각 SSTable마다 비트 배열 기반 <strong>Bloom Filter</strong>를 메모리에 올려 <em>"이 키가 파일에 절대 없음"</em>을 <span class="num">O(1)</span>에 걸러냅니다(거짓 음성은 0%, 거짓 양성은 보통 1% 수준으로 튜닝).</li>
       <li><strong>삭제(Delete)의 함정 — Tombstone:</strong> 불변 파일 구조라 제자리 삭제를 못 하고 <strong>Tombstone(삭제 마커)</strong>을 새로 append합니다. 실제 용량은 최하위 레벨까지 Compaction이 내려가야 회수됩니다.</li>
     </ul>

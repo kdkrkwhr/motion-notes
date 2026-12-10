@@ -14,7 +14,7 @@
   var iso = null, isoOn = false, isoFrame = 0, viewMode = "3d";
   var sidebarTrack = "design", chapterOpen = new Map();
   var DEFAULT_DWELL = 7500;
-  var DATA_VERSION = "20"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
+  var DATA_VERSION = "21"; // data/*.json 캐시 무효화용 (데이터 수정 시 올린다)
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -1223,6 +1223,8 @@
 
     if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc, {icons: ICONS, nodeCenter: nodeCenter, edgeGeometry: edgeGeometry, bezierPoint: bezierPoint, openingLabels: openingLabels, placeEdgeLabel: placeEdgeLabel, labelLines: labelLines});
     try { if (localStorage.getItem(VIEW_KEY) === "2d") viewMode = "2d"; } catch (_) {}
+    var linkedView = new URLSearchParams(location.search).get("view");
+    if (linkedView === "2d" || linkedView === "3d") viewMode = linkedView;
     var savedTheme = null;
     try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
     applyTheme(savedTheme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
