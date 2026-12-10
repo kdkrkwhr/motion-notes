@@ -6,13 +6,28 @@
 
 Designed to Scale 스타일의 3단 레이아웃(레슨 목록 · 애니메이션 스테이지 · 해설)을 쓰며, 레슨은 **JSON 파일 하나**입니다. AI 코딩 에이전트(Claude Code, Codex, Cursor)에게 주제를 주면 이 저장소의 규칙에 맞는 레슨을 만들어 검증까지 통과시키도록 하네스가 갖춰져 있습니다.
 
-![Motion Notes — 라이트 테마 뷰어 화면](docs/preview-light.png)
+[![Motion Notes — 라이트 테마 뷰어 화면](docs/preview-light.png)](https://kdkrkwhr.github.io/motion-notes/)
+
+[같은 뷰어의 다크 테마 화면](docs/preview-dark.png)
 
 - **뷰어**: https://kdkrkwhr.github.io/motion-notes/
 - **레슨 스키마**: [`schema/lesson.schema.json`](schema/lesson.schema.json)
 - **AI 워크플로**: [`skills/interactive-lesson/SKILL.md`](skills/interactive-lesson/SKILL.md)
 
 ---
+
+## 레슨 한 편이 화면에서 움직이기까지
+
+```mermaid
+flowchart TD
+    catalog["카탈로그<br/>data/catalog.json"] -->|선택한 레슨 경로| viewer["브라우저 뷰어<br/>viewer/app.js"]
+    lesson["레슨 JSON<br/>노드·연결·단계별 변화"] --> viewer
+    glossary["용어 사전<br/>레슨과 스텝별 연결"] --> viewer
+    viewer --> full["전체 구조<br/>행선지와 연결을 한눈에"]
+    viewer --> step["단계별 구조<br/>패킷·상태·지표 재생"]
+    lesson --> export["build_standalone.py"]
+    export --> offline["오프라인 단일 HTML"]
+```
 
 ## 빠르게 열어보기
 
@@ -253,7 +268,5 @@ CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 �
 ## 라이선스
 
 MIT — [LICENSE](LICENSE)
-
-> 다크 테마 화면: [docs/preview-dark.png](docs/preview-dark.png)
 
 [기술 도감 브랜드 출처](docs/brand-assets.md) · [관측·전송 레슨 참고 자료](docs/observability-delivery-lessons.md) · [데이터 레슨 참고 자료](docs/data-lessons.md)
