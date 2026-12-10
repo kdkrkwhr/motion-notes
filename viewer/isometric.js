@@ -7,19 +7,6 @@ const colors={active:"#a6c7ff",ok:"#75e4bf",warn:"#ffc781",error:"#ffa4a4",idle:
 // Each shot lists visible actors in reading order. “/” starts another depth row.
 // The teaching content, packet directions and states still come from the lesson JSON.
 const storyboards={
- "lsm-tree-btree": {
-   volumetric: true,
-   accent: "#4cc9f0",
-   shots: [
-     ["client btree", "리프 페이지에 자리가 없으면 페이지를 나눈다"],
-     ["client wal memtable", "동기 쓰기는 WAL 동기화를 기다린다"],
-     ["memtable sstable", "동결된 메모리 테이블을 정렬 파일로 쓴다"],
-     ["client bloom sstable", "메모리에 없는 키 42를 파일에서 찾는다"],
-     ["client sstable", "40~45를 읽어도 삭제된 키 42는 결과에서 빠진다"],
-     ["sstable compaction", "이전 버전을 읽을 필요가 없어지면 공간을 회수한다"],
-     ["btree client wal", "읽기와 쓰기 중 어느 쪽의 비용이 더 중요한가?"]
-   ]
- },
  "transfer-transaction-acid":{
    "accent":"#93c7ff","shots":[
      ["api debit","100점 중 30점이 먼저 빠진다"],
@@ -1124,7 +1111,6 @@ const ART = {
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
- "lsm-tree-btree": {btree:"index", wal:"log", memtable:"table", bloom:"checklist", sstable:"fileShelf", compaction:"worker"},
  "database":{"shopper":"person","orders":"database","sorter":"ranking","planner":"worker","root":"links","branch":"balancer","leaf":"index","composite":"table","reversed":"table","plan":"checklist","result":"tray"},
  "airflow":{"scheduler":"clock","window":"table","task":"worker","raw":"database","report":"monitor","late":"document"},
  "elasticsearch":{"writer":"person","viewer":"person","db":"database","search":"search","lookup":"search","buffer":"tray","segments":"index","analyzer":"worker","tokens":"extract","postings":"table","docs":"fileShelf","rank":"ranking"},
@@ -1366,7 +1352,7 @@ function flatNode(id, c, kind, state) {
 
 function node3(id, c, icon, custom, lessonId, state) {
   const kind = kindOf(id, icon, custom, lessonId);
-  if (FLAT[kind] && (!storyboards[lessonId]?.volumetric || !ART[kind])) return flatNode(id, c, kind, state);
+  if (FLAT[kind]) return flatNode(id, c, kind, state);
   return platform(c) + '<g data-art-kind="' + kind + '" transform="translate(0,3) scale(1.26)">' + ART[kind](c) + '</g>';
 }
 
@@ -1381,6 +1367,7 @@ function usesUrlScenes(lesson){
 }
 function create(svg, esc, helpers){
 const mobile=matchMedia("(max-width: 690px)"), reduce=matchMedia("(prefers-reduced-motion: reduce)");
+let storageMap=null;
 let anim=[], origin=0;
 // Stage direction: position the actors for each teaching beat, not the whole network.
 const scenes=[
@@ -1538,6 +1525,12 @@ function layoutOpening(stage, compact) {
  return {width,height,byId};
 }
 function render(lesson, step, idx, playTransition, opening){
+ if(!opening && lesson.id==="lsm-tree-btree" && window.MotionNotesStorageMap){
+   if(!storageMap){clear();storageMap=window.MotionNotesStorageMap.create(svg,reduce);}
+   storageMap.render(lesson,step,idx,playTransition);
+   return;
+ }
+ if(storageMap)clear();
  const compact=mobile.matches;
  custom=usesUrlScenes(lesson);
  const board=storyboards[lesson.id];
@@ -1674,6 +1667,7 @@ function drawPackets(t){
  }
 }
 function frame(t){
+ if(storageMap){storageMap.frame(t);return;}
  if(tween){
    const progress=Math.min(1,Math.max(0,(t-tween.start)/tween.duration));
    const k=1-Math.pow(1-progress,3);
@@ -1687,6 +1681,7 @@ function frame(t){
 }
 
 function clear(){
+  if(storageMap){storageMap.clear();storageMap=null;}
   projected=Object.create(null);tween=null;edgesView=[];nodesView=[];anim=[];sceneCompact=null;lessonId=null;
 }
 return {render,frame,clear,mobile,reduce};
