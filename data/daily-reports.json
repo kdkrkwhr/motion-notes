@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~28일차",
-  "updated": "2026-12-10",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~29일차",
+  "updated": "2026-12-11",
   "reports": [
+    {
+      "day": 29,
+      "date": "2026-12-11",
+      "title": "분산 락과 리스·타임아웃 설계의 함정 · Redlock 논쟁·Fencing·시계 역전",
+      "subtitle": "SET NX PX·과반 3대·CLOCK_DRIFT·GC Pause·펜싱 토큰·워치독 30초·CLOCK_MONOTONIC",
+      "topic": "분산 락과 리스·타임아웃 설계의 함정(Redlock 논쟁·Fencing·시계 역전)",
+      "summary": [
+        "분산 락은 뮤텍스가 아니라 TTL이 붙은 리스라서, 보유자가 GC Pause·네트워크 지연으로 TTL을 넘기면 락이 만료된 걸 모른 채 계속 쓰고 다른 클라이언트는 정당하게 같은 락을 획득해 두 소유자가 동시에 존재함(Redis는 키 만료를 gettimeofday 벽시계로 계산해 NTP 점프에도 노출)",
+        "Redis 단일 인스턴스는 `SET NX PX 30000` + 고유 난수 값 + Lua 비교 후 삭제가 정석이고, Redlock은 독립 5대에 병렬 획득을 던져 과반 3대 성공 + 경과 < TTL일 때만 인정하며 MIN_VALIDITY = TTL − (T2−T1) − CLOCK_DRIFT를 보장하지만 펜싱 토큰을 발급하지 못해 정확성 용도로는 안전하지 않음",
+        "Kleppmann의 비판은 GC 정지·90초 패킷 지연·노드 시계 점프 시나리오로 상호 배제가 깨진다는 것과, Redlock이 지연·정지·시계 오차가 TTL보다 작다는 동기 시스템 모델을 가정한다는 점이며 Antirez가 반론했지만 Redisson도 RedLock을 deprecated 처리함",
+        "해법은 저장소가 문지기가 되는 Fencing Token — Chubby sequencer·ZooKeeper zxid·etcd mod_revision·Redisson RFencedLock(3.19.0+)이 단조 증가 토큰을 발급하고 저장소가 last_token <= :token 조건으로 낡은 쓰기를 0행 거부하며, 기본값은 watchdog 30초·1/3 갱신·checkLockSyncedSlaves 1000ms·etcd keepalive TTL/3·Chubby 세션 리스 12초"
+      ],
+      "questions": [
+        "Redisson 분산 락으로 재고를 차감하는데, GC가 길게 걸린 뒤 마지막 재고가 두 번 팔렸습니다. 원인과 해결을 설명해 보세요.",
+        "결제·재고처럼 정확성이 중요한 곳에 Redlock을 써도 될까요? 논쟁을 어떻게 판단하시겠습니까?"
+      ],
+      "html": "reports/day-29.html",
+      "lessonId": "inventory-lock-lease"
+    },
     {
       "day": 28,
       "date": "2026-12-10",
