@@ -584,20 +584,9 @@
     delete els.stage.dataset.overviewLesson;
     els.stageEmpty.hidden = true;
     els.stage.setAttribute("aria-label", state.lesson.title + " — " + step.title + " · 단계별 구조");
-    iso.render(stageLesson, step, step.n - 1, !!transition && isoOn, opening);
+    iso.render(state.lesson, step, step.n - 1, !!transition && isoOn, opening);
     if (!isoOn) isoFrame = window.requestAnimationFrame(animate);
     isoOn = true;
-  }
-
-  function openingLabels(signal, title, w, h, isIso) {
-    var x = w / 2, bottom = h - (isIso ? 55 : 58);
-    var size = isIso ? 27 : 32;
-    var pill = Math.min(w - 36, Math.max(210, Array.from(signal).length * (isIso ? 19 : 23) + 36));
-    return '<g class="opening-labels" text-anchor="middle">' +
-      '<text class="opening-eyebrow" x="' + x + '" y="39" font-size="' + (isIso ? 13 : 17) + '">도입 · 가상 상황</text>' +
-      '<text class="opening-title" x="' + x + '" y="73" font-size="' + size + '">' + esc(title) + '</text>' +
-      '<rect class="opening-signal-box" x="' + (x - pill / 2) + '" y="' + bottom + '" width="' + pill + '" height="38" rx="10"/>' +
-      '<text class="opening-signal" x="' + x + '" y="' + (bottom + 25) + '" font-size="' + (isIso ? 18 : 22) + '">' + esc(signal) + '</text></g>';
   }
 
   function renderOverview(lesson, step) {
@@ -1221,7 +1210,7 @@
       reportOpen: $("#report-open")
     };
 
-    if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc, {icons: ICONS, nodeCenter: nodeCenter, edgeGeometry: edgeGeometry, bezierPoint: bezierPoint, openingLabels: openingLabels, placeEdgeLabel: placeEdgeLabel, labelLines: labelLines});
+    if (window.MotionNotesIso) iso = window.MotionNotesIso.create(els.stage, esc);
     try { if (localStorage.getItem(VIEW_KEY) === "2d") viewMode = "2d"; } catch (_) {}
     var linkedView = new URLSearchParams(location.search).get("view");
     if (linkedView === "2d" || linkedView === "3d") viewMode = linkedView;
