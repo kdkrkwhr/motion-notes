@@ -163,7 +163,9 @@ function colorIndex(t,id,icon) {
   return /user|phone|globe/.test(icon)?3:/lock|shield/.test(icon)?2:icon==="database"||icon==="queue"?1:3;
 }
 function paint(art,t,n){
-  const i=colorIndex(t,n.id,n.icon);
+  return material(art,colorIndex(t,n.id,n.icon));
+}
+function material(art,i){
   return art.replace(/url\(#iso(GlassDark|Glass|Metal|Paper|Plate|Top|Left|Right)\)/g,(_,name)=>"url(#atlas"+i+name+")");
 }
 function panel(t,w,h){
@@ -325,5 +327,5 @@ function details(t,i,w,h,mobile,step,esc) {
   }
   return "";
 }
-window.MotionNotesAtlas={theme,layout,defs,paint,panel,heading,payload,details};
+window.MotionNotesAtlas={theme,layout,defs,paint,material,panel,heading,payload,details};
 })();

@@ -165,7 +165,7 @@
     return fitted;
   }
 
-  function create(svg, reduced, esc, captionFor) {
+  function create(svg, reduced, esc, captionFor, installModels) {
     let world, current, start, target, started, origin, width, height, compact;
     let lesson, step, index, opening, drawHeight, routes=[], dots=[], nodes=[], plates=[];
     const observer = new ResizeObserver(()=>{
@@ -195,7 +195,9 @@
       element(svg,"title",{},st.title);
       drawHeight=Math.max(1,height-36-detailPanel(svg,les,st,i,width,height,esc));
       world=element(svg,"svg",{class:"lesson-world","data-lesson":les.id,"data-step":st.n,width,height:drawHeight,overflow:"hidden"});
-      const arrow=element(element(world,"defs",{}),"marker",{id:"lesson-arrow",viewBox:"0 0 8 8",
+      const defs=element(world,"defs",{});
+      const modelFor=installModels(defs);
+      const arrow=element(defs,"marker",{id:"lesson-arrow",viewBox:"0 0 8 8",
         refX:7,refY:4,markerWidth:4,markerHeight:4,orient:"auto-start-reverse"});
       element(arrow,"path",{d:"M0 0L8 4L0 8Z",fill:"context-stroke"});
       const ground=element(world,"g",{}), blocks=element(world,"g",{}), lines=element(world,"g",{}),
@@ -220,18 +222,19 @@
         const g=element(blocks,"g",{"data-node":n.id,transform:`translate(${x},${y})`,fill:color});
         const note=st.callouts?.find(c=>c.node===n.id)?.text;
         element(g,"title",{},[n.label,n.sub,note].filter(Boolean).join(" · "));
-        const cylinder=["database","queue"].includes(n.icon) && !(les.id==="lsm-tree-btree" && n.id==="btree");
-        const shape=["user","phone"].includes(n.icon) ? "pawn" : cylinder ? "cylinder" : "block";
-        const body=element(g,"path",{}), shade=shape==="block"?element(g,"path",{fill:"#101925",opacity:.27}):null;
-        let top;
-        if (shape==="pawn") top=element(g,"circle",{r:11});
-        else if (shape==="cylinder") top=element(g,"ellipse",{rx:26,ry:12});
-        else top=element(g,"polygon",{points:"0,-21 37,-3 0,15 -37,-3"});
-        body.setAttribute("fill",color); body.setAttribute("filter","brightness(.70)");
+        const model=modelFor(n,les.id);
+        element(g,"ellipse",{cx:0,cy:9,rx:36,ry:12,fill:"#0a111b",opacity:.55});
+        const pedestal=element(g,"path",{fill:"#26374b",stroke:"#496178","stroke-width":1});
+        const deck=element(g,"g",{});
+        element(deck,"path",{d:"M-39 -2L-4 -17Q0 -19 4 -17L39 -2 4 14Q0 16 -4 14Z",
+          fill:"#233246",stroke:on?color:"#61748b","stroke-width":on?1.8:1});
+        element(deck,"path",{d:"M-30 2L-5 13Q0 16 5 13L26 4",fill:"none",
+          stroke:color,"stroke-width":2.4,"stroke-linecap":"round"});
+        const object=element(deck,"use",{href:model.href,"data-model":model.kind});
         const size=on?(compact?12:14):10;
         const name=label(names,n.label,{x,y:y+40,"data-node-label":n.id,"data-focus":on,"font-size":size,fill:on?"#f0f5fd":"#a5b2c6","font-weight":on?730:540});
         goals["node:"+n.id]=on?54:state==="idle"?13:24;
-        return {id:n.id,x,y,shape,g,body,shade,top,name,on,size,span:name.getComputedTextLength()};
+        return {id:n.id,x,y,g,pedestal,deck,object,model,name,on,size,span:name.getComputedTextLength()};
       });
       const byId=new Map(nodes.map(n=>[n.id,n]));
       routes=traffic.map(edge=>{
@@ -268,7 +271,7 @@
       const xs=focusPoints.map(p=>p[0]),ys=focusPoints.map(p=>p[1]);
       const left=Math.min(...xs)-16,right=Math.max(...xs)+16;
       const arcPeaks=routes.map(r=>{
-        const a=r.source,b=r.dest, ay=a.y-54,by=b.y-54;
+        const a=r.source,b=r.dest, ay=a.y-portHeight(a,54),by=b.y-portHeight(b,54);
         return (ay+by+2*controlY(r,ay,by))/4-40;
       });
       const ceiling=Math.min(Math.min(...ys)-75,...arcPeaks),bottom=Math.max(...ys)+34;
@@ -281,27 +284,26 @@
     function controlY(route,ay,by) {
       return Math.min(ay,by)-32-Math.abs(route.dest.x-route.source.x)*.18+route.lane*55;
     }
+    function lift(z) { return 4+(z-13)*.46; }
+    function modelScale(z) { return .78+.22*(z-13)/41; }
+    function portHeight(n,z) { return lift(z)-3+n.model.height*modelScale(z)*.91; }
     function paint() {
       const k=current.scale,w=width*k,h=drawHeight*k;
       world.setAttribute("viewBox",`${current.cx-w/2} ${current.cy-h/2} ${w} ${h}`);
       for (const p of plates) p.setAttribute("font-size",Math.min(20,12*k));
       for (const n of nodes) {
         const z=current["node:"+n.id];
-        n.g.setAttribute("opacity",.48+.52*z/54);
-        if (n.shape==="pawn") {
-          n.body.setAttribute("d",`M-21 0Q-17 ${-z*.55} -8 ${-z+12}H8Q17 ${-z*.55} 21 0A21 10 0 0 1 -21 0Z`);
-          n.top.setAttribute("cy",-z+5);
-        } else if (n.shape==="cylinder") {
-          n.body.setAttribute("d",`M-26 ${-z}v${z}a26 12 0 0 0 52 0v${-z}Z`);
-          n.top.setAttribute("cy",-z);
-        } else {
-          n.body.setAttribute("d",`M-37 ${-3-z}l37 18 37 -18v${z}l-37 18 -37 -18Z`);
-          n.shade.setAttribute("d",`M0 ${15-z}l37 -18v${z}l-37 18Z`);
-          n.top.setAttribute("transform",`translate(0,${-z})`);
-        }
+        const rise=lift(z);
+        n.g.setAttribute("opacity",.43+.57*z/54);
+        n.pedestal.setAttribute("d",`M-39 ${-2-rise}L0 ${16-rise} 39 ${-2-rise}V-2L0 16 -39 -2Z`);
+        n.deck.setAttribute("transform",`translate(0,${-rise})`);
+        n.object.setAttribute("transform",`translate(0,3) scale(${modelScale(z)})`);
         n.name.setAttribute("font-size",n.size*k);
       }
-      const obstacles=nodes.map(n=>({x:n.x-35,y:n.y-current["node:"+n.id]-12,w:70,h:current["node:"+n.id]+25}));
+      const obstacles=nodes.map(n=>{
+        const z=current["node:"+n.id],top=lift(z)+n.model.height*modelScale(z);
+        return {x:n.x-40,y:n.y-top,w:80,h:top+17};
+      });
       const overlaps=(a,b)=>a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
       for (const n of [...nodes].sort((a,b)=>Number(b.on)-Number(a.on))) {
         const box={w:(n.span+4)*k,h:(n.size+4)*k};
@@ -325,7 +327,7 @@
       }
       for (const r of routes) {
         const a=r.source,b=r.dest;
-        r.ay=a.y-current["node:"+a.id];r.by=b.y-current["node:"+b.id];
+        r.ay=a.y-portHeight(a,current["node:"+a.id]);r.by=b.y-portHeight(b,current["node:"+b.id]);
         const vertical=Math.abs(b.x-a.x)<.25*Math.abs(a.y-b.y);
         r.mx=(a.x+b.x)/2+(vertical?Math.min(95,Math.abs(a.y-b.y)*.42):0)+r.lane*36;
         r.my=controlY(r,r.ay,r.by);

@@ -341,8 +341,8 @@ function cubeAt(x, y, w, d, h, o) {
 
 /* soft shadow + warm contact glow under the object */
 function ground(c, rx, ry, cy) {
-  return '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1(rx || 24) + '" ry="' + r1(ry || 9) + '" fill="#070d16" opacity=".55"/>' +
-    '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1((rx || 24) * 1.5) + '" ry="' + r1((ry || 9) * 2.1) + '" fill="' + c + '" opacity=".12" filter="url(#isoGlow)"/>';
+  return '<g class="iso-contact"><ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1(rx || 24) + '" ry="' + r1(ry || 9) + '" fill="#070d16" opacity=".55"/>' +
+    '<ellipse cx="0" cy="' + r1(cy == null ? BASE - 2 : cy) + '" rx="' + r1((rx || 24) * 1.5) + '" ry="' + r1((ry || 9) * 2.1) + '" fill="' + c + '" opacity=".12" filter="url(#isoGlow)"/></g>';
 }
 
 function platform(c) {
@@ -702,10 +702,11 @@ function artVector(c){
 }
 function artRanking(c){
   let out=ground(c,29,9)+bxg(26,12,6,BASE);
+  const numbers=["M0 2l2 -2v6","M0 1q4 -3 4 0 0 2-4 5h4","M0 0h4l-2 3q4 0 1 3H0"];
   ["#a3e2bc","#b4b9eb","#efc88d"].forEach((color,i)=>{
     const y=-51+i*15;
     out+='<rect x="-23" y="'+y+'" width="'+(48-i*5)+'" height="12" rx="3" fill="'+color+'" stroke="#e7eef9" stroke-width="1.05"/>'+
-      '<text x="-16" y="'+(y+9)+'" font-size="9" font-family="system-ui" font-weight="750" fill="#273750">'+(i+1)+'</text>'+
+      '<g transform="translate(-16 '+(y+3)+')">'+S(numbers[i],"#273750",1.4)+'</g>'+
       '<path d="M-5 '+(y+6)+'h'+(21-i*5)+'" stroke="#536b84" stroke-width="1.9" stroke-linecap="round"/>';
   });
   return out;
@@ -1092,7 +1093,96 @@ function artAgentConsole(c) {
 
 /* --- node kind resolution --------------------------------------------- */
 
+// Map objects share a floor origin. Their silhouettes carry the meaning even at small zoom levels.
+function artTreePages(c) {
+  const page=(x,y,w)=>'<g transform="translate('+x+' '+y+')">'+
+    bx(w,5,0,7,{top:"#fff0c1",left:"#ca985d",right:"#906446",edge:"#ffe9bf"})+
+    S('M-5 -1l4 -2m2 3 4 -2','#93663c',1.6)+'</g>';
+  return S('M0 -47v12M-24 -13v-12l24 -10 24 10v12M0 -35v20',c,3)+
+    S('M-23 -7l22 8 24 -8','#7ebdb6',2)+page(0,-50,16)+
+    page(-25,-11,11)+page(0,-3,11)+page(25,-11,11);
+}
+function artBloom(c) {
+  let bits="";
+  for(let row=0;row<3;row++) for(let col=0;col<5;col++) {
+    const on=[1,4,7,10,13].includes(5*row+col);
+    bits+=R(-22+col*10,-42+row*10,7,7,1.7,on?c:"#35465c");
+  }
+  return bxg(28,10,5,4)+P('M-27 -48l7 -5h48l5 5v38l-6 6h-54Z','#6f83a3')+
+    R(-28,-48,56,41,4,'#142635',' stroke="#b4d1dc" stroke-width="1.7"')+bits+
+    S('M-15 -59v7m14 -10v10m14 -7v7',c,2.6);
+}
+function artSortedFiles(c) {
+  return [0,1,2].map(i=>{
+    const y=-8-i*12, x=(i-1)*4;
+    return '<g transform="translate('+x+' '+y+')">'+bx(29,10,0,7,{top:"#fae9c5",left:"#9f7150",right:"#bd8d5b"})+
+      pg('-22,-2 -14,-5 -4,0 -12,3',c)+S('M0 -6l16 6m-21 -3 15 6','#9c7f62',1.7)+'</g>';
+  }).join('');
+}
+function artMemory(c) {
+  let pins="",chips="";
+  for(let j=0;j<8;j++) pins+=R(-26+j*7,-7,4,9,1,'#e9c67b');
+  for(let j=0;j<3;j++) chips+=R(-24+j*17,-34,13,17,2,'#183c40',' stroke="#8fc1ad" stroke-width="1.2"');
+  return pins+P('M-34 -42l6 -5h59l4 5v32l-5 5h-64Z','#85ae97')+
+    R(-34,-42,64,37,3,'#307767',' stroke="#a1d1b7" stroke-width="1.5"')+chips+
+    S('M-24 -11h22m4 0h19',c,2.2)+C(23,-36,1.8,'#fff0b6');
+}
+function artAccelerator(c) {
+  let contacts="", blades="";
+  for(let i=0;i<8;i++) contacts+=R(-21+i*6,-10,4,10,1,'#ebc783');
+  for(let i=0;i<6;i++) blades+='<path transform="rotate('+i*60+' 7 -29)" d="M7 -26q-1 -11 8 -12 2 6-4 10Z" fill="#93b0b8"/>';
+  return contacts+P('M-33 -50l6 -4h57l5 5v34l-6 5h-62Z','#708d93')+
+    R(-34,-49,64,39,4,'#263c4c',' stroke="#c2d7d6" stroke-width="1.6"')+
+    R(-38,-51,4,47,1,'#c9d6cf')+S('M-28 -39h11m-11 6h11m-11 6h11m-11 6h11',c,2.7)+
+    C(7,-29,16,'#122532',' stroke="#c2cdd3" stroke-width="1.8"')+blades+C(7,-29,4.5,c);
+}
+function artModel(c) {
+  const points=[[-27,-30],[-12,-52],[1,-25],[12,-62],[28,-38],[16,-10],[-13,-11]];
+  const links=[[0,1],[0,2],[0,6],[1,2],[1,3],[2,3],[2,4],[2,5],[2,6],[3,4],[4,5],[5,6]];
+  return bxg(23,9,4,5)+P('M-27 -30l15 -22 24 -10 16 24-12 28-29 -1Z','#393652')+
+    links.map(([a,b])=>S('M'+points[a].join(' ')+'L'+points[b].join(' '),'#aca4dd',1.9)).join('')+
+    points.map(([x,y],i)=>C(x,y,i===2?6:4.1,i===2?'#fff0c4':c,' stroke="#514970" stroke-width="1.1"')).join('');
+}
+function artObjectBucket(c) {
+  return P('M-27 -44Q0 -57 27 -44L20 -4Q0 7 -20 -4Z','#558e9b',' stroke="#b4d5d6" stroke-width="1.8"')+
+    '<ellipse cy="-44" rx="27" ry="10" fill="#234a5c" stroke="#c0e3e5" stroke-width="2"/>'+
+    '<g transform="translate(0,-44)">'+bx(12,5,-4,8,{top:"#ffe5a6",left:"#e0b16e",right:"#b5875c"})+'</g>'+
+    S('M-25 -34q25 12 50 0M-20 -10q19 8 39 0','#94c3c7',2)+
+    pg('-6,-26 1,-29 8,-26 7,-19 0,-16 -6,-19',c);
+}
+function artReplica(c) {
+  return artServer(c)+'<g transform="translate(22,2)">'+[0,-7,-14].map(y=>bx(13,5,y,4,{top:"#d7e9e5",left:"#538882",right:"#346562"})).join("")+'</g>';
+}
+function artDeadLetter(c) {
+  return artQueue(c)+P('M17 -58q2 -4 5 0l12 23q1 3-3 3H7q-4 0-2-4Z','#efc181',' stroke="#584436" stroke-width="1.5"')+
+    S('M19 -52v9','#563c31',3)+C(19,-38,1.8,'#563c31');
+}
+function artAdapter(c) {
+  // Two low-rank matrices sit above the frozen base weights.
+  const matrix=(x,y,w,d)=>'<g transform="translate('+x+' '+y+')">'+
+    bx(w,d,0,3,{top:c,left:"#665a8c",right:"#8573a1"})+
+    S('M'+(-w/2)+' '+(-d/2)+'l'+w+' '+d+'M'+(-w/2)+' '+(d/2)+'l'+w+' '+(-d),'#fbecff',1.5)+'</g>';
+  return bxg(30,13,10,5,{top:"#7187a4",left:"#364b65",right:"#495f79"})+
+    S('M-18 -17v-9m34 11v-13','#b7c3df',1.6)+matrix(-12,-34,20,6)+matrix(12,-44,12,11);
+}
+function artCalendar(c) {
+  return P('M-28 -44l7 -5h51l4 5v40l-6 5h-56Z','#69808f')+
+    R(-28,-44,56,46,4,'#dde5df')+R(-28,-44,56,12,3,c)+
+    S('M-16 -51v11m31 -11v11','#e3e8ef',3)+
+    [-23,-12].map(y=>[-18,-4,10].map((x,i)=>R(x,y,8,7,1.3,i===1&&y===-12?'#b06c4a':'#819794')).join('')).join('');
+}
+function artWallet(c) {
+  return P('M-30 -31l8 -11 43 -7q5 -1 6 4l2 13Z','#865b47')+
+    P('M-24 -34l10 -14 33 2 -6 15Z','#b5d4b6',' stroke="#e0ecd3" stroke-width="1.7"')+
+    P('M-30 -32l52 -6 8 4v31l-7 5 -53 -3Z','#895c45')+
+    P('M-30 -32l52 -2v36l-48 -2q-4 0-4-4Z','#b7845e',' stroke="#e1bc95" stroke-width="1.5"')+
+    R(6,-23,24,13,4,'#76523f')+C(13,-17,3,c);
+}
+
 const ART = {
+  treePages:artTreePages, bloom:artBloom, sortedFiles:artSortedFiles, memory:artMemory,
+  gpu:artAccelerator, model:artModel, bucket:artObjectBucket, replica:artReplica, deadLetter:artDeadLetter,
+  adapter:artAdapter, calendar:artCalendar, wallet:artWallet,
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
@@ -1108,44 +1198,61 @@ const ART = {
 
 /* Per-lesson detail: a node id can pick a sharper illustration than its icon. */
 const ART_OVERRIDE = {
- "database":{"shopper":"person","orders":"database","sorter":"ranking","planner":"worker","root":"links","branch":"balancer","leaf":"index","composite":"table","reversed":"table","plan":"checklist","result":"tray"},
- "airflow":{"scheduler":"clock","window":"table","task":"worker","raw":"database","report":"monitor","late":"document"},
- "elasticsearch":{"writer":"person","viewer":"person","db":"database","search":"search","lookup":"search","buffer":"tray","segments":"index","analyzer":"worker","tokens":"extract","postings":"table","docs":"fileShelf","rank":"ranking"},
- "debezium":{"db":"database","binlog":"log","cdc":"collector","topic":"queue","sink":"worker","index":"index","offset":"tag"},
+ "database":{"shopper":"person","orders":"database","sorter":"ranking","planner":"worker","root":"treePages","branch":"treePages","leaf":"sortedFiles","composite":"index","reversed":"index","plan":"checklist","result":"tray"},
+ "airflow":{"scheduler":"clock","window":"calendar","task":"worker","raw":"database","report":"monitor","late":"document"},
+ "elasticsearch":{"writer":"server","viewer":"person","db":"database","search":"search","lookup":"search","buffer":"tray","segments":"index","analyzer":"worker","tokens":"extract","postings":"table","docs":"fileShelf","rank":"ranking"},
+ "debezium":{"db":"database","binlog":"log","cdc":"collector","topic":"log","sink":"worker","index":"index","offset":"tag"},
 
- "opentelemetry":{"shopper":"user","collector":"collector","backend":"log","monitor":"monitor","spans":"document","waterfall":"monitor"},
+ "opentelemetry":{"shopper":"user","collector":"collector","backend":"log","monitor":"monitor","spans":"document","waterfall":"monitor","pay":"server","inventory":"server"},
  "cloudfront":{"viewer":"user","other":"person","edge":"cache","key":"tag","origin":"server","deploy":"document"},
  "websocket":{"alice":"person","bob":"person","other":"person","relay":"broker","history":"log","gateway-a":"gateway","gateway-b":"gateway"},
- "amazon-sqs":{"client":"person","queue":"queue","worker-a":"worker","worker-b":"worker","result":"database","dlq":"tray"},
- "llm-models":{"format":"document","classify":"balancer","route":"index","embed":"vector","index":"index","pool":"fileShelf","rank":"slider","ordered":"ranking","extract":"extract","span":"document","generate":"bot","eval":"checklist"},
+ "amazon-sqs":{"client":"person","queue":"queue","worker-a":"worker","worker-b":"worker","result":"database","dlq":"deadLetter","converter":"worker"},
+ "llm-models":{"format":"document","classify":"balancer","route":"index","embed":"vector","index":"vector","pool":"fileShelf","rank":"ranking","ordered":"ranking","extract":"extract","span":"document","generate":"model","eval":"checklist","task":"document","answer":"document","draft":"document"},
  "nginx":{"browser":"browser","gateway":"gateway","files":"fileShelf","cert":"checklist","logs":"log","clock":"clock"},
  "prometheus-grafana":{"prom":"collector","series":"log","query":"slider","dash":"monitor","rule":"checklist","alerts":"bell"},
- "ghcr-image-registry":{"registry":"registry","build":"worker","digest":"sealed","tag":"tag"},
- "docker-build-run-data":{"image":"registry","app":"container","newapp":"container","recipe":"document","client":"user"},
+ "ghcr-image-registry":{"registry":"registry","build":"worker","digest":"sealed","tag":"tag","identity":"shield","revision":"tag"},
+ "docker-build-run-data":{"image":"registry","app":"container","newapp":"container","recipe":"document","client":"user","devpc":"console","build":"worker","layer":"sortedFiles"},
  "eks-pod-rollout":{"plane":"cluster","one":"container","two":"container","svc":"balancer","registry":"registry","probe":"checklist"},
  "olap-duckdb":{"file":"columns","prune":"search","result":"score"},
  "homomorphic-encryption":{"a":"document","b":"document","host":"sealed","key":"custodian","gate":"shield","out":"document"},
- "rag-foundations":{"doc":"document","chunk":"evidence","idx":"index","guard":"checklist","search":"search","llm":"bot"},
- "domain-hybrid-rag-mapping":{"docs":"index","parser":"document","vec":"index","kw":"search","search":"search","llm":"bot","guard":"checklist"},
- "rag-quality-vs-latency":{"query":"document","retrieve":"search","result":"document","rerank":"score"},
- "local-agent-serving":{"agent":"bot","model":"bot","policy":"shield","clock":"clock","tool":"worker"},
- "llm-lora-vllm-gpu-serving":{"base":"bot","vllm":"chip","registry":"index","parser":"document","eval":"checklist","trainer":"worker"},
- "sft-dpo-learning":{"prefs":"choice","examples":"evidence","test":"checklist","base":"bot","ref":"bot","label":"checklist","outputs":"document","sft":"worker","dpo":"worker"},
- "model-evaluation-f1":{"scores":"score","cutoff":"slider","match":"checklist","counts":"score","test":"checklist","f1":"score","group":"score"},
- "async-event-architecture":{"topic":"event","queue":"queue","worker":"worker","dead":"tray","status":"log"},
- "rest-api-design-levels":{"client":"browser","actions":"links","booking":"document","store":"index"},
+ "rag-foundations":{"doc":"document","chunk":"evidence","idx":"index","guard":"checklist","search":"search","llm":"model","answer":"document"},
+ "domain-hybrid-rag-mapping":{"docs":"index","parser":"document","vec":"vector","kw":"search","search":"search","llm":"model","guard":"checklist","embed":"vector","rerank":"ranking"},
+ "rag-quality-vs-latency":{"query":"document","retrieve":"search","result":"document","rerank":"ranking","context":"fileShelf","prefill":"gpu","decode":"model"},
+ "local-agent-serving":{"agent":"bot","model":"model","policy":"shield","clock":"clock","tool":"worker","remote":"model"},
+ "llm-lora-vllm-gpu-serving":{"base":"model","vllm":"gpu","registry":"registry","parser":"document","eval":"checklist","trainer":"gpu","adapter":"adapter"},
+ "sft-dpo-learning":{"prefs":"choice","examples":"evidence","test":"checklist","base":"model","ref":"model","label":"checklist","outputs":"document","sft":"gpu","dpo":"gpu","structured":"document"},
+ "model-evaluation-f1":{"scores":"score","cutoff":"slider","match":"checklist","counts":"score","test":"checklist","f1":"score","group":"score","precision":"score","recall":"score","correct":"checklist","missed":"evidence"},
+ "async-event-architecture":{"topic":"event","queue":"queue","worker":"worker","dead":"deadLetter","status":"log","report":"monitor"},
+ "rest-api-design-levels":{"client":"browser","actions":"links","booking":"document","store":"tag","web":"browser","gateway":"slider"},
  "transaction-isolation-levels":{"ta":"transaction","tb":"transaction","view":"snapshot","ssi":"checklist","duty":"table","sql":"transaction"},
  "redis-deep-dive":{"redis":"cache","client":"browser"},
- "kafka-deep-dive":{"topic":"log","dlq":"tray"},
+ "kafka-deep-dive":{"topic":"log","dlq":"deadLetter","group":"cluster","offset":"tag","monitor":"monitor"},
  "cicd-docker-eks-elb":{"ci":"worker","image":"container","registry":"registry","cluster":"cluster","alb":"balancer","users":"people"},
  "terraform-iac-state":{"hcl":"document","state":"state","aws":"infra","manual":"console","tf":"console"},
- "msa-communication-patterns":{"user":"user","gw":"balancer","breaker":"breaker","broker":"broker"},
+ "msa-communication-patterns":{"user":"user","gw":"gateway","breaker":"breaker","broker":"broker"},
  "multi-agent-ssot-llm-wiki":{"toola":"bot","toolb":"bot","toolc":"bot","hub":"console","wiki":"index","code":"index","ci":"checklist"},
- "s3-upload-stuck":{"browser":"browser","worker":"worker","cache":"cache","kafka":"log"},
- "outbox-distributed-lock":{"worker":"worker","kafka":"log"},
- "review-migration-cache-invalidation":{"redis":"cache","projector":"worker"},
+ "s3-upload-stuck":{"browser":"browser","worker":"worker","cache":"cache","kafka":"log","source":"bucket","result":"bucket","relay":"worker"},
+ "outbox-distributed-lock":{"worker":"worker","kafka":"log","relay":"worker","dlq":"deadLetter"},
+ "review-migration-cache-invalidation":{"redis":"cache","projector":"worker","bus":"broker"},
  "vertical-horizontal":{"lb":"balancer"},
- "napkin-math":{"logs":"log"}
+ "napkin-math":{"logs":"log","day":"calendar","rate":"score","peak":"monitor"},
+ "api-auth-idempotency-ratelimit":{"gateway":"gateway","ledger":"log","auth":"shield","thief":"user","redis":"cache"},
+ "circuit-breaker-bulkhead":{"breaker":"breaker","pg":"gateway","fallback":"document"},
+ "grpc-protobuf-api-gateway":{"app":"phone","lb":"balancer","pod-a":"container","pod-b":"container","pod-c":"container","db":"database","gw":"gateway","partner":"infra","stale":"phone"},
+ "http-multiplex-routing":{"app":"browser","lb":"balancer","image":"server","net":"globe"},
+ "inventory-lock-lease":{"seller":"user","other":"user","gate":"log"},
+ "jvm-retained-heap":{"thread":"worker","heap":"memory","cache":"cache","dump":"snapshot"},
+ "keyset-batch-checkpoint":{"job":"worker","index":"treePages","buffer":"tray","mark":"tag"},
+ "latency-throughput":{"one":"worker","two":"worker"},
+ "lsm-tree-btree":{"btree":"treePages","wal":"log","memtable":"memory","bloom":"bloom","sstable":"sortedFiles","compaction":"worker"},
+ "multi-region-consistency":{"merge":"worker","repair":"refresh"},
+ "mvcc-version-retention":{"pg":"sortedFiles","mysql":"database","undo":"log","clean":"worker","writer":"user"},
+ "pod-limits-graceful-shutdown":{"lb":"balancer","pod":"container","mem":"memory","kube":"worker","control":"cluster"},
+ "query-stats-partition-pruning":{"query":"document","plan":"worker","parts":"columns","actual":"score"},
+ "raft-quorum-consensus":{"client":"console","n1":"replica","n2":"replica","n3":"replica","storage":"database"},
+ "service-mesh-mtls-rollout":{"batch":"worker","gw":"gateway","istiod":"cluster","pay":"server","other":"server"},
+ "spring-transaction-proxy":{"proxy":"gateway","audit":"log"},
+ "transfer-transaction-acid":{"api":"document","db":"transaction","log":"log","debit":"wallet","credit":"wallet"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];
@@ -1353,6 +1460,45 @@ function node3(id, c, icon, custom, lessonId, state) {
   return platform(c) + '<g data-art-kind="' + kind + '" transform="translate(0,3) scale(1.26)">' + ART[kind](c) + '</g>';
 }
 
+// Object materials describe roles. The platform and packets carry the live step state.
+const finishes = [
+  ["#8dbbe7","server replica cluster infra container registry monitor console clock"],
+  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet"],
+  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links"],
+  ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter"],
+  ["#f1ae8d","lock shield sealed breaker custodian deadLetter"],
+  ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar"]
+];
+const finishOf = new Map(finishes.flatMap(([, kinds],i)=>kinds.split(" ").map(kind=>[kind,i])));
+function installMapModels(defs) {
+  const atlas=window.MotionNotesAtlas;
+  const colors=finishes.map(([color])=>color);
+  const ns=defs.namespaceURI;
+  defs.innerHTML=artDefs()+atlas.defs({colors,bg:"#182536"});
+  const models=new Map();
+  return function modelFor(n,lessonId) {
+    const selected=kindOf(n.id,n.icon,lessonId==="http-request-journey",lessonId);
+    const kind=selected==="person" ? "user" : selected;
+    if (models.has(kind)) return models.get(kind);
+    const finish=finishOf.get(kind) ?? 0;
+    const symbol=document.createElementNS(ns,"g");
+    const drawing=document.createElementNS(ns,"g");
+    symbol.id="lesson-model-"+kind;
+    drawing.innerHTML=atlas.material(ART[kind](colors[finish]),finish);
+    // On the map the contact shadow belongs to the lifting pedestal.
+    drawing.querySelectorAll(".iso-contact").forEach(shadow=>shadow.remove());
+    symbol.append(drawing);
+    defs.append(symbol);
+    const box=drawing.getBBox();
+    const scale=Math.min(76/box.width,64/box.height);
+    const cx=box.x+box.width/2, bottom=box.y+box.height;
+    drawing.setAttribute("transform",`scale(${scale}) translate(${-cx} ${-bottom})`);
+    const model={kind,href:"#"+symbol.id,width:box.width*scale,height:box.height*scale};
+    models.set(kind,model);
+    return model;
+  };
+}
+
 function supports(lesson){
   const stage=lesson && lesson.stage;
   return Boolean(stage && Array.isArray(stage.nodes) && stage.nodes.length &&
@@ -1365,7 +1511,7 @@ function create(svg, esc) {
     const shots = storyboards[lesson.id]?.shots;
     return shots?.length === lesson.steps.length ? shots[i]?.[1] : null;
   };
-  return {mobile, reduce, ...window.MotionNotesLessonMap.create(svg, reduce, esc, captionFor)};
+  return {mobile, reduce, ...window.MotionNotesLessonMap.create(svg, reduce, esc, captionFor, installMapModels)};
 }
 window.MotionNotesIso={supports,create,art:{defs:artDefs,node:node3,kind:kindOf,types:Object.keys(ART)}};
 })();
