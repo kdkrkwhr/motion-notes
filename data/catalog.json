@@ -244,6 +244,14 @@
           "level": "intermediate",
           "minutes": 9,
           "path": "data/lessons/keyset-batch-checkpoint.json"
+        },
+        {
+          "id": "shard-key-resharding",
+          "title": "샤드 키와 무중단 리샤딩",
+          "subtitle": "4대에서 8대로 늘리는 동안 서비스는 켜 둔 채로",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/shard-key-resharding.json"
         }
       ]
     },

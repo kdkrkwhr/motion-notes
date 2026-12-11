@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-10",
+  "updated": "2026-12-12",
   "terms": [
     {
       "term": "DNS",
@@ -1084,7 +1084,8 @@
     {
       "term": "이중 쓰기",
       "aliases": [
-        "dual write"
+        "dual write",
+        "이중 기록"
       ],
       "shortDef": "같은 데이터를 두 저장소에 각각 쓰는 방식",
       "detail": "둘 중 하나만 성공할 수 있어 값이 갈라진다. 그래서 이벤트로 한쪽을 따라 붙이게 바꾼다.",
@@ -1092,6 +1093,10 @@
         {
           "lessonId": "review-migration-cache-invalidation",
           "step": 3
+        },
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 7
         }
       ]
     },
@@ -6211,6 +6216,180 @@
         {
           "lessonId": "multi-region-consistency",
           "step": 6
+        }
+      ]
+    },
+    {
+      "term": "샤딩",
+      "aliases": [
+        "sharding",
+        "수평 분할"
+      ],
+      "shortDef": "데이터를 여러 DB 인스턴스에 나눠 저장하고 라우팅으로 찾아가는 구조.",
+      "detail": "한 인스턴스의 쓰기 처리량·디스크·백업 시간이 한계에 닿을 때 쓴다. 대신 조인·정렬·집계·트랜잭션이 샤드 경계를 넘는 순간 애플리케이션 일이 된다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "쓰기 병목",
+      "aliases": [
+        "write bottleneck",
+        "커넥션 대기"
+      ],
+      "shortDef": "단일 DB에서 쓰기·커밋 대기가 쌓여 응답이 밀리는 상태.",
+      "detail": "레플리카는 읽기만 늘려 주므로 쓰기가 병목이면 소용이 없다. 커넥션 대기와 체크포인트가 p99로 먼저 드러난다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "샤드 키",
+      "aliases": [
+        "shard key",
+        "파티션 키"
+      ],
+      "shortDef": "행이 어느 샤드로 갈지 결정하는 컬럼. 한 번 정하면 전체 리샤딩 없이는 못 바꾼다.",
+      "detail": "카디널리티가 높고 빈도가 낮고 단조 증가하지 않아야 하며, 가장 빈번한 조회 경로와 트랜잭션 경계에 맞춰 고른다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 3
+        },
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "핫 파티션",
+      "aliases": [
+        "hot partition",
+        "핫 스팟",
+        "KeyRangeThroughputExceeded"
+      ],
+      "shortDef": "전체 용량이 남아도 특정 샤드에 트래픽이 몰려 스로틀이 나는 상태.",
+      "detail": "키 분포가 균등해도 인기 키 하나가 한 샤드에 있으면 생긴다. DynamoDB는 파티션당 3,000 RCU·1,000 WCU에서 먼저 막힌다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "키 살팅",
+      "aliases": [
+        "key salting",
+        "salt key",
+        "키 분할"
+      ],
+      "shortDef": "핫 키를 접미사 여러 개로 복제해 쓰기를 서로 다른 샤드로 흩뿌리는 기법.",
+      "detail": "쓰기는 임의 접미사 하나에 하고 읽을 때 모든 접미사를 합산한다. 처리량은 N배가 되지만 읽기 fan-out과 합산 비용을 갚아야 한다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "나머지 해시",
+      "aliases": [
+        "modulo hashing",
+        "% N",
+        "모듈로 해싱"
+      ],
+      "shortDef": "샤드를 hash(key) % N으로 정하는 가장 단순한 분배 방식.",
+      "detail": "N이 N+1로 바뀌면 1/(N+1)만 제자리에 남고 N/(N+1)이 이동한다. 4→5대면 80%, 8→9대면 88.9%가 옮겨진다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "해시 슬롯",
+      "aliases": [
+        "hash slot",
+        "16384"
+      ],
+      "shortDef": "Redis Cluster가 키를 나누는 16,384개의 논리 구간.",
+      "detail": "HASH_SLOT = CRC16(key) mod 16384. 키 대신 슬롯을 통째로 옮길 수 있어 이동을 멈추거나 이어갈 수 있고, 슬롯이 하나라도 비면 기본 설정에서는 클러스터 전체가 쓰기를 거부한다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "일관성 해시",
+      "aliases": [
+        "consistent hashing",
+        "해시 링"
+      ],
+      "shortDef": "노드와 키를 같은 해시 공간의 원에 놓고 시계방향 첫 노드가 키를 맡는 분배 방식.",
+      "detail": "노드를 넣거나 빼면 그 구간의 키만 옮기면 되므로 평균 이동량이 K/n으로 줄어든다. 가상 노드로 구간을 잘게 쪼개 편차를 줄인다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "가상 노드",
+      "aliases": [
+        "vnode",
+        "vnodes",
+        "num_tokens"
+      ],
+      "shortDef": "물리 노드 하나를 링 위에 여러 점으로 찍어 담당 구간을 잘게 나누는 것.",
+      "detail": "점이 많을수록 분포가 고르지만 라우팅 정보가 커지고 장애 시 영향받는 피어가 늘어난다. Cassandra는 num_tokens 기본 16이다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "라우팅 테이블",
+      "aliases": [
+        "routing table",
+        "라우팅 버전",
+        "lookup table"
+      ],
+      "shortDef": "키가 어느 샤드로 가는지 적어 둔 버전 있는 매핑.",
+      "detail": "앱 코드가 아니라 설정으로 두고 버전을 올리는 방식으로 컷오버하면 롤백도 버전을 되돌리는 일이 된다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "크로스 샤드 조회",
+      "aliases": [
+        "cross-shard",
+        "fan-out"
+      ],
+      "shortDef": "여러 샤드에 흩어진 데이터를 모아야 하는 조회.",
+      "detail": "정렬·페이징은 샤드마다 (offset+limit)을 받아 병합해야 하고, 집계는 전 샤드 fan-out 뒤 합산한다. 샤드 수가 늘면 비용도 함께 는다.",
+      "lessons": [
+        {
+          "lessonId": "shard-key-resharding",
+          "step": 8
         }
       ]
     }

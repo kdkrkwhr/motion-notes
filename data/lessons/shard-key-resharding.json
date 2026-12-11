@@ -1,0 +1,194 @@
+{
+  "id": "shard-key-resharding",
+  "title": "샤드 키와 무중단 리샤딩",
+  "subtitle": "4대에서 8대로 늘리는 동안 서비스는 켜 둔 채로",
+  "summary": "한 대로 버티던 주문 DB가 트래픽 4배에 무너진 뒤, user_id 해시로 4대에 나눕니다. 그런데 해시는 키를 나눌 뿐 트래픽을 나누지 못해 한 샤드만 뜨거워지고, 대수를 늘리는 순간 나머지 연산은 대부분의 키를 다시 옮깁니다. 일관성 해시와 라우팅 버전, 이중 쓰기로 무중단 컷오버까지 갑니다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": ["sharding", "consistent-hashing", "resharding", "hot-partition"],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      { "id": "app", "label": "주문 API", "sub": "Spring Boot", "icon": "server", "x": 60, "y": 150 },
+      { "id": "router", "label": "샤드 라우터", "sub": "라우팅 v1", "icon": "cloud", "x": 290, "y": 150 },
+      { "id": "s1", "label": "샤드 1", "sub": "MySQL", "icon": "database", "x": 560, "y": 40 },
+      { "id": "s2", "label": "샤드 2", "sub": "MySQL", "icon": "database", "x": 560, "y": 180 },
+      { "id": "s3", "label": "샤드 3", "sub": "MySQL", "icon": "database", "x": 560, "y": 320 },
+      { "id": "s4", "label": "샤드 4", "sub": "MySQL", "icon": "database", "x": 560, "y": 460 },
+      { "id": "snew", "label": "새 샤드", "sub": "복제 대기", "icon": "database", "x": 860, "y": 320 },
+      { "id": "cache", "label": "핫 키 캐시", "sub": "Redis", "icon": "tray", "x": 290, "y": 400 }
+    ],
+    "edges": [
+      { "id": "e-app-router", "from": "app", "to": "router", "label": "쿼리", "kind": "sync" },
+      { "id": "e-router-s1", "from": "router", "to": "s1", "label": "해시", "kind": "data" },
+      { "id": "e-router-s2", "from": "router", "to": "s2", "label": "해시", "kind": "data" },
+      { "id": "e-router-s3", "from": "router", "to": "s3", "label": "해시", "kind": "data" },
+      { "id": "e-router-s4", "from": "router", "to": "s4", "label": "해시", "kind": "data" },
+      { "id": "e-router-new", "from": "router", "to": "snew", "label": "이동", "kind": "async" },
+      { "id": "e-app-cache", "from": "app", "to": "cache", "label": "조회", "kind": "sync" }
+    ]
+  },
+  "metrics": [
+    { "id": "p99", "label": "p99 지연", "unit": "ms", "format": "int", "max": 2000, "betterWhen": "lower" },
+    { "id": "cpu", "label": "핫 샤드 CPU", "unit": "%", "format": "int", "max": 100, "betterWhen": "lower" },
+    { "id": "rps", "label": "처리량", "unit": "k rps", "format": "float1", "max": 10, "betterWhen": "higher" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "한 대로 시작한다",
+      "shortTitle": "단일 DB",
+      "subtitle": "가장 단순한 구현",
+      "narrative": "처음에는 DB 한 대로 충분합니다. 인덱스와 커넥션 풀만 잘 잡아도 하루 주문 2만~3만 건은 여유 있게 처리됩니다. 지금 이 그림에서 샤드는 1번 하나뿐이고, 나머지는 아직 존재하지 않습니다.",
+      "keyIdea": "샤딩은 트래픽이 필요를 증명한 뒤에 꺼내는 카드다.",
+      "learn": ["단일 DB에서 먼저 병목이 되는 것은 CPU보다 쓰기·디스크 대기다", "인덱스와 커넥션 풀 튜닝이 샤딩보다 먼저다"],
+      "nodes": { "app": "active", "router": "ok", "s1": "ok", "s2": "idle", "s3": "idle", "s4": "idle", "snew": "idle", "cache": "idle" },
+      "edges": { "e-app-router": "active", "e-router-s1": "active", "e-router-s2": "idle", "e-router-s3": "idle", "e-router-s4": "idle", "e-router-new": "idle", "e-app-cache": "idle" },
+      "packets": [
+        { "edge": "e-app-router", "count": 2, "duration": 900, "label": "SELECT", "color": "ok" },
+        { "edge": "e-router-s1", "count": 2, "duration": 1200, "label": "쿼리", "color": "ok" }
+      ],
+      "metrics": { "p99": 45, "cpu": 58, "rps": 1.2 },
+      "highlights": ["s1"],
+      "callouts": [{ "node": "s1", "text": "지금은 이 한 대가 전부", "tone": "accent" }],
+      "dwell": 7000
+    },
+    {
+      "n": 2,
+      "title": "트래픽이 4배가 된 날",
+      "shortTitle": "포화",
+      "subtitle": "한 대의 한계",
+      "narrative": "이벤트를 시작하자 주문이 초당 수천 건으로 늘었습니다. CPU는 아직 99%가 아니어도 커넥션 대기와 체크포인트가 밀려 응답이 1초를 넘깁니다. 레플리카를 붙여도 쓰기는 여전히 한 대로 들어갑니다.",
+      "keyIdea": "한 대의 한계는 CPU 그래프가 아니라 커넥션 대기와 디스크에서 먼저 나타난다.",
+      "learn": ["쓰기는 레플리카로 분산되지 않는다", "p99는 평균보다 먼저 무너진다"],
+      "nodes": { "app": "warn", "router": "warn", "s1": "error", "s2": "idle", "s3": "idle", "s4": "idle", "snew": "idle", "cache": "idle" },
+      "edges": { "e-app-router": "active", "e-router-s1": "error", "e-router-s2": "idle", "e-router-s3": "idle", "e-router-s4": "idle", "e-router-new": "idle", "e-app-cache": "idle" },
+      "packets": [
+        { "edge": "e-app-router", "count": 6, "duration": 1400, "label": "대기", "color": "error" },
+        { "edge": "e-router-s1", "count": 6, "duration": 2200, "label": "INSERT", "color": "error" }
+      ],
+      "metrics": { "p99": 920, "cpu": 99, "rps": 1.4 },
+      "highlights": ["s1"],
+      "callouts": [{ "node": "s1", "text": "커넥션 대기 430ms", "tone": "error" }],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "title": "user_id 해시로 4대에 나눈다",
+      "shortTitle": "샤딩",
+      "subtitle": "샤드 키 선택",
+      "narrative": "주문 화면은 거의 항상 user_id로 조회하니, user_id를 샤드 키로 잡고 해시값으로 4대에 나눕니다. 라우터가 해시를 계산해 한 대만 호출하므로, 조회와 쓰기가 샤드 사이로 고르게 퍼집니다.",
+      "keyIdea": "샤드 키는 가장 빈번한 조회 경로이자 트랜잭션 경계에 맞춘다.",
+      "learn": ["해시 샤딩은 쓰기를 고르게 퍼뜨린다", "샤드 키는 조회 조건과 트랜잭션 범위를 기준으로 고른다"],
+      "nodes": { "app": "ok", "router": "active", "s1": "ok", "s2": "ok", "s3": "ok", "s4": "ok", "snew": "idle", "cache": "idle" },
+      "edges": { "e-app-router": "ok", "e-router-s1": "active", "e-router-s2": "active", "e-router-s3": "active", "e-router-s4": "active", "e-router-new": "idle", "e-app-cache": "idle" },
+      "packets": [
+        { "edge": "e-app-router", "count": 4, "duration": 800, "label": "쿼리", "color": "ok" },
+        { "edge": "e-router-s1", "count": 2, "duration": 900, "label": "해시", "color": "accent" },
+        { "edge": "e-router-s3", "count": 2, "duration": 900, "label": "해시", "color": "accent" }
+      ],
+      "metrics": { "p99": 62, "cpu": 61, "rps": 6.2 },
+      "highlights": ["router"],
+      "callouts": [{ "node": "router", "text": "hash(user_id) % 4", "tone": "accent" }],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "title": "샤드 3번만 97%가 된다",
+      "shortTitle": "핫 파티션",
+      "subtitle": "해시는 트래픽을 나누지 않는다",
+      "narrative": "해시는 키를 고르게 나누지만 인기 상품의 트래픽은 나누지 못합니다. 그 상품의 재고 행이 샤드 3번에 있으니 초당 수만 조회와 차감이 한 대로 몰리고, 다른 세 대는 60%로 놀고 있습니다.",
+      "keyIdea": "샤드 간 데이터가 균등해도 부하가 균등하다는 뜻은 아니다.",
+      "learn": ["핫 파티션은 전체 용량이 남아도 스로틀을 만든다", "샤드별 지표가 없으면 원인을 절반만 본다"],
+      "nodes": { "app": "ok", "router": "ok", "s1": "ok", "s2": "ok", "s3": "warn", "s4": "ok", "snew": "idle", "cache": "idle" },
+      "edges": { "e-app-router": "ok", "e-router-s1": "ok", "e-router-s2": "ok", "e-router-s3": "warn", "e-router-s4": "ok", "e-router-new": "idle", "e-app-cache": "idle" },
+      "packets": [
+        { "edge": "e-app-router", "count": 8, "duration": 700, "label": "조회 폭주", "color": "warn" },
+        { "edge": "e-router-s3", "count": 8, "duration": 1600, "label": "핫 키", "color": "warn" }
+      ],
+      "metrics": { "p99": 210, "cpu": 97, "rps": 6.0 },
+      "highlights": ["s3"],
+      "callouts": [{ "node": "s3", "text": "인기 상품이 여기 산다", "tone": "warn" }],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "title": "캐시로 흡수하고 키를 쪼갠다",
+      "shortTitle": "핫 키 대응",
+      "subtitle": "키 살팅",
+      "narrative": "조회는 1~5초 로컬 캐시로 흡수하고, 차감은 재고 키를 접미사 4개로 나눠 씁니다. 읽을 때 네 값을 합산하면 처리량이 4배로 퍼지고 락 경합도 줄어듭니다. 대신 읽기 fan-out과 합산 비용을 갚아야 합니다.",
+      "keyIdea": "핫 키는 먼저 캐시로 흡수하고, 그래도 남으면 키를 쪼갠다.",
+      "learn": ["키 살팅은 읽기 fan-out을 대가로 쓰기를 분산한다", "캐시는 일관성 비용을 지불하고 DB 부하를 줄인다"],
+      "nodes": { "app": "ok", "router": "ok", "s1": "ok", "s2": "ok", "s3": "ok", "s4": "ok", "snew": "idle", "cache": "active" },
+      "edges": { "e-app-router": "ok", "e-router-s1": "ok", "e-router-s2": "ok", "e-router-s3": "ok", "e-router-s4": "ok", "e-router-new": "idle", "e-app-cache": "active" },
+      "packets": [
+        { "edge": "e-app-cache", "count": 6, "duration": 400, "label": "hit", "color": "ok" },
+        { "edge": "e-router-s3", "count": 3, "duration": 900, "label": "차감 #0~#3", "color": "accent" }
+      ],
+      "metrics": { "p99": 70, "cpu": 68, "rps": 6.4 },
+      "highlights": ["cache"],
+      "callouts": [{ "node": "cache", "text": "로컬 캐시 1~5초", "tone": "accent" }],
+      "dwell": 8500
+    },
+    {
+      "n": 6,
+      "title": "4대에서 8대로 — % 4는 89%를 옮긴다",
+      "shortTitle": "리샤딩 함정",
+      "subtitle": "나머지 연산의 대가",
+      "narrative": "데이터가 4TB를 넘어 샤드를 늘리려 합니다. 그런데 hash % 4를 hash % 8로 바꾸면 8/9, 즉 89%의 키가 다른 샤드로 갑니다. 사실상 전체 복사이고, 그동안 원본은 복사 부하로 더 느려집니다.",
+      "keyIdea": "샤드 수를 바꾸는 순간 나머지 연산은 거의 모든 키의 위치를 다시 정한다.",
+      "learn": ["% N 방식은 N이 바뀌면 1/(N+1)만 제자리에 남는다", "논리 샤드를 미리 많이 두면 물리 이동을 줄일 수 있다"],
+      "nodes": { "app": "warn", "router": "warn", "s1": "warn", "s2": "warn", "s3": "warn", "s4": "warn", "snew": "active", "cache": "ok" },
+      "edges": { "e-app-router": "warn", "e-router-s1": "warn", "e-router-s2": "warn", "e-router-s3": "warn", "e-router-s4": "warn", "e-router-new": "active", "e-app-cache": "ok" },
+      "packets": [
+        { "edge": "e-router-s1", "count": 6, "duration": 2000, "label": "복사", "color": "warn" },
+        { "edge": "e-router-new", "count": 8, "duration": 1200, "label": "89% 이동", "color": "error" }
+      ],
+      "metrics": { "p99": 140, "cpu": 82, "rps": 5.2 },
+      "highlights": ["snew"],
+      "callouts": [{ "node": "router", "text": "%4 → %8 = 8/9 이동", "tone": "error" }],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "일관성 해시 + 이중 쓰기로 따라붙는다",
+      "shortTitle": "무중단 재배치",
+      "subtitle": "라우팅은 데이터와 분리",
+      "narrative": "키를 링 위에 놓고 새 샤드가 맡는 구간만 옮깁니다. 이동량은 1/9 수준입니다. 그동안 라우터는 구·신 샤드에 이중 쓰기를 하고, 백필은 대상이 더 최신이면 건너뛰어 신규 쓰기를 덮지 않습니다.",
+      "keyIdea": "라우팅을 데이터와 분리하면 컷오버는 설정 한 줄로 끝난다.",
+      "learn": ["일관성 해시는 새 노드가 맡는 구간만 옮긴다", "백필은 대상이 더 최신이면 건너뛰어야 한다"],
+      "nodes": { "app": "ok", "router": "active", "s1": "ok", "s2": "ok", "s3": "ok", "s4": "ok", "snew": "ok", "cache": "ok" },
+      "edges": { "e-app-router": "ok", "e-router-s1": "ok", "e-router-s2": "ok", "e-router-s3": "ok", "e-router-s4": "ok", "e-router-new": "active", "e-app-cache": "ok" },
+      "packets": [
+        { "edge": "e-router-new", "count": 4, "duration": 800, "label": "이중 쓰기", "color": "accent" },
+        { "edge": "e-router-s3", "count": 2, "duration": 700, "label": "구 샤드", "color": "muted" },
+        { "edge": "e-app-cache", "count": 4, "duration": 400, "label": "hit", "color": "ok" }
+      ],
+      "metrics": { "p99": 95, "cpu": 74, "rps": 6.0 },
+      "highlights": ["router", "snew"],
+      "callouts": [{ "node": "snew", "text": "구간만 복제 중", "tone": "accent" }],
+      "dwell": 9000
+    },
+    {
+      "n": 8,
+      "title": "컷오버 완료, 남은 건 크로스 샤드",
+      "shortTitle": "컷오버",
+      "subtitle": "이동 11%, 서비스는 계속",
+      "narrative": "잠깐 쓰기를 멈춘 사이 라우팅 버전을 v2로 올리자 새 샤드가 정식으로 투입됩니다. 지연은 58ms로 돌아왔지만, 이제 관리자 통계와 정렬 페이징이 전 샤드를 훑는 fan-out이 되어 API를 손봐야 합니다.",
+      "keyIdea": "리샤딩의 비용은 데이터 이동이 아니라 크로스 샤드 쿼리로 돌아온다.",
+      "learn": ["컷오버는 라우팅 버전 전환 한 번으로 끝낸다", "샤드 수가 늘면 전 샤드 fan-out 쿼리를 다시 점검한다"],
+      "nodes": { "app": "active", "router": "ok", "s1": "ok", "s2": "ok", "s3": "ok", "s4": "ok", "snew": "ok", "cache": "ok" },
+      "edges": { "e-app-router": "active", "e-router-s1": "ok", "e-router-s2": "ok", "e-router-s3": "ok", "e-router-s4": "ok", "e-router-new": "active", "e-app-cache": "ok" },
+      "packets": [
+        { "edge": "e-router-new", "count": 3, "duration": 700, "label": "신규 키", "color": "ok" },
+        { "edge": "e-router-s2", "count": 2, "duration": 700, "label": "기존 키", "color": "ok" },
+        { "edge": "e-app-cache", "count": 5, "duration": 400, "label": "hit", "color": "ok" }
+      ],
+      "metrics": { "p99": 58, "cpu": 55, "rps": 7.8 },
+      "highlights": ["router"],
+      "callouts": [{ "node": "router", "text": "라우팅 v2", "tone": "accent" }],
+      "dwell": 9000
+    }
+  ]
+}
