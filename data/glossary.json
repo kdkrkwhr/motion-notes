@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "terms": [
     {
       "term": "DNS",
@@ -6389,6 +6389,243 @@
       "lessons": [
         {
           "lessonId": "shard-key-resharding",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "복제 지연",
+      "aliases": [
+        "Replication Lag",
+        "replica lag",
+        "지연"
+      ],
+      "shortDef": "원본의 커밋이 복제본에 적용되기까지 남는 시간 차이.",
+      "detail": "평상시에도 0이 아니고, 원본의 쓰기 병렬성이 복제본에서 직렬화되면 쌓인다. MySQL의 Seconds_Behind_Source는 이벤트 타임스탬프 기반이라 0으로 보이거나 튈 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 1
+        },
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 2
+        },
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 3
+        },
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Relay Log",
+      "aliases": [
+        "relay log",
+        "릴레이 로그"
+      ],
+      "shortDef": "복제본이 원본의 binlog 이벤트를 일단 적어 두는 로그.",
+      "detail": "적용 스레드가 이 로그를 읽어 실행한다. semi-sync의 ack는 이 지점까지 썼다는 뜻이라 적용·조회 가능과는 다르다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "Read-Your-Writes",
+      "aliases": [
+        "내 쓰기 읽기",
+        "read your own writes",
+        "RYOW"
+      ],
+      "shortDef": "방금 자신이 쓴 내용이 이후 읽기에서 반드시 보이는 일관성 속성.",
+      "detail": "쓰기는 원본, 읽기는 복제본으로 나누는 순간 깨지기 쉽다. 시간으로 기다리는 핀닝보다 GTID·LSN 위치로 기다리는 방식이 안전하다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 2
+        },
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "세션 핀닝",
+      "aliases": [
+        "session pinning",
+        "sticky read",
+        "읽기 고정"
+      ],
+      "shortDef": "쓰기를 한 세션의 읽기를 일정 시간 원본이나 같은 복제본에 고정하는 방법.",
+      "detail": "구현이 간단하지만 복제 지연이 고정 시간보다 길어지면 Read-Your-Writes가 다시 깨진다. 같은 복제본 고정은 Monotonic Reads만 해결한다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Monotonic Reads",
+      "aliases": [
+        "단조 읽기"
+      ],
+      "shortDef": "같은 세션의 읽기가 이전에 본 것보다 오래된 상태로 되돌아가지 않는 속성.",
+      "detail": "복제본마다 지연이 다를 때 라우터가 더 뒤진 복제본으로 보내면 발생한다. 세션 고정이나 버전 비교로 막는다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "GTID",
+      "aliases": [
+        "Global Transaction Identifier",
+        "전역 트랜잭션 ID"
+      ],
+      "shortDef": "커밋마다 붙는 전역 고유 트랜잭션 식별자 묶음.",
+      "detail": "복제 위치를 파일·오프셋 대신 집합으로 표현해 장애 후 승격·재지정에서 같은 트랜잭션을 두 번 적용하거나 빠뜨리는 일을 줄인다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "LSN",
+      "aliases": [
+        "Log Sequence Number",
+        "WAL 위치",
+        "pg_lsn"
+      ],
+      "shortDef": "PostgreSQL WAL에서 바이트 위치를 가리키는 로그 일련번호.",
+      "detail": "pg_current_wal_insert_lsn()으로 쓰기 위치를 받고 pg_last_wal_replay_lsn()과 비교하면 그 쓰기가 복제본에 적용됐는지 알 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "WAIT_FOR_EXECUTED_GTID_SET",
+      "aliases": [
+        "SOURCE_POS_WAIT",
+        "MASTER_POS_WAIT"
+      ],
+      "shortDef": "복제본이 특정 GTID 집합을 실행할 때까지 기다리는 MySQL 함수.",
+      "detail": "반환 0은 이미 실행됨, 1은 타임아웃, NULL은 오류다. 위치를 파일로만 추적하는 구성에서는 SOURCE_POS_WAIT을 대신 쓴다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Semi-sync 복제",
+      "aliases": [
+        "semi-synchronous replication",
+        "반동기 복제",
+        "semi-sync"
+      ],
+      "shortDef": "원본이 복제본 한 대 이상의 수신 확인(ack)을 받고 커밋을 마치는 복제 방식.",
+      "detail": "ack는 relay log에 적었다는 뜻이라 적용까지 보장하지 않는다. 복제본이 끊기면 커밋이 대기하고, 타임아웃이 지나면 비동기로 강등된다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 6
+        },
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "AFTER_SYNC",
+      "aliases": [
+        "lossless semi-sync",
+        "AFTER_COMMIT",
+        "wait_point"
+      ],
+      "shortDef": "MySQL semi-sync에서 복제본 ack를 받은 뒤에 스토리지 엔진에 커밋하는 대기 지점.",
+      "detail": "기본값이며 lossless semi-sync라고 부른다. AFTER_COMMIT은 커밋 후에 기다려 다른 클라이언트가 먼저 보고, 장애 시 그 트랜잭션이 사라질 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "rpl_semi_sync_source_timeout",
+      "aliases": [
+        "semi-sync timeout",
+        "비동기 강등",
+        "async fallback"
+      ],
+      "shortDef": "semi-sync 원본이 ack를 기다리는 최대 시간. 기본 10000ms.",
+      "detail": "초과하면 원본이 비동기로 강등되어 커밋은 빨라지지만 그 뒤 커밋부터 손실 창이 다시 열린다. 반대로 복제본 장애 동안 쓰기가 이 시간만큼 멈춘다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "RPO",
+      "aliases": [
+        "Recovery Point Objective",
+        "손실 창"
+      ],
+      "shortDef": "장애 시 잃을 수 있는 데이터의 최대 범위(복구 시점 목표).",
+      "detail": "비동기 복제에서는 사실상 장애 직전의 복제 지연과 같다. semi-sync AFTER_SYNC나 쿼럼 동기 복제에서 0에 가까워진다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "STONITH",
+      "aliases": [
+        "fencing",
+        "펜싱",
+        "super_read_only"
+      ],
+      "shortDef": "승격 전에 옛 원본의 전원·네트워크를 강제로 끊어 쓰기를 물리적으로 막는 펜싱 기법.",
+      "detail": "펜싱이 없으면 두 원본이 각자 auto_increment를 올려 같은 PK에 다른 행을 만든다. super_read_only 설정도 같은 목적의 소프트 펜싱이다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Errant Transaction",
+      "aliases": [
+        "errant GTID",
+        "고아 트랜잭션"
+      ],
+      "shortDef": "복제본에 없는, 옛 원본에만 남아 있는 GTID 트랜잭션.",
+      "detail": "split brain이나 승격 후 옛 원본을 되살릴 때 생긴다. gtid_executed가 승격본의 부분집합인지 확인하고 해당 트랜잭션을 제거해야 재합류된다.",
+      "lessons": [
+        {
+          "lessonId": "replication-lag-read-your-writes",
           "step": 8
         }
       ]

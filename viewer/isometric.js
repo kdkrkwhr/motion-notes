@@ -245,6 +245,17 @@ const storyboards={
   ["user gw / breaker order pay","서킷을 열어 즉시 실패시킨다"],
   ["gw order / broker stock","재고 차감은 이벤트로 넘긴다"],
   ["gw order / broker stock","같은 이벤트가 두 번 와도 한 번만 처리"]
+ ]},
+ "replication-lag-read-your-writes":{accent:"#8fbfe8",shots:[
+  ["app router / primary replica","조회는 복제본으로, 쓰기는 원본으로"],
+  ["app router / replica primary","방금 쓴 주문을 복제본이 아직 못 받았다"],
+  ["app router / primary replica","모든 읽기를 원본으로 돌려 404만 막는다"],
+  ["app router / primary replica","쓰기 후 1~2초만 원본, lag 앞에서는 무너진다"],
+  ["app router / replica primary","위치를 넘은 복제본에서만 읽는다"],
+  ["app primary replica2 / replica","ACK를 받고 나서야 커밋한다"],
+  ["app primary replica2 / replica","10초 동안 커밋이 멈추고 그 뒤 async로"],
+  ["app replica2 / primary replica","가장 앞선 복제본이 승격, 1.4초는 사라졌다"],
+  ["app router replica2 / replica","펜싱 뒤 승격, 읽기는 위치로 확인"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1250,6 +1261,7 @@ const ART_OVERRIDE = {
  "pod-limits-graceful-shutdown":{"lb":"balancer","pod":"container","mem":"memory","kube":"worker","control":"cluster"},
  "query-stats-partition-pruning":{"query":"document","plan":"worker","parts":"columns","actual":"score"},
  "raft-quorum-consensus":{"client":"console","n1":"replica","n2":"replica","n3":"replica","storage":"database"},
+ "replication-lag-read-your-writes":{"app":"server","router":"gateway","primary":"database","replica":"replica","replica2":"replica","alert":"monitor"},
  "service-mesh-mtls-rollout":{"batch":"worker","gw":"gateway","istiod":"cluster","pay":"server","other":"server"},
  "spring-transaction-proxy":{"proxy":"gateway","audit":"log"},
  "transfer-transaction-acid":{"api":"document","db":"transaction","log":"log","debit":"wallet","credit":"wallet"}

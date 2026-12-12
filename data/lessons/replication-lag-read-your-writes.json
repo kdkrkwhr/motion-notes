@@ -1,0 +1,256 @@
+{
+  "id": "replication-lag-read-your-writes",
+  "title": "복제본이 낡은 데이터를 줄 때",
+  "subtitle": "Read-Your-Writes · Semi-sync · 페일오버 손실 창",
+  "summary": "읽기 트래픽을 나누려고 복제본을 붙였더니, 주문을 저장한 직후 상세 조회가 404를 냅니다. 복제본은 같은 데이터가 아니라 조금 늦은 사본이기 때문입니다. 시간으로 막는 핀닝이 lag 앞에서 무너지는 것을 보고, GTID/LSN으로 위치를 기다리는 방식과 semi-sync의 ack·타임아웃 강등, 그리고 장애 때 사라지는 마지막 1.4초까지 따라갑니다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": ["replication", "replication-lag", "read-your-writes", "semisync", "failover"],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      { "id": "app", "label": "주문 API", "sub": "Spring Boot", "icon": "server", "x": 60, "y": 330 },
+      { "id": "router", "label": "읽기 라우터", "sub": "일관성 규칙", "icon": "cloud", "x": 310, "y": 190 },
+      { "id": "primary", "label": "원본 DB", "sub": "MySQL", "icon": "database", "x": 600, "y": 330 },
+      { "id": "replica", "label": "복제본 A", "sub": "읽기 전용", "icon": "database", "x": 920, "y": 190 },
+      { "id": "replica2", "label": "복제본 B", "sub": "승격 후보", "icon": "database", "x": 920, "y": 470 },
+      { "id": "alert", "label": "지연 모니터", "sub": "replay lag", "icon": "bell", "x": 1180, "y": 330 }
+    ],
+    "edges": [
+      { "id": "e-app-write", "from": "app", "to": "primary", "label": "쓰기", "kind": "sync" },
+      { "id": "e-app-router", "from": "app", "to": "router", "label": "조회", "kind": "sync" },
+      { "id": "e-router-read", "from": "router", "to": "replica", "label": "읽기", "kind": "data" },
+      { "id": "e-repl-a", "from": "primary", "to": "replica", "label": "binlog", "kind": "async" },
+      { "id": "e-repl-b", "from": "primary", "to": "replica2", "label": "binlog", "kind": "async" },
+      { "id": "e-fallback", "from": "router", "to": "primary", "label": "원본 읽기", "kind": "async" },
+      { "id": "e-lag", "from": "replica", "to": "alert", "label": "lag", "kind": "async" },
+      { "id": "e-write-b", "from": "app", "to": "replica2", "label": "쓰기 전환", "kind": "sync" }
+    ]
+  },
+  "metrics": [
+    { "id": "lag", "label": "복제 지연", "unit": "ms", "format": "int", "max": 3000, "betterWhen": "lower" },
+    { "id": "p99", "label": "요청 p99", "unit": "ms", "format": "int", "max": 12000, "betterWhen": "lower" },
+    { "id": "rpo", "label": "손실 창", "unit": "s", "format": "float1", "max": 5, "betterWhen": "lower" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "읽기를 복제본으로 뺀다",
+      "shortTitle": "복제본 추가",
+      "subtitle": "가장 단순한 읽기 분산",
+      "narrative": "원본 한 대가 읽기까지 떠안고 있어서, 조회를 복제본으로 보냅니다. 원본은 커밋하면 binlog를 복제본에 흘려보내고, 복제본은 그걸 relay log에 적었다가 다시 적용합니다. 조회 응답이 빨라졌고, 복제 지연은 20ms입니다.",
+      "keyIdea": "읽기를 복제본으로 보내는 순간, 그 읽기는 20ms 전 과거를 본다.",
+      "learn": [
+        "MySQL 복제는 binlog를 relay log로 받아 다시 적용하는 구조다",
+        "정상 상태에서도 복제 지연은 0이 아니다"
+      ],
+      "nodes": { "app": "ok", "router": "active", "primary": "ok", "replica": "ok", "replica2": "idle", "alert": "idle" },
+      "edges": { "e-app-write": "ok", "e-app-router": "active", "e-router-read": "active", "e-repl-a": "ok", "e-repl-b": "idle", "e-fallback": "idle", "e-lag": "idle", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-app-write", "count": 1, "duration": 700, "label": "INSERT", "color": "ok" },
+        { "edge": "e-router-read", "count": 3, "duration": 1100, "label": "읽기", "color": "ok" },
+        { "edge": "e-repl-a", "count": 1, "duration": 2600, "label": "binlog", "color": "muted" }
+      ],
+      "metrics": { "lag": 20, "p99": 45, "rpo": 0.0 },
+      "highlights": ["replica"],
+      "callouts": [{ "node": "replica", "text": "20ms 늦은 사본", "tone": "accent" }],
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "title": "저장 직후 조회가 404",
+      "shortTitle": "내 쓰기 안 보임",
+      "subtitle": "Read-Your-Writes 위반",
+      "narrative": "주문을 저장하고 바로 상세 페이지를 엽니다. 쓰기는 원본으로 갔고 조회는 복제본으로 갔는데, 복제본은 아직 그 주문을 적용하지 못했습니다. 사용자에게는 방금 결제한 주문이 '없는 주문'으로 보입니다.",
+      "keyIdea": "Read-Your-Writes는 기능이 아니라 라우팅 규칙이 깨뜨린다.",
+      "learn": [
+        "쓰기 직후 읽기를 복제본으로 보내면 자기 쓰기를 못 볼 수 있다",
+        "복제본의 적용 지점과 조회에 보이는 지점은 같아야 한다"
+      ],
+      "nodes": { "app": "active", "router": "warn", "primary": "ok", "replica": "error", "replica2": "idle", "alert": "warn" },
+      "edges": { "e-app-write": "active", "e-app-router": "ok", "e-router-read": "active", "e-repl-a": "warn", "e-repl-b": "idle", "e-fallback": "idle", "e-lag": "active", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-app-write", "count": 1, "duration": 600, "label": "INSERT", "color": "ok" },
+        { "edge": "e-router-read", "count": 2, "duration": 900, "label": "SELECT", "color": "error" },
+        { "edge": "e-repl-a", "count": 1, "duration": 3400, "label": "binlog", "color": "warn" },
+        { "edge": "e-lag", "count": 1, "duration": 1500, "label": "2400ms", "color": "warn" }
+      ],
+      "metrics": { "lag": 2400, "p99": 60, "rpo": 0.0 },
+      "highlights": ["replica", "router"],
+      "callouts": [
+        { "node": "replica", "text": "아직 적용 전", "tone": "error" },
+        { "node": "app", "text": "방금 쓴 주문", "tone": "warn" }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "title": "읽기를 전부 원본으로 돌린다",
+      "shortTitle": "전부 원본",
+      "subtitle": "빠르지만 다른 문제",
+      "narrative": "일관성을 지키려고 모든 읽기를 원본으로 보냅니다. 404는 사라졌지만, 복제본은 놀고 원본이 다시 읽기와 쓰기를 함께 떠안습니다. 읽기 트래픽이 늘어난 이유로 복제본을 붙였는데, 그 이득이 그대로 사라졌습니다.",
+      "keyIdea": "일관성을 원본 한 대에서 사면 처리량과 가용성을 그 한 대에 도로 건다.",
+      "learn": [
+        "모든 읽기를 원본으로 보내면 복제를 붙인 이유가 없어진다",
+        "읽기를 '일관성이 필요한 것'과 '아니어도 되는 것'으로 나눠야 한다"
+      ],
+      "nodes": { "app": "ok", "router": "warn", "primary": "warn", "replica": "ok", "replica2": "idle", "alert": "ok" },
+      "edges": { "e-app-write": "active", "e-app-router": "ok", "e-router-read": "idle", "e-repl-a": "ok", "e-repl-b": "idle", "e-fallback": "active", "e-lag": "ok", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-fallback", "count": 4, "duration": 800, "label": "SELECT", "color": "accent" },
+        { "edge": "e-app-write", "count": 2, "duration": 600, "label": "쓰기", "color": "ok" },
+        { "edge": "e-repl-a", "count": 1, "duration": 3000, "label": "binlog", "color": "muted" }
+      ],
+      "metrics": { "lag": 2600, "p99": 240, "rpo": 0.0 },
+      "highlights": ["primary"],
+      "callouts": [{ "node": "primary", "text": "읽기까지 다시 몰림", "tone": "warn" }],
+      "dwell": 8000
+    },
+    {
+      "n": 4,
+      "title": "쓴 세션만 잠깐 원본으로",
+      "shortTitle": "세션 핀닝",
+      "subtitle": "시간으로 막는 방어",
+      "narrative": "쓰기를 한 세션은 1~2초 동안 읽기도 원본으로 보냅니다. 대부분의 404가 사라지고 원본 부하도 조금만 늘어납니다. 그런데 오늘 복제 지연은 1.8초까지 올라갔습니다. 핀닝 시간이 lag보다 짧아지는 순간, 404가 다시 돌아옵니다.",
+      "keyIdea": "시간으로 막는 방어는 복제 지연이 그 시간을 넘는 순간 무너진다.",
+      "learn": [
+        "쓰기 후 짧은 원본 고정은 간단하고 효과가 크다",
+        "핀닝 시간은 보장이 아니라 확률이다 — lag이 길면 그대로 깨진다"
+      ],
+      "nodes": { "app": "ok", "router": "active", "primary": "warn", "replica": "ok", "replica2": "idle", "alert": "warn" },
+      "edges": { "e-app-write": "ok", "e-app-router": "active", "e-router-read": "active", "e-repl-a": "warn", "e-repl-b": "idle", "e-fallback": "active", "e-lag": "active", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-app-router", "count": 3, "duration": 700, "label": "조회", "color": "ok" },
+        { "edge": "e-router-read", "count": 2, "duration": 900, "label": "읽기", "color": "ok" },
+        { "edge": "e-fallback", "count": 1, "duration": 700, "label": "고정", "color": "accent" },
+        { "edge": "e-repl-a", "count": 1, "duration": 3000, "label": "binlog", "color": "warn" }
+      ],
+      "metrics": { "lag": 1800, "p99": 95, "rpo": 0.0 },
+      "highlights": ["router", "primary"],
+      "callouts": [{ "node": "router", "text": "쓰기 후 1~2초 원본", "tone": "accent" }],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "title": "위치를 기다린다 — GTID와 LSN",
+      "shortTitle": "LSN 대기",
+      "subtitle": "시간이 아니라 위치",
+      "narrative": "쓰기 응답에 그 트랜잭션의 위치를 함께 돌려주고, 읽기 라우터는 복제본이 그 위치까지 적용했는지 확인한 뒤 보냅니다. MySQL이면 WAIT_FOR_EXECUTED_GTID_SET, PostgreSQL이면 pg_last_wal_replay_lsn 비교입니다. lag이 튀어도 읽기는 늦어질 뿐 틀리지 않습니다.",
+      "keyIdea": "기다릴 것은 시간이 아니라 그 쓰기의 위치다.",
+      "learn": [
+        "GTID 집합이나 LSN으로 '내 쓰기 이후'를 정확히 가리킬 수 있다",
+        "조건을 넘긴 복제본을 고르면 한 대가 밀려도 다른 대로 우회된다"
+      ],
+      "nodes": { "app": "ok", "router": "active", "primary": "ok", "replica": "active", "replica2": "idle", "alert": "ok" },
+      "edges": { "e-app-write": "active", "e-app-router": "active", "e-router-read": "active", "e-repl-a": "active", "e-repl-b": "idle", "e-fallback": "ok", "e-lag": "ok", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-app-write", "count": 1, "duration": 600, "label": "GTID 반환", "color": "accent" },
+        { "edge": "e-repl-a", "count": 1, "duration": 900, "label": "binlog", "color": "ok" },
+        { "edge": "e-router-read", "count": 3, "duration": 1400, "label": "LSN 확인", "color": "accent" }
+      ],
+      "metrics": { "lag": 40, "p99": 78, "rpo": 0.0 },
+      "highlights": ["router", "replica"],
+      "callouts": [{ "node": "router", "text": "위치 넘은 곳으로만", "tone": "accent" }],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "Semi-sync — ack를 받고 커밋한다",
+      "shortTitle": "Semi-sync",
+      "subtitle": "RPO 0을 사는 값",
+      "narrative": "읽기 문제를 위치로 풀었으니, 이제 쓰기 유실을 줄입니다. 원본은 binlog를 fsync하고 복제본 ack를 받은 뒤에야 스토리지 엔진 커밋과 응답을 합니다. AFTER_SYNC의 이 순서 덕분에, 성공 응답을 받은 트랜잭션은 최소 한 복제본의 relay log에 남습니다.",
+      "keyIdea": "AFTER_SYNC는 커밋 전에 ack를 기다린다 — 손실은 막고, 왕복은 문다.",
+      "learn": [
+        "MySQL semi-sync 기본은 wait_point=AFTER_SYNC, ack 대수 1이다",
+        "ack는 relay log 도착이라 적용·조회 가능과는 다르다"
+      ],
+      "nodes": { "app": "ok", "router": "ok", "primary": "active", "replica": "ok", "replica2": "active", "alert": "warn" },
+      "edges": { "e-app-write": "active", "e-app-router": "ok", "e-router-read": "ok", "e-repl-a": "active", "e-repl-b": "active", "e-fallback": "idle", "e-lag": "ok", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-app-write", "count": 1, "duration": 900, "label": "COMMIT", "color": "ok" },
+        { "edge": "e-repl-b", "count": 1, "duration": 800, "label": "ACK", "color": "accent", "direction": "reverse" },
+        { "edge": "e-repl-a", "count": 1, "duration": 1200, "label": "binlog", "color": "ok" }
+      ],
+      "metrics": { "lag": 15, "p99": 120, "rpo": 0.0 },
+      "highlights": ["primary", "replica2"],
+      "callouts": [{ "node": "primary", "text": "ACK 전엔 응답 없음", "tone": "accent" }],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "복제본이 끊기면 10초 뒤 강등",
+      "shortTitle": "10초 강등",
+      "subtitle": "semi-sync의 두 번째 얼굴",
+      "narrative": "새벽에 복제본 B가 네트워크에서 떨어집니다. 원본은 ack를 기다리며 커밋을 붙잡고, 요청 지연이 10초를 넘습니다. rpl_semi_sync_source_timeout 기본값이 10,000ms라 그 시간이 지나면 원본은 비동기로 강등되어 다시 빠르게 커밋합니다.",
+      "keyIdea": "10초가 지나면 손실 창이 다시 열린다 — 그 뒤의 커밋은 한 곳에만 있다.",
+      "learn": [
+        "semi-sync 타임아웃 기본값은 10초이고, 초과하면 비동기가 된다",
+        "정합성을 켜면 복제본 장애가 곧 쓰기 지연이 된다"
+      ],
+      "nodes": { "app": "warn", "router": "ok", "primary": "warn", "replica": "ok", "replica2": "error", "alert": "error" },
+      "edges": { "e-app-write": "warn", "e-app-router": "ok", "e-router-read": "ok", "e-repl-a": "ok", "e-repl-b": "error", "e-fallback": "idle", "e-lag": "ok", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-app-write", "count": 1, "duration": 6000, "label": "커밋 대기", "color": "warn" },
+        { "edge": "e-repl-b", "count": 1, "duration": 1200, "label": "ACK 없음", "color": "error", "direction": "reverse" },
+        { "edge": "e-repl-a", "count": 1, "duration": 1400, "label": "binlog", "color": "ok" }
+      ],
+      "metrics": { "lag": 12, "p99": 10400, "rpo": 0.0 },
+      "highlights": ["primary", "replica2"],
+      "callouts": [
+        { "node": "primary", "text": "10초 뒤 async 강등", "tone": "warn" },
+        { "node": "replica2", "text": "ack 안 옴", "tone": "error" }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 8,
+      "title": "원본이 죽은 밤",
+      "shortTitle": "페일오버",
+      "subtitle": "손실 창은 그날의 지연이었다",
+      "narrative": "강등된 지 3분 뒤 원본이 죽습니다. 가장 앞선 복제본 B가 승격되지만, async 구간에서 커밋된 1.4초는 어디에도 없습니다. RPO는 설정값이 아니라 그 순간의 복제 지연이었습니다. 승격 전에 옛 원본을 펜싱하지 않으면 두 원본이 같은 PK를 다르게 씁니다.",
+      "keyIdea": "페일오버의 RPO는 그날의 복제 지연이었다.",
+      "learn": [
+        "비동기 복제의 손실 창은 평소 lag과 같다",
+        "승격 전 펜싱이 없으면 split brain이 된다"
+      ],
+      "nodes": { "app": "warn", "router": "active", "primary": "error", "replica": "ok", "replica2": "active", "alert": "error" },
+      "edges": { "e-app-write": "error", "e-app-router": "ok", "e-router-read": "active", "e-repl-a": "warn", "e-repl-b": "error", "e-fallback": "error", "e-lag": "error", "e-write-b": "idle" },
+      "packets": [
+        { "edge": "e-fallback", "count": 1, "duration": 1800, "label": "실패", "color": "error" },
+        { "edge": "e-router-read", "count": 2, "duration": 1200, "label": "읽기", "color": "ok" },
+        { "edge": "e-repl-a", "count": 1, "duration": 1500, "label": "승격", "color": "warn" }
+      ],
+      "metrics": { "lag": 900, "p99": 1800, "rpo": 1.4 },
+      "highlights": ["replica2", "primary"],
+      "callouts": [
+        { "node": "replica2", "text": "가장 앞선 후보", "tone": "accent" },
+        { "node": "primary", "text": "옛 원본은 폐기", "tone": "error" }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 9,
+      "title": "남는 것 — 펜싱과 읽기 분리",
+      "shortTitle": "정리",
+      "subtitle": "두 문제를 따로 산다",
+      "narrative": "복제본 B가 원본이 되고, 옛 원본은 전원을 끊어 펜싱한 뒤 버립니다. 쓰기는 semi-sync로 손실을 막고, 읽기는 위치를 기다려 일관성을 삽니다. 남는 대가는 여전히 있습니다 — 커밋마다 왕복 1회, 그리고 복제본이 하나뿐이면 그 장애가 곧 쓰기 정지입니다.",
+      "keyIdea": "정합성은 ack와 펜싱으로, 읽기 일관성은 위치로 산다. 둘은 다른 문제다.",
+      "learn": [
+        "쓰기 유실과 읽기 일관성은 서로 다른 장치로 막는다",
+        "semi-sync + 읽기 위치 대기는 공짜가 아니라 지연과 가용성을 낸다"
+      ],
+      "nodes": { "app": "ok", "router": "ok", "primary": "idle", "replica": "active", "replica2": "ok", "alert": "ok" },
+      "edges": { "e-app-write": "error", "e-app-router": "active", "e-router-read": "active", "e-repl-a": "active", "e-repl-b": "ok", "e-fallback": "idle", "e-lag": "active", "e-write-b": "active" },
+      "packets": [
+        { "edge": "e-write-b", "count": 1, "duration": 800, "label": "INSERT", "color": "ok" },
+        { "edge": "e-repl-b", "count": 1, "duration": 700, "label": "ACK", "color": "accent", "direction": "reverse" },
+        { "edge": "e-router-read", "count": 3, "duration": 900, "label": "LSN 확인", "color": "ok" }
+      ],
+      "metrics": { "lag": 25, "p99": 130, "rpo": 0.0 },
+      "highlights": ["replica2", "router"],
+      "callouts": [{ "node": "replica2", "text": "이제 원본", "tone": "accent" }],
+      "dwell": 8500
+    }
+  ]
+}

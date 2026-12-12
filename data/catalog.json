@@ -252,6 +252,14 @@
           "level": "advanced",
           "minutes": 15,
           "path": "data/lessons/shard-key-resharding.json"
+        },
+        {
+          "id": "replication-lag-read-your-writes",
+          "title": "복제본이 낡은 데이터를 줄 때",
+          "subtitle": "Read-Your-Writes · Semi-sync · 페일오버 손실 창",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/replication-lag-read-your-writes.json"
         }
       ]
     },

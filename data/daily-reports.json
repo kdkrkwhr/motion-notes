@@ -1,8 +1,28 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~30일차",
-  "updated": "2026-12-12",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~31일차",
+  "updated": "2026-12-13",
   "reports": [
+    {
+      "day": 31,
+      "date": "2026-12-13",
+      "title": "DB 복제와 복제 지연 · Read-Your-Writes·Semi-sync·페일오버 손실 창",
+      "subtitle": "binlog·relay log·GTID/LSN 대기·AFTER_SYNC·10초 강등·RPO·STONITH",
+      "topic": "DB 복제와 복제 지연(Read-Your-Writes·Semi-sync·페일오버 손실 창)",
+      "summary": [
+        "복제본은 같은 데이터가 아니라 '지연을 가진 사본'이라, 쓰기는 원본·읽기는 복제본으로 가는 순간 Read-Your-Writes가 깨지고 replica마다 lag이 다르면 새로고침할 때 값이 왔다갔다하는 Monotonic Reads 위반이 생김",
+        "MySQL `Seconds_Behind_Source`는 이벤트 타임스탬프 기반이라 0으로 보이거나 튀므로 pt-heartbeat 하트비트로 재고, PostgreSQL은 `pg_stat_replication`의 write/flush/replay lag을 나눠 네트워크·디스크·적용 병목을 구분",
+        "해법은 시간이 아니라 위치 — 쓰기 응답에 GTID/LSN을 실어 MySQL `WAIT_FOR_EXECUTED_GTID_SET(gtid, timeout)`·`SOURCE_POS_WAIT`, PG `pg_last_wal_replay_lsn() >= lsn` 비교로 조건을 넘긴 replica를 고르고, 세션 핀닝은 Monotonic Reads만 막으며, Aurora `aurora_replica_read_consistency`(기본 eventual/session/global)·MongoDB causal session(`readConcern.afterClusterTime`, oplog가 그 시각까지 도달할 때까지 대기)이 엔진 차원 구현",
+        "MySQL semi-sync는 `wait_point` 기본 AFTER_SYNC(AFTER_COMMIT은 다른 클라이언트가 커밋을 먼저 보고 장애 시 유실)·`wait_for_replica_count` 기본 1·`timeout` 기본 10000ms로 ack 없으면 비동기 강등이며 ack는 relay log 도착일 뿐 적용이 아니라 읽기 일관성과 별개이고, PG는 `synchronous_commit` on(기본)/remote_write/remote_apply/local/off 5단계에 `ANY n` 쿼럼·동기 standby 전멸 시 커밋 정지·hot standby `max_standby_streaming_delay` 30초 조회 취소",
+        "페일오버 RPO는 평소 lag만큼(비동기)이고 승격은 펜싱(STONITH·super_read_only) → 가장 앞선 LSN/GTID 후보 → 라우팅 전환 → errant transaction 제거 순서이며, 펜싱 없는 승격은 auto_increment가 충돌하는 split brain"
+      ],
+      "questions": [
+        "읽기 복제본을 붙인 뒤로 '글을 쓰면 상세 페이지가 404'가 간헐적으로 납니다. 원인과 해결을 설명해 보세요.",
+        "Semi-sync를 켜면 장애 시 데이터 손실이 없다고 들었습니다. 정말 그런가요? 대가는 무엇인가요?"
+      ],
+      "html": "reports/day-31.html",
+      "lessonId": "replication-lag-read-your-writes"
+    },
     {
       "day": 30,
       "date": "2026-12-12",
