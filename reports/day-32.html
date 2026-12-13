@@ -383,7 +383,7 @@ SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;</code></pre>
 <pre><code>-- 진행 위치는 DB에 저장한다 (재시작 가능하게)
 SELECT COALESCE(max(last_id), 0) FROM backfill_progress WHERE job = 'orders.status_v2';
 
--- 배치 하나: 마지막 id 다음부터 1,000건
+-- 배치 하나: 마지막 id 다음부터 1,000건 (PostgreSQL 문법, MySQL은 UPDATE ... JOIN 파생 테이블로 같은 모양)
 WITH batch AS (
   SELECT id FROM orders
    WHERE id &gt; :last_id
