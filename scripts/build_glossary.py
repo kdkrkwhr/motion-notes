@@ -972,6 +972,70 @@ atlas += [
      [(RP, 8)], ["errant GTID", "고아 트랜잭션"]),
 ]
 
+OD = "online-ddl-expand-contract"
+atlas += [
+    ("Online DDL", "서비스가 도는 동안 테이블 구조를 바꾸는 MySQL 8.0의 변경 방식.",
+     "ALGORITHM(INSTANT·INPLACE·COPY)과 LOCK(NONE·SHARED·EXCLUSIVE)으로 무엇을 허용할지 정한다. 'Online'은 무중단이 아니라 '대부분의 시간 동안 DML 허용'이고, 정의를 커밋하는 순간에는 짧은 배타 락이 필요하다.",
+     [(OD, 1), (OD, 4)], ["online ddl", "온라인 DDL"]),
+    ("ALGORITHM=INSTANT", "테이블을 다시 만들지 않고 데이터 사전만 고치는 MySQL의 즉시 변경.",
+     "컬럼 추가는 8.0.12부터 기본이고 위치 지정과 컬럼 삭제는 8.0.29부터다. 행 수와 무관하게 끝나지만 ROW_FORMAT=COMPRESSED·FULLTEXT 인덱스·임시 테이블에는 쓸 수 없고, 행 버전 64개를 넘으면 거부된다.",
+     [(OD, 6)], ["instant ddl", "인스턴트 DDL", "즉시 DDL"]),
+    ("ALGORITHM=COPY", "새 테이블을 만들어 데이터를 통째로 복사하는 가장 느린 변경 방식.",
+     "복사하는 동안 동시 DML을 허용하지 않아 사실상 다운타임이다. ALGORITHM을 지정하지 않으면 지원되지 않는 변경에서 MySQL이 조용히 이 방식으로 내려간다.",
+     [(OD, 3)], ["copy algorithm", "테이블 재작성"]),
+    ("LOCK=NONE", "DDL이 도는 동안 동시 읽기와 쓰기를 모두 허용하겠다는 MySQL 옵션.",
+     "INPLACE와 함께 인덱스 빌드에 쓰인다. 빌드 중 들어온 DML은 임시 로그에 쌓였다가 마지막에 적용되므로, 그 마지막 구간에서는 짧은 락이 필요하다.",
+     [(OD, 4)], ["lock none", "동시 DML 허용"]),
+    ("메타데이터 락 (MDL)", "테이블 정의를 보호하려고 MySQL이 잡는 락. 트랜잭션이 끝날 때까지 유지된다.",
+     "읽기·쓰기는 공유 락을 잡고 DDL은 배타 락을 요청한다. 배타 요청이 대기 중이면 뒤에 오는 조회까지 줄을 서서, 아무것도 안 바뀐 테이블이 얼어붙는다.",
+     [(OD, 2)], ["metadata lock", "MDL", "메타데이터 잠금"]),
+    ("lock_wait_timeout", "MySQL이 메타데이터 락을 기다리는 최대 시간. 기본 31536000초(1년).",
+     "사실상 무한이라 DDL은 실패하지 않고 매달린다. INSTANT처럼 즉시 끝나는 변경에도 정의를 커밋하는 순간에는 같은 대기가 적용된다. DDL 세션에서는 몇 초로 줄여 빨리 포기하게 만든다.",
+     [(OD, 2)], ["lock wait timeout", "락 대기 시간"]),
+    ("innodb_online_alter_log_max_size", "온라인 DDL 중 들어온 동시 DML을 기록하는 임시 로그의 상한. 기본 128MB.",
+     "인덱스 빌드가 길어 이 한도를 넘으면 ERROR 1799로 DDL이 통째로 롤백되고, 커밋되지 않은 동시 DML도 함께 되돌아간다.",
+     [(OD, 4)], ["online alter log", "임시 로그 한도"]),
+    ("행 버전 (Row Version)", "INSTANT로 컬럼을 추가·삭제한 뒤 행이 어느 시점 정의로 쓰였는지 표시하는 값.",
+     "테이블당 최대 64개라 그 횟수를 넘으면 재작성이 필요해진다. 현재 개수는 INFORMATION_SCHEMA.INNODB_TABLES.TOTAL_ROW_VERSIONS로 확인한다.",
+     [(OD, 6)], ["row version", "TOTAL_ROW_VERSIONS"]),
+    ("ACCESS EXCLUSIVE", "PostgreSQL에서 읽기까지 모두 막는 가장 강한 테이블 락.",
+     "ALTER TABLE의 대부분 형태와 SET NOT NULL이 이 락을 잡는다. 락을 기다리는 동안에도 뒤의 모든 쿼리가 멈추므로, 트랜잭션은 짧게 끊고 lock_timeout을 두는 쪽이 안전하다.",
+     [(OD, 2)], ["access exclusive lock", "배타 락"]),
+    ("lock_timeout", "PostgreSQL이 락을 기다리는 최대 시간. 기본 0(무제한).",
+     "마이그레이션 세션에서는 3~5초로 잡고 실패하면 다시 시도하는 패턴을 쓴다. 문장이 취소되는 순간 대기열에서 빠져 뒤의 트래픽이 흐른다. 단 CREATE INDEX CONCURRENTLY는 대기 자체가 트래픽을 막지 않으므로 0으로 둔다.",
+     [(OD, 2), (OD, 5)], ["lock timeout", "락 타임아웃"]),
+    ("NOT VALID / VALIDATE CONSTRAINT", "제약을 스캔 없이 먼저 걸고 나중에 검증하는 PostgreSQL의 2단계 패턴.",
+     "ADD CONSTRAINT ... NOT VALID는 기존 행 검사를 건너뛰고, VALIDATE CONSTRAINT는 SHARE UPDATE EXCLUSIVE로 읽기·쓰기를 막지 않으며 검사한다. 그래서 SET NOT NULL 같은 작업을 서비스 중단 없이 끝낼 수 있다.",
+     [(OD, 5)], ["not valid", "validate constraint", "제약 검증"]),
+    ("CREATE INDEX CONCURRENTLY", "쓰기를 막지 않고 인덱스를 만드는 PostgreSQL 문장.",
+     "테이블을 두 번 스캔하고 기존 트랜잭션을 기다리므로 더 오래 걸리지만, SHARE UPDATE EXCLUSIVE만 잡아 읽기·쓰기가 계속된다.",
+     [(OD, 4)], ["concurrently", "동시 인덱스 생성"]),
+    ("INVALID 인덱스", "실패하거나 취소된 CREATE INDEX CONCURRENTLY가 남기는 무효 인덱스.",
+     "조회에는 쓰이지 않지만 쓰기 부하는 계속 받는다. DROP INDEX CONCURRENTLY로 지우고 다시 만들되, IF NOT EXISTS를 쓰면 이 인덱스를 보고 조용히 건너뛰어 성공한 것처럼 보인다.",
+     [(OD, 4)], ["invalid index", "무효 인덱스"]),
+    ("섀도 테이블", "새 스키마로 만든 빈 사본에 데이터를 옮겨 담는 온라인 스키마 변경 도구의 작업 공간.",
+     "청크로 복사하는 동안의 변경을 트리거나 binlog로 따라 붙인 뒤 RENAME으로 원자적 스왑한다. 스왑 순간에는 여전히 짧은 락이 필요하다.",
+     [(OD, 4)], ["shadow table", "고스트 테이블"]),
+    ("gh-ost", "GitHub가 만든 무중단 스키마 변경 도구. binlog를 읽어 섀도 테이블을 따라 붙인다.",
+     "원본에 트리거를 걸지 않아 부하가 적다. binlog_format=ROW가 필요하고 외래키는 지원하지 않으며, --chunk-size 1000·--max-lag-millis 1500이 기본이다.",
+     [(OD, 4)], ["ghost", "github gh-ost"]),
+    ("pt-online-schema-change", "Percona Toolkit의 무중단 스키마 변경 도구. 원본 테이블에 트리거를 걸어 변경을 따라 붙인다.",
+     "트리거 때문에 원본 쓰기가 두 배가 된다. --chunk-time 0.5초로 청크를 조절하고 --max-lag 1초·--max-load Threads_running=25로 스스로 멈추며, --critical-load 50이면 중단한다.",
+     [(OD, 4)], ["pt-osc", "percona online schema change"]),
+    ("Expand-Contract", "스키마 변경을 확장과 축소 두 국면으로 나눠 무중단으로 배포하는 패턴.",
+     "확장(새 컬럼 추가) → 이중 쓰기 → 백필 → 읽기 전환 → 구 쓰기 제거 → 구 컬럼 삭제 순서로 가고, 단계마다 되돌릴 지점이 남는다. 스키마·코드·데이터를 한 배포에 넣지 않는 것이 핵심이다.",
+     [(OD, 6), (OD, 8)], ["expand contract", "확장-축소 패턴", "병렬 변경"]),
+    ("백필 (Backfill)", "새 컬럼이나 새 테이블에 기존 데이터를 채워 넣는 작업.",
+     "키셋으로 1,000~5,000건씩 잘라 배치로 커밋하고, 배치 사이에 복제 지연을 보며 속도를 줄인다. 이미 채운 행은 건너뛰게 만들어 재실행이 안전해야 한다.",
+     [(OD, 7)], ["backfill", "데이터 채우기"]),
+    ("이중 쓰기 (Dual Write)", "전환 기간에 구 컬럼과 신 컬럼에 같은 값을 함께 쓰는 방식.",
+     "구 버전과 새 버전 코드가 동시에 돌아도 데이터가 맞게 만든다. 백필이 이 상태에서 무조건 덮어쓰면 사용자가 방금 바꾼 값을 옛 값으로 되돌릴 수 있어, 비어 있는 행만 채우는 조건이 필요하다.",
+     [(OD, 6), (OD, 7)], ["dual write", "양쪽 쓰기"]),
+    ("컷오버 (Cutover)", "섀도 테이블과 원본을 RENAME으로 맞바꾸거나 읽기 경로를 새 쪽으로 넘기는 전환 순간.",
+     "RENAME은 원자적이지만 짧은 배타 락이 필요해, 긴 트랜잭션이 있으면 그 자리에서 멈춘다. 그래서 컷오버 전에 열린 트랜잭션을 정리하는 절차가 붙는다.",
+     [(OD, 5), (OD, 8)], ["cut over", "테이블 스왑", "전환"]),
+]
+
 by_term = {term["term"].strip().casefold(): term for term in T}
 for name, short, detail, refs, aliases in atlas:
     key = name.strip().casefold()
@@ -990,7 +1054,7 @@ atlas += [('gRPC', 'HTTP/2 위에 스키마 기반 RPC를 얹은 통신 방식',
            '호출 하나가 HTTP/2 스트림 하나이고, 경로는 /패키지.서비스/메서드로 고정된다. 결과는 본문이 아니라 트레일러로 온다.',
            [(GG, 2), (GG, 9)], ['grpc'])]
 
-doc = {"version": 1, "updated": "2026-12-13", "terms": T}
+doc = {"version": 1, "updated": "2026-12-14", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)

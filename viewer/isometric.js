@@ -256,6 +256,16 @@ const storyboards={
   ["app primary replica2 / replica","10초 동안 커밋이 멈추고 그 뒤 async로"],
   ["app replica2 / primary replica","가장 앞선 복제본이 승격, 1.4초는 사라졌다"],
   ["app router replica2 / replica","펜싱 뒤 승격, 읽기는 위치로 확인"]
+ ]},
+ "online-ddl-expand-contract":{accent:"#c8b6ff",shots:[
+  ["ddl db / app shadow","3,000행이면 ALTER는 그냥 문장 하나"],
+  ["ddl db / app replica","X 락을 기다리는 동안 조회도 함께 멈춘다"],
+  ["ddl / app db","알고리즘 미지정 → COPY로 45분 재작성"],
+  ["ddl db shadow / app mon","섀도 테이블에 1,000건씩 복사하며 따라 붙인다"],
+  ["ddl shadow / db","RENAME 스왑에도 X 락, 값 변환은 별도"],
+  ["app db / ddl shadow","INSTANT로 컬럼 추가, 구·신 컬럼에 같이 쓴다"],
+  ["job db / app repl","1,000건 배치 · lag 넘으면 sleep"],
+  ["app db / ddl job","읽기 전환 → 검증 → 구 컬럼 DROP"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1214,6 +1224,7 @@ const ART_OVERRIDE = {
  "elasticsearch":{"writer":"server","viewer":"person","db":"database","search":"search","lookup":"search","buffer":"tray","segments":"index","analyzer":"worker","tokens":"extract","postings":"table","docs":"fileShelf","rank":"ranking"},
  "debezium":{"db":"database","binlog":"log","cdc":"collector","topic":"log","sink":"worker","index":"index","offset":"tag"},
 
+ "online-ddl-expand-contract":{"ddl":"console","app":"server","db":"database","shadow":"replica","job":"worker","repl":"replica","mon":"monitor"},
  "opentelemetry":{"shopper":"user","collector":"collector","backend":"log","monitor":"monitor","spans":"document","waterfall":"monitor","pay":"server","inventory":"server"},
  "cloudfront":{"viewer":"user","other":"person","edge":"cache","key":"tag","origin":"server","deploy":"document"},
  "websocket":{"alice":"person","bob":"person","other":"person","relay":"broker","history":"log","gateway-a":"gateway","gateway-b":"gateway"},

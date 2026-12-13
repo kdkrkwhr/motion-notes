@@ -260,6 +260,14 @@
           "level": "advanced",
           "minutes": 15,
           "path": "data/lessons/replication-lag-read-your-writes.json"
+        },
+        {
+          "id": "online-ddl-expand-contract",
+          "title": "DDL 하나로 서비스가 멈출 때",
+          "subtitle": "Online DDL · MDL 대기열 · Expand-Contract · 키셋 백필",
+          "level": "advanced",
+          "minutes": 14,
+          "path": "data/lessons/online-ddl-expand-contract.json"
         }
       ]
     },

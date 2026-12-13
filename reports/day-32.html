@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/14 (32일차) · 무중단 스키마 마이그레이션과 데이터 백필 — Online DDL·Expand-Contract</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 14px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/14 · 32일차 백엔드 핵심 리포트</span>
+    <h1>무중단 스키마 마이그레이션과 데이터 백필 — Online DDL · Expand-Contract</h1>
+    <p>DDL이 느린 게 문제가 아닙니다. <strong>DDL이 락을 기다리는 동안 뒤의 모든 쿼리가 줄을 서는 것</strong>이 장애입니다. 1억 건 테이블의 컬럼 하나, 인덱스 하나를 무중단으로 붙이고 값을 채우는 절차를 순서대로 봅니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p><strong>스키마 변경은 코드 배포와 다른 종류의 작업입니다.</strong> 코드는 새 버전을 띄우고 구 버전을 내리면 끝이지만, 스키마 변경은 ①이미 데이터가 있는 테이블에 ②락을 잡고 ③되돌리는 데 데이터가 필요한 일입니다. 오늘은 이 셋을 각각 다루는 도구 — MySQL의 <code>ALGORITHM</code>, PostgreSQL의 락 레벨과 <code>CONCURRENTLY</code>, 섀도 테이블 도구, 그리고 앱과 스키마를 따로 움직이는 <strong>Expand-Contract</strong> — 를 한 줄로 꿰어 봅니다.</p>
+    <div class="callout">
+      <strong>면접에서 이 주제가 나오는 이유:</strong> "DDL 어떻게 하세요?"라는 질문에 <em>새벽에 돌립니다</em>로 끝나면 주니어입니다. 깊이는 <strong>어느 락이 / 누구를 / 얼마나 오래 막는지</strong>를 말하고, <strong>되돌리는 지점</strong>을 단계별로 제시할 수 있는지에서 갈립니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 왜 DDL이 장애가 되는가 — 세 개의 층</h2>
+    <p>장애가 나는 지점은 세 층입니다. 이걸 분리해서 보면 오늘 나머지 내용이 전부 이 세 층의 대응책이 됩니다.</p>
+    <table>
+      <thead>
+        <tr><th>층</th><th>무엇이 문제인가</th><th>대표 증상</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>락</strong></td><td>DDL은 테이블 정의를 바꾸려고 <strong>배타 락</strong>을 요청한다. 그 락을 기다리는 동안 <strong>뒤에 오는 모든 쿼리</strong>가 줄을 선다</td><td>아직 아무것도 안 바뀐 테이블의 단순 조회가 멈춤</td></tr>
+        <tr><td><strong>시간</strong></td><td>테이블을 다시 만들어야 하는 변경은 <strong>행 수에 비례</strong>한다. 1억 건이면 시간 단위</td><td>배포 창을 넘기고, 롤백도 또 그만큼 걸림</td></tr>
+        <tr><td><strong>데이터</strong></td><td>새 컬럼·새 타입은 <strong>기존 행을 채우는 일</strong>이 따로 필요하다</td><td>컬럼은 생겼는데 값이 NULL이라 기능이 깨짐</td></tr>
+      </tbody>
+    </table>
+
+    <h3>MySQL: 메타데이터 락(MDL) 대기열</h3>
+    <p>MySQL은 테이블 <strong>정의</strong>를 메타데이터 락으로 보호합니다. 읽고 쓰는 문장은 공유 락(S)을 잡고, 그 락은 <strong>문장이 끝나도 트랜잭션이 끝날 때까지</strong> 유지됩니다. DDL은 배타 락(X)이 필요합니다. 실제 재현은 이렇게 됩니다.</p>
+<pre><code>-- 세션 1: 트랜잭션을 열고 한 번 읽는다 (커밋은 안 함)
+BEGIN;
+SELECT * FROM orders WHERE id = 1;
+
+-- 세션 2: 컬럼 추가 (배포가 하려던 일)
+ALTER TABLE orders ADD COLUMN status_v2 TINYINT NULL, ALGORITHM=INSTANT;
+
+-- 세션 3: 그냥 조회 — 여기서 멈춘다
+SELECT * FROM orders WHERE id = 2;</code></pre>
+    <p>세션 2는 세션 1이 커밋할 때까지 기다립니다. 문제는 세션 3입니다. 세션 3은 S 락만 달랑 요청하는데, <strong>대기 중인 X 요청이 앞에 있으면 뒤로 줄을 섭니다.</strong> MySQL은 대기 중인 쓰기 요청에 우선권을 주기 때문입니다. 그래서 테이블은 <strong>아무것도 안 바뀐 채로 얼어붙습니다.</strong></p>
+    <div class="callout red">
+      <strong>대기 상한은 <code>lock_wait_timeout</code>이고 기본값이 <span class="num">31,536,000초</span> — 1년입니다.</strong> 사실상 무한입니다. 그래서 DDL은 "실패"하지 않고 매달려 있고, 애플리케이션이 먼저 타임아웃으로 죽습니다. 그리고 이 대기 상한은 <strong>INSTANT처럼 즉시 끝나는 변경에도 똑같이 적용</strong>됩니다. 정의를 커밋하는 순간에는 X 락이 필요하기 때문입니다.
+    </div>
+    <p>범인인 세션 1은 <code>Processlist</code>에서 <strong><code>Sleep</code></strong>으로 보입니다. 쿼리를 실행 중이 아니라 커밋을 안 하고 놀고 있기 때문입니다. 자동 커밋을 끈 커넥션, <code>BEGIN</code>만 열어 둔 배치, 커넥션을 오래 잡는 ORM 세션이 여기에 해당합니다. <strong>장애의 절반은 이 Sleep 한 줄에서 시작합니다.</strong></p>
+
+    <h3>PostgreSQL: ACCESS EXCLUSIVE, 더 단순하고 더 무겁다</h3>
+    <p>PostgreSQL의 <code>ALTER TABLE</code>은 기본적으로 <strong><code>ACCESS EXCLUSIVE</code></strong>를 잡습니다. 이 락은 <strong>SELECT까지</strong> 막습니다. 즉 "DDL이 도는 동안"이 아니라 <strong>"DDL이 락을 기다리는 동안"</strong>에도 뒤의 모든 쿼리가 멈춥니다. 그리고 <code>lock_timeout</code>의 기본값은 <strong>0, 무제한</strong>입니다. MySQL과 똑같은 얼음 상태가 만들어지고, 여기서는 <code>SELECT</code>가 원인이 되기도 합니다.</p>
+    <div class="two">
+      <div class="bad">
+        <b>느낌으로 하는 DDL</b>
+        배포 파이프라인이 그냥 <code>ALTER TABLE</code>을 던진다. 트래픽이 적은 시간을 기도한다. 실패하면 아무도 모른다.
+      </div>
+      <div class="good">
+        <b>설계된 DDL</b>
+        필요한 락을 미리 안다. 짧게 실패하고 다시 시도한다. 긴 트랜잭션을 먼저 정리한다. 데이터는 앱 배포와 분리해 채운다.
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. MySQL 8.0 Online DDL — ALGORITHM과 LOCK</h2>
+    <p>MySQL은 <code>ALTER TABLE</code>에 두 개의 손잡이를 붙였습니다. <strong>어떻게 바꿀지</strong>(<code>ALGORITHM</code>)와 <strong>무엇을 허용할지</strong>(<code>LOCK</code>)입니다.</p>
+    <table>
+      <thead>
+        <tr><th><code>ALGORITHM</code></th><th>실제로 하는 일</th><th>테이블 재작성</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>INSTANT</code></td><td>데이터 사전(메타데이터)만 바꾼다. 행은 손대지 않고 <strong>행 버전</strong>만 올린다</td><td>없음 — 행 수와 무관하게 즉시</td></tr>
+        <tr><td><code>INPLACE</code></td><td>내부적으로 다시 만들되, 동시 DML을 허용할 수 있다</td><td>동작에 따라 다름</td></tr>
+        <tr><td><code>COPY</code></td><td>새 테이블을 만들어 통째로 복사한 뒤 교체</td><td>항상 (가장 오래 걸림)</td></tr>
+      </tbody>
+    </table>
+    <p><code>LOCK</code>은 <code>NONE</code>(동시 읽기·쓰기 허용), <code>SHARED</code>(읽기만), <code>EXCLUSIVE</code>(아무것도 못 함)입니다. <code>COPY</code>는 <code>LOCK=NONE</code>과 함께 쓸 수 없습니다.</p>
+    <table>
+      <thead>
+        <tr><th>변경</th><th>알고리즘</th><th>동시 DML</th><th>메모</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>컬럼 추가</td><td><code>INSTANT</code> (8.0.12+ 기본)</td><td>예</td><td>위치 지정(<code>FIRST</code>/<code>AFTER</code>)은 <strong>8.0.29+</strong></td></tr>
+        <tr><td>컬럼 삭제</td><td><code>INSTANT</code> (8.0.29+ 기본)</td><td>예</td><td>8.0.28 이하에서는 재작성</td></tr>
+        <tr><td>컬럼 타입 변경</td><td>대부분 <code>COPY</code></td><td>아니오</td><td><code>VARCHAR</code> 길이만 늘리는 경우 등은 <code>INPLACE</code></td></tr>
+        <tr><td>보조 인덱스 추가</td><td><code>INPLACE</code>, <code>LOCK=NONE</code></td><td>예</td><td>빌드 중 DML을 임시 로그에 기록</td></tr>
+        <tr><td>컬럼 순서 변경</td><td><code>INPLACE</code></td><td>예</td><td>테이블 재작성</td></tr>
+        <tr><td>외래키 추가</td><td><code>INPLACE</code></td><td>예</td><td><code>foreign_key_checks=0</code> 필요</td></tr>
+      </tbody>
+    </table>
+
+    <h3>INSTANT에도 조건이 있다 — 64개의 행 버전</h3>
+    <ul>
+      <li><code>INSTANT</code>는 행마다 <strong>행 버전(row version)</strong>을 찍어서 "이 행은 컬럼이 추가되기 전에 쓰였다"를 구분합니다. 이 버전은 테이블당 <strong>최대 <span class="num">64개</span></strong>입니다. 넘으면 <code>ERROR 4092 ... Maximum row versions reached</code>로 거부되고, 재작성이 필요합니다. 현재 개수는 <code>INFORMATION_SCHEMA.INNODB_TABLES.TOTAL_ROW_VERSIONS</code>로 봅니다.</li>
+      <li><code>ROW_FORMAT=COMPRESSED</code> 테이블, <strong><code>FULLTEXT</code> 인덱스가 있는 테이블</strong>, 임시 테이블에는 <code>INSTANT</code>를 쓸 수 없습니다.</li>
+      <li>컬럼 수가 내부 표현 기준 <strong>1,022개</strong>를 넘으면 안 됩니다.</li>
+      <li>행 크기 검사에 걸리면 <code>ERROR 4092 ... max possible row size</code>로 거부됩니다.</li>
+    </ul>
+    <div class="callout red">
+      <strong>가장 위험한 건 "조용한 강등"입니다.</strong> <code>ALGORITHM</code>을 <u>적지 않으면</u> MySQL이 지원하지 않는 경우 알아서 <code>INPLACE</code>/<code>COPY</code>로 내려가서, <strong>즉시 끝날 줄 알았던 DDL이 40분짜리 재작성</strong>이 됩니다. 반대로 <code>ALGORITHM=INSTANT</code>를 <u>적으면</u> 안 될 때 에러로 멈춥니다. 배포 파이프라인에는 항상 알고리즘을 적으세요.
+    </div>
+
+    <h3>"온라인" 인덱스 빌드의 진짜 비용</h3>
+    <p><code>ALGORITHM=INPLACE, LOCK=NONE</code>으로 인덱스를 만들면 DML은 계속 통과합니다. 대신 빌드 중에 들어온 INSERT/UPDATE/DELETE를 <strong>임시 로그에 쌓아 두었다가 마지막에 한꺼번에 적용</strong>합니다. 이 로그의 상한이 <code>innodb_online_alter_log_max_size</code>, 기본 <strong>128MB</strong>입니다.</p>
+<pre><code>ERROR 1799 (HY000): Creating index 'idx_x' required more than
+'innodb_online_alter_log_max_size' bytes of modification log.</code></pre>
+    <p>쓰기가 많은 테이블에서 빌드가 길어지면 이 에러로 <strong>DDL이 통째로 롤백</strong>됩니다(아직 커밋 안 된 동시 DML도 함께). 그리고 로그를 적용하는 <strong>마지막 구간에는 잠깐 X 락이 필요</strong>합니다. 그래서 "Online DDL"은 "무중단"이 아니라 <strong>"대부분의 시간 동안 DML 허용"</strong>입니다. 동시 DML이 새 제약을 어기면(예: 유니크 인덱스 빌드 중 중복 값 INSERT) 마지막 적용 단계에서 실패하는 것도 같은 이유입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>4. PostgreSQL — 락 레벨을 외우면 패턴이 보인다</h2>
+    <p>PostgreSQL은 문장마다 잡는 락이 다르고, <strong>어떤 락이 무엇을 막는지</strong>가 곧 안전한 패턴의 재료입니다.</p>
+    <table>
+      <thead>
+        <tr><th>문장</th><th>잡는 락</th><th>같이 막히는 것</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>ALTER TABLE</code> (대부분의 형태)</td><td><code>ACCESS EXCLUSIVE</code></td><td>읽기·쓰기 전부</td></tr>
+        <tr><td><code>SET NOT NULL</code></td><td><code>ACCESS EXCLUSIVE</code> + 전체 스캔</td><td>읽기·쓰기 전부</td></tr>
+        <tr><td><code>CREATE INDEX</code> (기본)</td><td><code>SHARE</code></td><td>쓰기만 (빌드 내내)</td></tr>
+        <tr><td><code>CREATE INDEX CONCURRENTLY</code></td><td><code>SHARE UPDATE EXCLUSIVE</code></td><td>다른 DDL·VACUUM만</td></tr>
+        <tr><td><code>VALIDATE CONSTRAINT</code></td><td><code>SHARE UPDATE EXCLUSIVE</code></td><td>다른 DDL·VACUUM만</td></tr>
+        <tr><td><code>ADD FOREIGN KEY</code></td><td><code>SHARE ROW EXCLUSIVE</code> (양쪽 테이블)</td><td>양쪽 쓰기</td></tr>
+      </tbody>
+    </table>
+
+    <h3>① lock_timeout + 재시도 — "실패를 설계한다"</h3>
+    <p>기본값 <code>lock_timeout=0</code>은 무한 대기입니다. 마이그레이션 세션에서는 짧게 잡고, 못 잡으면 <strong>포기하고 나중에 다시</strong> 하는 쪽이 훨씬 안전합니다. 문장이 취소되는 순간 대기열에서 빠지고, 뒤에 쌓여 있던 요청이 흐릅니다.</p>
+<pre><code>SET lock_timeout = '3s';
+ALTER TABLE orders ADD COLUMN status_v2 smallint;
+
+-- 3초 안에 락을 못 잡으면:
+-- ERROR:  canceling statement due to lock timeout
+-- → 5초 뒤 같은 문장을 다시 시도한다 (마이그레이션 러너가 재시도 루프를 돌린다)</code></pre>
+    <div class="callout">
+      <strong>왜 이게 정답인가:</strong> DDL을 <em>성공시키는 것</em>보다 <em>트래픽을 막지 않는 것</em>이 우선이기 때문입니다. 재시도는 몇 번이든 할 수 있지만, 30초 멈춘 서비스는 되돌아오지 않습니다.
+    </div>
+
+    <h3>② 컬럼 추가는 PG 11+에서 공짜</h3>
+    <p>PostgreSQL 11부터 <strong>상수 기본값</strong>을 가진 컬럼 추가는 테이블을 다시 쓰지 않습니다. 기본값을 <strong>카탈로그에 저장</strong>해 두고, 그 이전에 쓰인 행을 읽을 때 꺼내 씁니다. 반대로 <code>clock_timestamp()</code>, <code>gen_random_uuid()</code> 같은 <strong>휘발성(volatile) 기본값</strong>은 여전히 테이블과 인덱스를 전부 재작성합니다. 문장 모양은 똑같은데 비용이 다릅니다.</p>
+
+    <h3>③ NOT NULL은 3단계로 쪼갠다</h3>
+    <p><code>SET NOT NULL</code>을 그냥 실행하면 전체 스캔을 하면서 <code>ACCESS EXCLUSIVE</code>를 잡습니다. 그 시간 동안 읽기도 멈춥니다. 그래서 <strong>"제약을 먼저 걸고(스캔 없이) → 나중에 검증하고(트래픽 안 막고) → 마지막에 NOT NULL"</strong> 순서로 쪼갭니다.</p>
+<pre><code>-- 0) 먼저 백필이 끝나 있어야 한다 (아래 7장)
+
+-- 1) 스캔 없이 제약만 건다 (NOT VALID)
+ALTER TABLE orders ADD CONSTRAINT orders_status_v2_not_null
+  CHECK (status_v2 IS NOT NULL) NOT VALID;
+
+-- 2) 기존 행을 검사한다 (SHARE UPDATE EXCLUSIVE — 읽기·쓰기 안 막음)
+ALTER TABLE orders VALIDATE CONSTRAINT orders_status_v2_not_null;
+
+-- 3) NOT NULL로 승격. PG 12+는 유효한 CHECK가 있으면 스캔을 건너뛴다
+ALTER TABLE orders ALTER COLUMN status_v2 SET NOT NULL;
+
+-- 4) 임시 CHECK는 제거
+ALTER TABLE orders DROP CONSTRAINT orders_status_v2_not_null;</code></pre>
+    <p>핵심은 <strong>2번과 3번 사이에 새로 들어오는 NULL은 이미 1번 CHECK가 막고 있다</strong>는 점입니다. 그래서 2번은 "기존 행만" 검사하면 되고, 그래서 트래픽을 막지 않아도 됩니다. PG 11 이하에서는 3번이 다시 전체 스캔을 합니다.</p>
+
+    <h3>④ CREATE INDEX CONCURRENTLY의 네 가지 함정</h3>
+<pre><code>-- 트랜잭션 밖에서, 단독으로
+SET lock_timeout = 0;
+SET statement_timeout = 0;
+CREATE INDEX CONCURRENTLY idx_orders_status_v2 ON orders (status_v2);
+
+-- 결과 확인: 아무것도 안 나와야 정상
+SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;</code></pre>
+    <ul>
+      <li><strong>테이블을 두 번 스캔</strong>하고, 그 사이에 <strong>기존 트랜잭션이 끝나기를 기다립니다</strong>. 일반 빌드보다 오래 걸리고 CPU·I/O를 더 씁니다. 대신 읽기·쓰기는 계속 됩니다.</li>
+      <li><strong>트랜잭션 블록 안에서는 즉시 에러</strong>입니다(<code>cannot run inside a transaction block</code>). Flyway·Liquibase는 이 마이그레이션만 트랜잭션을 끄도록 설정해야 합니다.</li>
+      <li><strong>실패하면 <code>INVALID</code> 인덱스가 남습니다.</strong> 조회에는 안 쓰이지만 <strong>쓰기 부하는 계속</strong> 받습니다. <code>DROP INDEX CONCURRENTLY</code> 후 다시 만들거나 <code>REINDEX INDEX CONCURRENTLY</code>로 고칩니다.</li>
+      <li><strong><code>IF NOT EXISTS</code>가 함정입니다.</strong> 남아 있는 <code>INVALID</code> 인덱스를 보고 "이미 있음"이라며 조용히 넘어갑니다. 마이그레이션은 성공으로 보이지만 인덱스는 여전히 무효입니다.</li>
+    </ul>
+    <div class="callout red">
+      <strong>여기서만 <code>lock_timeout</code>을 0으로 두는 이유:</strong> <code>CONCURRENTLY</code>가 잡는 <code>SHARE UPDATE EXCLUSIVE</code>는 <strong>기다리는 동안에도</strong> 읽기·쓰기를 막지 않습니다. 그런데 <code>lock_timeout</code>은 "다른 트랜잭션이 끝나길 기다리는 시간"에도 적용돼서, 1초로 잡아 두면 느린 리포트 하나 뒤에 걸려 빌드가 취소되고 <strong><code>INVALID</code> 인덱스</strong>가 남습니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. 그래도 안 되면 — 섀도 테이블 도구</h2>
+    <p><code>ALGORITHM</code>으로 해결이 안 되는 변경(타입 변경, 재작성이 필요한 인덱스, 8.0 이전 버전)은 <strong>테이블을 복사하는 도구</strong>를 씁니다. 원리는 같습니다.</p>
+    <div class="flow">
+      ① 새 스키마의 <strong>빈 섀도 테이블</strong>을 만든다 → ② 원본에서 <strong>청크 단위</strong>로 복사한다 → ③ 복사하는 동안 들어온 변경을 <strong>따라 반영</strong>한다(트리거 또는 binlog) → ④ 잠깐 락을 잡고 <code>RENAME TABLE</code>로 <strong>원자적 스왑</strong> → ⑤ 옛 테이블 정리
+    </div>
+    <table>
+      <thead>
+        <tr><th></th><th><code>gh-ost</code></th><th><code>pt-online-schema-change</code></th></tr>
+      </thead>
+      <tbody>
+        <tr><td>변경 반영 방식</td><td><strong>binlog</strong>를 복제본에서 읽어 적용 (<code>binlog_format=ROW</code> 필요)</td><td>원본 테이블에 <strong>트리거</strong>(INSERT/UPDATE/DELETE)를 걸어 섀도 테이블에도 씀</td></tr>
+        <tr><td>원본 부하</td><td>적음. binlog 이벤트를 <code>--dml-batch-size</code> 기본 10건씩 묶어 적용</td><td>큼. <strong>모든 쓰기가 두 번</strong> 일어나고 트리거 실행 비용이 붙음</td></tr>
+        <tr><td>청크</td><td><code>--chunk-size</code> 기본 <span class="num">1000</span></td><td><code>--chunk-size</code> 기본 <span class="num">1000</span>, <code>--chunk-time</code> 기본 <span class="num">0.5초</span>로 크기를 동적 조절</td></tr>
+        <tr><td>복제 지연 스로틀</td><td><code>--max-lag-millis</code> 기본 <span class="num">1500ms</span></td><td><code>--max-lag</code> 기본 <span class="num">1초</span> — 넘으면 <code>--check-interval</code>마다 다시 확인</td></tr>
+        <tr><td>부하 임계</td><td><code>--max-load</code>(예: <code>Threads_running=25</code>) 넘으면 일시정지</td><td><code>--max-load</code> 기본 <code>Threads_running=25</code> 일시정지, <code>--critical-load</code> 기본 <code>50</code>이면 <strong>중단</strong></td></tr>
+        <tr><td>제약</td><td>외래키 미지원</td><td>트리거가 이미 있으면 <code>--preserve-triggers</code> 필요, 외래키는 <code>--alter-foreign-keys-method</code>로 처리</td></tr>
+        <tr><td>안전장치</td><td><code>--execute</code> 없으면 모의 실행(noop)</td><td><code>--execute</code> 없으면 변경하지 않음</td></tr>
+      </tbody>
+    </table>
+    <div class="callout red">
+      <strong>도구가 없애지 못하는 것 두 가지.</strong> ①<strong>스왑 순간의 MDL</strong> — <code>RENAME TABLE</code>도 짧은 X 락이 필요하므로, 긴 트랜잭션이 있으면 <strong>cutover에서 멈춥니다.</strong> ②<strong>값 변환</strong> — 도구는 스키마를 복사할 뿐이라, 기존 데이터를 새 형식으로 옮기는 일은 <strong>별도 백필</strong>입니다. "도구를 썼으니 됐다"가 가장 흔한 착각입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>6. Expand-Contract — 앱과 스키마를 따로 움직인다</h2>
+    <p>가장 강력한 도구는 도구가 아니라 <strong>순서</strong>입니다. 스키마 변경을 한 번에 하지 않고, <strong>양쪽 코드가 모두 이해하는 중간 상태</strong>를 거칩니다. 이렇게 하면 배포 중에 구 버전과 새 버전이 동시에 돌아도 깨지지 않습니다.</p>
+    <table>
+      <thead>
+        <tr><th>단계</th><th>하는 일</th><th>이 시점에 롤백하면</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>1. 확장</strong></td><td>새 컬럼(nullable)이나 새 테이블 추가. <code>INSTANT</code>면 초 단위. 아무 코드도 아직 안 읽음</td><td><code>DROP COLUMN</code> — 비어 있으니 잃을 게 없음</td></tr>
+        <tr><td><strong>2. 이중 쓰기</strong></td><td>새 코드가 구·신 컬럼에 <strong>같이</strong> 씀. 읽기는 여전히 구 컬럼</td><td>이전 버전 재배포 (구 컬럼이 아직 최신)</td></tr>
+        <tr><td><strong>3. 백필</strong></td><td>기존 행을 신 컬럼에 채움 (아래 7장)</td><td>되돌릴 필요 없음 — 멱등이라 다시 돌리면 됨</td></tr>
+        <tr><td><strong>4. 읽기 전환</strong></td><td>읽기를 신 컬럼으로. 신·구 값을 함께 로그로 비교해 검증</td><td>읽기 경로만 되돌림 (이중 쓰기는 유지)</td></tr>
+        <tr><td><strong>5. 구 쓰기 제거</strong></td><td>구 컬럼에 더 이상 쓰지 않음</td><td>4단계로 복귀 — 단, 그 사이 값은 복원 필요</td></tr>
+        <tr><td><strong>6. 정리</strong></td><td>구 컬럼 <code>DROP</code> (또는 이름 변경 완료), 임시 인덱스 정리</td><td>데이터 복원 말고는 없음 — 그래서 마지막</td></tr>
+      </tbody>
+    </table>
+    <div class="flow">
+      <strong>배포 타임라인 예시</strong><br>
+      D+0 &nbsp;확장: <code>ALTER TABLE orders ADD COLUMN status_v2 smallint NULL, ALGORITHM=INSTANT</code> (0.1초)<br>
+      D+1 &nbsp;이중 쓰기 배포 → D+1 야간 백필(1,000건씩) → D+2 검증<br>
+      D+3 &nbsp;읽기 전환 + 비교 로그 0건 확인 → D+7 구 컬럼 <code>DROP</code>
+    </div>
+    <p>이 순서가 중요한 이유는 <strong>각 단계가 "언제든 멈추고 되돌릴 수 있는 상태"</strong>이기 때문입니다. 반대로 "컬럼 타입을 바꾸고 코드를 같은 배포에 넣는" 방식은 <strong>배포 중 3초의 롤백 창</strong>조차 없습니다.</p>
+    <div class="callout green">
+      <strong>타입 변경에도 그대로 씁니다.</strong> <code>amount INT</code>를 <code>DECIMAL</code>로, <code>status INT</code>를 <code>VARCHAR</code>로 바꾸는 일은 <code>ALTER COLUMN TYPE</code>(ACCESS EXCLUSIVE + 전체 재작성) 대신 <strong>새 컬럼 추가 → 이중 쓰기 → 백필 → 읽기 전환 → 구 컬럼 삭제</strong>로 합니다. 컬럼 이름 변경(<code>RENAME COLUMN</code>)도 같은 이유로 "새 컬럼 + 이중 쓰기"가 안전합니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>7. 데이터 백필 설계 — 키셋 · 멱등 · 스로틀</h2>
+    <p>백필은 "UPDATE 한 방"이 아니라 <strong>오래 도는 배치</strong>입니다. 서비스가 계속 쓰는 테이블을 건드리므로 <strong>느리게, 나눠서, 다시 할 수 있게</strong> 만들어야 합니다.</p>
+
+    <h3>키셋(No-Offset)으로 자른다</h3>
+<pre><code>-- 진행 위치는 DB에 저장한다 (재시작 가능하게)
+SELECT COALESCE(max(last_id), 0) FROM backfill_progress WHERE job = 'orders.status_v2';
+
+-- 배치 하나: 마지막 id 다음부터 1,000건
+WITH batch AS (
+  SELECT id FROM orders
+   WHERE id &gt; :last_id
+   ORDER BY id
+   LIMIT 1000
+), upd AS (
+  UPDATE orders o
+     SET status_v2 = CASE o.status WHEN 1 THEN 'PAID' WHEN 2 THEN 'CANCELED' ELSE 'UNKNOWN' END
+    FROM batch b
+   WHERE o.id = b.id
+     AND o.status_v2 IS NULL          -- 멱등: 이미 채운 행은 건드리지 않는다
+)
+SELECT max(id) AS next_last_id FROM batch;</code></pre>
+    <p><code>OFFSET</code>을 쓰면 앞 행을 읽고 버리는 비용이 뒤 페이지로 갈수록 커지고, 그 사이 행이 지워지거나 들어오면 <strong>건너뛰거나 중복</strong>됩니다. <code>id &gt; :last_id</code>는 인덱스로 바로 점프하고, 커서가 값이라 재시작이 쉽습니다.</p>
+
+    <h3>크기와 속도</h3>
+    <ul>
+      <li><strong>배치 1,000~5,000건</strong>이 무난합니다. 기준은 행 수가 아니라 <strong>배치 한 번의 시간</strong>(0.3~1초)입니다.</li>
+      <li>배치 사이에 <strong>sleep</strong>(50~200ms)을 두고, 그 자리에서 <strong>복제 지연</strong>을 확인합니다. MySQL이면 <code>pt-heartbeat</code> 값이나 <code>Seconds_Behind_Source</code>, PG면 <code>pg_stat_replication</code>의 <code>replay_lag</code>입니다. 임계(예: 1초)를 넘으면 sleep을 1초로 늘립니다.</li>
+      <li><strong>진행률을 남깁니다</strong>(<code>backfill_progress</code> 테이블에 job·last_id·updated_at). 배포가 실패해도 이어서 돌릴 수 있고, 운영 중에 "몇 % 남았나"를 답할 수 있습니다.</li>
+    </ul>
+
+    <h3>멱등성 — 같은 배치를 두 번 돌려도 같은 결과</h3>
+    <ul>
+      <li>변환은 <strong>결정적</strong>이어야 합니다. 같은 입력이면 같은 출력. <code>NOW()</code>나 랜덤이 들어가면 재실행이 곧 데이터 손상입니다.</li>
+      <li><strong>이미 채운 행은 건너뜁니다</strong>(<code>AND status_v2 IS NULL</code>).</li>
+      <li class="warn">이중 쓰기가 먼저 시작된 경우엔 "무조건 덮어쓰기"가 위험합니다. 사용자가 방금 바꾼 최신 값을 백필이 <strong>옛 스냅샷으로 되돌릴 수</strong> 있기 때문입니다. 그래서 <strong>비어 있는 행만 채우거나</strong>, 값이 비어 있을 때만 쓰는 조건을 꼭 답니다.</li>
+    </ul>
+
+    <h3>대량 UPDATE의 부수효과</h3>
+    <table>
+      <thead>
+        <tr><th>무엇</th><th>왜 생기나</th><th>대응</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>undo·binlog 급증 (MySQL)</td><td>행마다 이전 값과 로그 레코드가 쌓임</td><td>배치 커밋, 배치 크기 축소</td></tr>
+        <tr><td>dead tuple + autovacuum (PG)</td><td>UPDATE는 새 버전을 만들고 옛 버전을 남김</td><td>배치 단위 커밋, 필요하면 <code>VACUUM</code> 계획</td></tr>
+        <tr><td>복제 지연</td><td>한 트랜잭션이 크면 복제본에서 쪼갤 수 없음</td><td>배치 크기 제한 + lag 스로틀</td></tr>
+        <tr><td>인덱스 쓰기 증폭</td><td>인덱스가 많으면 한 행 갱신이 여러 번의 쓰기</td><td>백필 중 임시 인덱스는 나중에 만들기</td></tr>
+        <tr><td>캐시 오염</td><td>거대한 스캔·갱신이 버퍼 풀을 밀어냄</td><td>야간 실행, 배치 크기 축소</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>8. 실제 장애 시나리오 세 개</h2>
+    <table>
+      <thead>
+        <tr><th>상황</th><th>무슨 일이 났나</th><th>원인</th><th>대응</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>금요일 19시, <code>ALTER TABLE orders ADD COLUMN</code></td>
+          <td>30초 만에 주문 API 전부 타임아웃. <code>SHOW FULL PROCESSLIST</code>에 <code>Waiting for table metadata lock</code>이 30줄</td>
+          <td>커넥션 풀 하나가 <strong>자동 커밋을 끈 채</strong> 트랜잭션을 열어 둠(<code>Sleep</code>). ALTER가 그 뒤에서 대기 → 그 뒤의 모든 SELECT가 연쇄 대기</td>
+          <td>블로커 세션 <code>KILL</code> → DDL은 <code>lock_wait_timeout=3</code>으로 다시. 풀 설정의 <code>autoCommit</code>·트랜잭션 경계 점검</td>
+        </tr>
+        <tr>
+          <td>PG에서 <code>CREATE INDEX CONCURRENTLY</code> 중 <code>statement_timeout</code> 30초</td>
+          <td>배포는 "성공". 그런데 그 인덱스가 실행 계획에 안 잡힘</td>
+          <td>취소되면서 <code>INVALID</code> 인덱스가 남았고, 재배포 때 <code>IF NOT EXISTS</code>가 "이미 있음"으로 스킵</td>
+          <td><code>pg_index.indisvalid</code> 확인 → <code>DROP INDEX CONCURRENTLY</code> 후 재생성. 마이그레이션에서 <code>statement_timeout=0</code></td>
+        </tr>
+        <tr>
+          <td><code>pt-online-schema-change</code>로 타입 변경</td>
+          <td>복사 도중 <code>Threads_running</code>이 50을 넘어 <strong>중단</strong>. 섀도 테이블과 트리거가 남음</td>
+          <td>트리거 때문에 원본 쓰기가 2배가 됨. <code>--critical-load</code> 기본값(50)이 걸림</td>
+          <td><code>--max-lag</code>·<code>--chunk-time</code>을 더 보수적으로, 남은 섀도 테이블·트리거 정리 후 재시도</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>세 사례의 공통점:</strong> 어느 것도 "DDL이 오래 걸려서" 난 장애가 아닙니다. ①<strong>대기</strong>가 만든 장애, ②<strong>실패가 조용히 성공처럼 보인</strong> 장애, ③<strong>부하</strong>로 스스로 멈춘 장애입니다. 그래서 점검해야 할 것도 셋 — 긴 트랜잭션, 결과 검증, 부하 임계입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>9. 무엇을 어떻게 조합하나</h2>
+    <table>
+      <thead>
+        <tr><th>하려는 변경</th><th>MySQL</th><th>PostgreSQL</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>컬럼 추가 (기본값 있음)</td><td><code>ALGORITHM=INSTANT</code> 명시</td><td>상수 <code>DEFAULT</code>면 재작성 없음 (PG 11+)</td></tr>
+        <tr><td>NOT NULL 걸기</td><td>백필 후 <code>ALGORITHM=INPLACE, LOCK=NONE</code>로 <code>MODIFY ... NOT NULL</code></td><td><code>CHECK NOT VALID</code> → <code>VALIDATE</code> → <code>SET NOT NULL</code></td></tr>
+        <tr><td>인덱스 추가</td><td><code>ALGORITHM=INPLACE, LOCK=NONE</code> (로그 128MB 주의)</td><td><code>CREATE INDEX CONCURRENTLY</code> (트랜잭션 밖)</td></tr>
+        <tr><td>컬럼 타입·이름 변경</td><td>Expand-Contract. 대형이면 <code>gh-ost</code>/<code>pt-osc</code>로 새 스키마 복사</td><td>Expand-Contract(새 컬럼 + 이중 쓰기 + 백필)</td></tr>
+        <tr><td>1억 건 + 코드 변경 동반</td><td>Expand-Contract가 기본. 도구는 "스키마 복사"만 담당</td><td>같음. <code>lock_timeout</code>은 모든 마이그레이션에</td></tr>
+      </tbody>
+    </table>
+    <div class="callout green">
+      <strong>면접에서 한 줄:</strong> "저는 스키마 변경을 <em>락·시간·데이터</em> 세 문제로 나눠서 봅니다. 락은 <em>대기 상한을 짧게 잡고 긴 트랜잭션을 먼저 정리</em>해서, 시간은 <em>INSTANT나 섀도 테이블 도구</em>로, 데이터는 <em>Expand-Contract와 키셋 백필</em>로 풉니다. 그리고 각 단계마다 <em>지금 롤백하면 무슨 일이 생기는지</em>를 미리 정해 둡니다."
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>10. 오늘의 결론 — 체크리스트</h2>
+    <table>
+      <thead>
+        <tr><th>#</th><th>규칙</th><th>이유</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1</td><td>DDL 전에 <strong>긴 트랜잭션</strong>부터 찾는다</td><td>Sleep 세션 하나가 전면 장애의 원인</td></tr>
+        <tr><td>2</td><td>DDL 세션은 <code>lock_wait_timeout</code>/<code>lock_timeout</code>을 <strong>짧게</strong> 잡고 재시도</td><td>기본값은 사실상 무한 대기</td></tr>
+        <tr><td>3</td><td><code>ALGORITHM</code>·<code>LOCK</code>을 <strong>명시</strong>한다</td><td>조용한 <code>COPY</code> 강등을 막음</td></tr>
+        <tr><td>4</td><td>"Online"은 "무중단"이 아니다</td><td>로그 적용·스왑 순간에 짧은 X 락이 필요</td></tr>
+        <tr><td>5</td><td>1억 건이면 <strong>Expand-Contract</strong>가 기본값</td><td>스키마·코드·데이터를 한 배포에 넣지 않음</td></tr>
+        <tr><td>6</td><td>백필은 <strong>키셋 + 멱등 + lag 스로틀 + 진행 기록</strong></td><td>느리게, 나눠서, 다시 할 수 있게</td></tr>
+        <tr><td>7</td><td>전환 전에 <strong>신·구 값 비교</strong>로 검증</td><td>백필 누락은 조용히 틀린 데이터로 남음</td></tr>
+        <tr><td>8</td><td>제거(contract)는 <strong>최소 1~2주 뒤</strong>에</td><td>되돌릴 수 있는 마지막 지점을 최대한 오래 남김</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>11. 면접 예상 질문 &amp; 답변 뼈대</h2>
+    <details>
+      <summary>Q1. 1억 건짜리 주문 테이블에 새 컬럼을 추가하고 기존 데이터도 채워야 합니다. 무중단으로 하는 절차와, 어느 지점에서 장애가 날 수 있는지 설명해 보세요.</summary>
+      <ul>
+        <li><strong>먼저 셋으로 쪼갭니다:</strong> 스키마 변경, 코드 변경, 데이터 이동. 이 셋을 한 배포에 넣으면 롤백 창이 사라집니다.</li>
+        <li><strong>1) 확장:</strong> <code>ADD COLUMN ... NULL, ALGORITHM=INSTANT</code>. 행 수와 무관하게 즉시 끝나고, <code>NOT NULL</code>이 필요하면 상수 기본값으로 추가합니다. 이때도 정의를 커밋하는 순간에는 짧은 X 락이 필요하므로 <strong>긴 트랜잭션이 있으면 여전히 대기</strong>합니다.</li>
+        <li><strong>2) 이중 쓰기 배포:</strong> 새 코드가 구·신 컬럼에 같이 쓰고, 읽기는 아직 구 컬럼. 이 상태에서 <strong>구 버전과 새 버전이 동시에 돌아도</strong> 데이터가 맞아야 합니다.</li>
+        <li><strong>3) 백필:</strong> <code>id &gt; :last_id</code> 키셋으로 1,000~5,000건씩, 배치 사이 sleep과 복제 지연 확인, 이미 채운 행은 스킵(멱등), 진행 위치는 테이블에 저장. 배치 커밋으로 undo·복제 지연을 통제합니다.</li>
+        <li><strong>4) 검증 후 읽기 전환:</strong> 행 수·NULL 수를 세고, 신·구 값을 비교 로그로 확인한 뒤 읽기를 신 컬럼으로. NOT NULL이 필요하면 <code>CHECK NOT VALID</code> → <code>VALIDATE</code> → <code>SET NOT NULL</code>.</li>
+        <li><strong>5) 정리:</strong> 구 컬럼 쓰기를 멈추고, 최소 1~2주 뒤 <code>DROP COLUMN</code>.</li>
+        <li><strong>장애 지점:</strong> ①MDL 대기(긴 트랜잭션) ②백필이 만드는 복제 지연·부하 ③<code>SET NOT NULL</code>의 전체 스캔 ④이중 쓰기 누락으로 생기는 값 불일치 ⑤<code>INVALID</code> 인덱스 같은 <strong>조용한 실패</strong>.</li>
+        <li><strong>롤백:</strong> 1~4단계는 되돌릴 수 있고, 5단계 이후는 데이터 복원이 필요합니다. 그래서 제거를 마지막에 둡니다.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Q2. <code>ALTER TABLE</code> 하나를 돌렸는데 그 테이블을 쓰는 API가 전부 멈췄습니다. 원인과 재발 방지를 설명해 보세요.</summary>
+      <ul>
+        <li><strong>원인:</strong> DDL이 <strong>배타 메타데이터 락</strong>을 기다리는 상태에서, 뒤에 오는 모든 읽기·쓰기가 그 뒤로 줄을 섰습니다. MySQL은 대기 중인 쓰기 요청에 우선권을 주기 때문에 단순 SELECT도 지나가지 못합니다. PostgreSQL이면 <code>ACCESS EXCLUSIVE</code>가 <code>SELECT</code>까지 막습니다. 진짜 원인은 <strong>커밋 안 한 채 놀고 있는 트랜잭션</strong>(<code>Sleep</code>)입니다.</li>
+        <li><strong>확인:</strong> <code>SHOW FULL PROCESSLIST</code>에서 <code>Waiting for table metadata lock</code>, <code>performance_schema.metadata_locks</code>, <code>information_schema.innodb_trx</code>의 <code>trx_started</code>. PG면 <code>pg_stat_activity</code>의 <code>xact_start</code>와 <code>pg_locks</code>.</li>
+        <li><strong>즉시 조치:</strong> 블로커를 죽일지 DDL을 취소할지 판단합니다. 블로커를 죽이면 그 트랜잭션의 롤백 비용이 들 수 있고, DDL을 취소하면 대기열이 바로 풀립니다. 서비스 복구가 먼저라면 <strong>DDL을 취소</strong>하는 쪽이 안전합니다.</li>
+        <li><strong>재발 방지:</strong> ①DDL 세션에 <code>lock_wait_timeout=3~5초</code>(PG는 <code>lock_timeout</code>) + 재시도 ②DDL 전에 긴 트랜잭션 점검을 <strong>절차로</strong> 넣기 ③커넥션 풀의 <code>autoCommit</code>과 트랜잭션 경계 확인 — 이게 근본 원인인 경우가 많습니다 ④DDL은 코드 배포와 분리하고, 트래픽 낮은 창에 도구(<code>gh-ost</code>/<code>pt-osc</code>)로.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>12. 어제(31일차) 복습 한 줄</h2>
+    <p>복제본은 같은 데이터가 아니라 <strong>지연을 가진 사본</strong>이라 <strong>Read-Your-Writes</strong>가 깨지고, 해법은 시간이 아니라 <strong>위치</strong>(MySQL GTID <code>WAIT_FOR_EXECUTED_GTID_SET</code>·PG <code>pg_last_wal_replay_lsn()</code>)로 기다리는 것이며, MySQL semi-sync는 <code>AFTER_SYNC</code>·<code>timeout</code> <strong>10000ms</strong>로 ack 없으면 비동기로 강등되고(ack는 relay log 도착일 뿐 적용이 아님), 페일오버 RPO는 평소 lag만큼이며 승격은 <strong>펜싱 → 가장 앞선 후보 → 라우팅 전환 → errant transaction 정리</strong> 순서입니다.</p>
+    <p><strong>확인 질문:</strong> "semi-sync <code>AFTER_SYNC</code>를 켜 두면 방금 저장한 주문이 읽기 복제본에서 바로 보인다"가 왜 틀린지, 그리고 <code>AFTER_SYNC</code>에서 장애가 났을 때 <strong>옛 원본을 폐기해야 하는 이유</strong>를 각각 한 문장으로 설명해 보세요.</p>
+    <details>
+      <summary>정답 확인</summary>
+      <p><strong>왜 틀린가:</strong> semi-sync의 ack는 복제본이 그 트랜잭션을 <strong>받아 relay log에 적었다</strong>는 뜻이지, 적용해서 조회에 보인다는 뜻이 아닙니다. 복제본 조회는 여전히 <code>replay</code> 지점을 따라가므로 lag만큼 늦습니다. 게다가 replica가 죽으면 <code>lock_wait_timeout</code>이 아니라 <code>rpl_semi_sync_source_timeout</code>(기본 <strong>10초</strong>)이 지나 <strong>비동기로 강등</strong>되므로, 그 뒤 커밋부터는 손실 창이 다시 열립니다.</p>
+      <p><strong>왜 폐기해야 하나:</strong> <code>AFTER_SYNC</code>에서는 binlog에 fsync된 뒤 ack를 기다리므로, ack를 못 받은 트랜잭션이 <strong>옛 원본의 binlog에는 남아 있을 수</strong> 있습니다. 그 원본을 그대로 살려 승격본과 합치면 그 트랜잭션이 <strong>errant transaction</strong>이 되어 복제가 거부되거나, 두 원본이 각자 <code>AUTO_INCREMENT</code>를 올려 <strong>같은 PK에 다른 행</strong>이 생깁니다. 그래서 승격 전에 <strong>펜싱(STONITH·<code>super_read_only</code>)으로 옛 원본의 쓰기를 막고</strong>, 재합류 전에 <code>gtid_executed</code>가 승격본의 부분집합인지 확인해 errant 트랜잭션을 제거합니다.</p>
+    </details>
+  </div>
+</div>
+</body>
+</html>

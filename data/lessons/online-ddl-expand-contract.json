@@ -1,0 +1,776 @@
+{
+  "id": "online-ddl-expand-contract",
+  "title": "DDL 하나로 서비스가 멈출 때",
+  "subtitle": "Online DDL · MDL 대기열 · Expand-Contract · 키셋 백필",
+  "summary": "1억 건짜리 주문 테이블에 컬럼 하나를 붙이려다 API 전체가 멈춥니다. DDL이 느려서가 아니라, DDL이 배타 락을 기다리는 동안 뒤의 모든 조회가 줄을 서기 때문입니다. 섀도 테이블로 테이블을 복사해 보지만 스왑 순간의 락과 값 변환은 남고, 결국 스키마·코드·데이터를 세 배포로 쪼개는 Expand-Contract와 키셋 백필로 도착합니다.",
+  "level": "advanced",
+  "minutes": 14,
+  "tags": [
+    "online-ddl",
+    "migration",
+    "expand-contract",
+    "backfill",
+    "metadata-lock"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "ddl",
+        "label": "DDL 세션",
+        "sub": "ALTER TABLE",
+        "icon": "server",
+        "x": 60,
+        "y": 60
+      },
+      {
+        "id": "app",
+        "label": "주문 API",
+        "sub": "Spring Boot",
+        "icon": "server",
+        "x": 60,
+        "y": 330
+      },
+      {
+        "id": "db",
+        "label": "orders 테이블",
+        "sub": "InnoDB · 1억 행",
+        "icon": "database",
+        "x": 400,
+        "y": 330
+      },
+      {
+        "id": "shadow",
+        "label": "섀도 테이블",
+        "sub": "새 스키마 사본",
+        "icon": "table",
+        "x": 760,
+        "y": 330
+      },
+      {
+        "id": "job",
+        "label": "백필 워커",
+        "sub": "1,000건씩",
+        "icon": "refresh",
+        "x": 400,
+        "y": 570
+      },
+      {
+        "id": "repl",
+        "label": "읽기 복제본",
+        "sub": "replay lag",
+        "icon": "database",
+        "x": 1080,
+        "y": 170
+      },
+      {
+        "id": "mon",
+        "label": "지연 모니터",
+        "sub": "lag 임계 1초",
+        "icon": "bell",
+        "x": 1080,
+        "y": 560
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-app-db",
+        "from": "app",
+        "to": "db",
+        "label": "조회·쓰기",
+        "kind": "sync"
+      },
+      {
+        "id": "e-ddl-db",
+        "from": "ddl",
+        "to": "db",
+        "label": "ALTER",
+        "kind": "sync"
+      },
+      {
+        "id": "e-db-shadow",
+        "from": "db",
+        "to": "shadow",
+        "label": "청크 복사",
+        "kind": "data"
+      },
+      {
+        "id": "e-app-shadow",
+        "from": "app",
+        "to": "shadow",
+        "label": "이중 쓰기",
+        "kind": "async",
+        "curve": {
+          "c1": [
+            320,
+            200
+          ],
+          "c2": [
+            640,
+            200
+          ]
+        }
+      },
+      {
+        "id": "e-job-db",
+        "from": "job",
+        "to": "db",
+        "label": "백필 UPDATE",
+        "kind": "data"
+      },
+      {
+        "id": "e-db-repl",
+        "from": "db",
+        "to": "repl",
+        "label": "binlog",
+        "kind": "async"
+      },
+      {
+        "id": "e-repl-mon",
+        "from": "repl",
+        "to": "mon",
+        "label": "lag",
+        "kind": "async"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "mdl",
+      "label": "MDL 대기",
+      "unit": "s",
+      "format": "int",
+      "max": 120,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "p99",
+      "label": "API p99",
+      "unit": "ms",
+      "format": "int",
+      "max": 12000,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "lag",
+      "label": "복제 지연",
+      "unit": "ms",
+      "format": "int",
+      "max": 5000,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "copy",
+      "label": "재작성/복사",
+      "unit": "분",
+      "format": "int",
+      "max": 60,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "작은 테이블에서는 문장 하나",
+      "shortTitle": "컬럼 추가",
+      "subtitle": "가장 단순한 구현",
+      "narrative": "주문 테이블에 상태 컬럼을 붙입니다. 테이블이 3,000행이라 ALTER TABLE은 눈 깜짝할 사이에 끝나고, 서비스는 그 사실조차 모릅니다. 이 성공이 다음 장면의 착각을 만듭니다.",
+      "keyIdea": "DDL의 비용은 문장이 아니라 테이블 크기와 락에서 나온다.",
+      "learn": [
+        "작은 테이블에서는 ALTER TABLE이 그냥 문장 하나다",
+        "DDL도 정의를 커밋하는 순간에는 배타 락을 잡는다"
+      ],
+      "nodes": {
+        "ddl": "active",
+        "app": "ok",
+        "db": "ok",
+        "shadow": "idle",
+        "job": "idle",
+        "repl": "ok",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-app-db": "ok",
+        "e-ddl-db": "active",
+        "e-db-shadow": "idle",
+        "e-app-shadow": "idle",
+        "e-job-db": "idle",
+        "e-db-repl": "ok",
+        "e-repl-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-ddl-db",
+          "count": 1,
+          "duration": 800,
+          "label": "ALTER",
+          "color": "ok"
+        },
+        {
+          "edge": "e-app-db",
+          "count": 2,
+          "duration": 900,
+          "label": "SELECT",
+          "color": "ok"
+        },
+        {
+          "edge": "e-db-repl",
+          "count": 1,
+          "duration": 2600,
+          "label": "binlog",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "mdl": 0,
+        "p99": 45,
+        "lag": 20,
+        "copy": 0
+      },
+      "highlights": [
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "3,000행 — 즉시 끝",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 7000
+    },
+    {
+      "n": 2,
+      "title": "1억 행, 운영 중에 실행",
+      "shortTitle": "테이블이 얼다",
+      "subtitle": "MDL 대기열이 뒤를 막는다",
+      "narrative": "같은 문장을 1억 행 테이블에, 트래픽이 도는 시간에 던집니다. 커밋을 안 하고 놀고 있는 트랜잭션 하나가 테이블에 공유 락을 쥐고 있고, ALTER는 배타 락을 못 받아 기다립니다. 그 순간 뒤에 오는 단순 조회까지 전부 줄을 서면서 API가 멈춥니다.",
+      "keyIdea": "DDL이 락을 기다리는 동안, 그 테이블의 모든 쿼리가 대기열에 갇힌다.",
+      "learn": [
+        "MySQL은 대기 중인 배타 락 요청 뒤로 뒤따르는 조회를 세운다",
+        "lock_wait_timeout 기본값은 1년이라 DDL은 실패하지 않고 매달린다",
+        "커밋 안 한 Sleep 트랜잭션 하나가 전면 장애의 원인이다"
+      ],
+      "nodes": {
+        "ddl": "warn",
+        "app": "error",
+        "db": "warn",
+        "shadow": "idle",
+        "job": "idle",
+        "repl": "ok",
+        "mon": "warn"
+      },
+      "edges": {
+        "e-app-db": "error",
+        "e-ddl-db": "warn",
+        "e-db-shadow": "idle",
+        "e-app-shadow": "idle",
+        "e-job-db": "idle",
+        "e-db-repl": "ok",
+        "e-repl-mon": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-ddl-db",
+          "count": 1,
+          "duration": 6000,
+          "label": "X 락 대기",
+          "color": "warn"
+        },
+        {
+          "edge": "e-app-db",
+          "count": 4,
+          "duration": 3000,
+          "label": "SELECT",
+          "color": "error"
+        },
+        {
+          "edge": "e-repl-mon",
+          "count": 1,
+          "duration": 1600,
+          "label": "lag",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "mdl": 45,
+        "p99": 12000,
+        "lag": 25,
+        "copy": 0
+      },
+      "highlights": [
+        "ddl",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "ddl",
+          "text": "45초째 대기",
+          "tone": "warn"
+        },
+        {
+          "node": "app",
+          "text": "조회도 함께 멈춤",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 3,
+      "title": "새벽 점검 창에 돌린다",
+      "shortTitle": "점검 창",
+      "subtitle": "빠르지만 다른 비용",
+      "narrative": "알고리즘을 지정하지 않아 MySQL이 알아서 COPY로 내려갑니다. 새 테이블을 만들어 1억 행을 통째로 복사하는 방식이라, 서비스를 내리고 45분을 기다립니다. 장애는 피했지만 매주 반복할 수 있는 방법은 아닙니다.",
+      "keyIdea": "점검 창은 장애를 미루는 방법이지, 스키마 변경을 싸게 만드는 방법이 아니다.",
+      "learn": [
+        "ALGORITHM을 적지 않으면 지원하지 않을 때 조용히 COPY로 내려간다",
+        "COPY는 동시 DML을 허용하지 않아 사실상 다운타임이다"
+      ],
+      "nodes": {
+        "ddl": "ok",
+        "app": "warn",
+        "db": "warn",
+        "shadow": "idle",
+        "job": "idle",
+        "repl": "idle",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-app-db": "warn",
+        "e-ddl-db": "active",
+        "e-db-shadow": "idle",
+        "e-app-shadow": "idle",
+        "e-job-db": "idle",
+        "e-db-repl": "idle",
+        "e-repl-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-ddl-db",
+          "count": 1,
+          "duration": 5200,
+          "label": "COPY 45분",
+          "color": "warn"
+        },
+        {
+          "edge": "e-app-db",
+          "count": 1,
+          "duration": 1400,
+          "label": "점검 중",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "mdl": 0,
+        "p99": 55,
+        "lag": 0,
+        "copy": 45
+      },
+      "highlights": [
+        "ddl"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "1억 행 통째로 복사",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "title": "섀도 테이블로 복사한다",
+      "shortTitle": "도구 도입",
+      "subtitle": "원본은 계속 서비스",
+      "narrative": "gh-ost나 pt-online-schema-change로 새 스키마의 빈 테이블을 만들고, 1,000건씩 청크로 복사합니다. 복사하는 동안 들어온 변경은 binlog나 트리거로 따라 붙입니다. 복제 지연이 임계를 넘으면 스스로 속도를 줄입니다.",
+      "keyIdea": "큰 복사는 원본을 세우지 않고, 대신 지연을 보며 조금씩 옮긴다.",
+      "learn": [
+        "도구는 섀도 테이블 + 청크 복사 + 원자적 RENAME 스왑으로 동작한다",
+        "복제 지연과 서버 부하가 임계를 넘으면 스스로 스로틀한다"
+      ],
+      "nodes": {
+        "ddl": "active",
+        "app": "warn",
+        "db": "active",
+        "shadow": "active",
+        "job": "idle",
+        "repl": "warn",
+        "mon": "active"
+      },
+      "edges": {
+        "e-app-db": "ok",
+        "e-ddl-db": "ok",
+        "e-db-shadow": "active",
+        "e-app-shadow": "idle",
+        "e-job-db": "idle",
+        "e-db-repl": "active",
+        "e-repl-mon": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-db-shadow",
+          "count": 3,
+          "duration": 2400,
+          "label": "청크 1,000",
+          "color": "ok"
+        },
+        {
+          "edge": "e-app-db",
+          "count": 2,
+          "duration": 900,
+          "label": "쓰기",
+          "color": "ok"
+        },
+        {
+          "edge": "e-db-repl",
+          "count": 1,
+          "duration": 2600,
+          "label": "binlog",
+          "color": "muted"
+        },
+        {
+          "edge": "e-repl-mon",
+          "count": 1,
+          "duration": 1400,
+          "label": "1.8s",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "mdl": 0,
+        "p99": 800,
+        "lag": 1800,
+        "copy": 40
+      },
+      "highlights": [
+        "shadow",
+        "mon"
+      ],
+      "callouts": [
+        {
+          "node": "shadow",
+          "text": "원본은 그대로 서비스",
+          "tone": "accent"
+        },
+        {
+          "node": "repl",
+          "text": "지연 보며 속도 조절",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 5,
+      "title": "스왑 순간에 다시 멈춘다",
+      "shortTitle": "남은 문제",
+      "subtitle": "도구가 해결하지 못하는 두 가지",
+      "narrative": "복사가 끝나도 RENAME으로 테이블을 바꾸는 순간에는 짧은 배타 락이 필요합니다. 긴 트랜잭션이 하나 있으면 cutover가 그대로 멈춥니다. 그리고 도구는 스키마만 복사할 뿐, 기존 값을 새 형식으로 옮기는 일은 해 주지 않습니다.",
+      "keyIdea": "도구는 복사를 대신해 줄 뿐, 락과 값 변환까지 없애 주지 않는다.",
+      "learn": [
+        "RENAME 스왑도 MDL을 잡으므로 긴 트랜잭션이 cutover를 막는다",
+        "스키마 복사와 데이터 변환은 별개의 작업이다"
+      ],
+      "nodes": {
+        "ddl": "warn",
+        "app": "warn",
+        "db": "warn",
+        "shadow": "warn",
+        "job": "idle",
+        "repl": "ok",
+        "mon": "warn"
+      },
+      "edges": {
+        "e-app-db": "warn",
+        "e-ddl-db": "warn",
+        "e-db-shadow": "warn",
+        "e-app-shadow": "warn",
+        "e-job-db": "idle",
+        "e-db-repl": "ok",
+        "e-repl-mon": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-db-shadow",
+          "count": 1,
+          "duration": 900,
+          "label": "RENAME",
+          "color": "warn",
+          "direction": "reverse"
+        },
+        {
+          "edge": "e-app-shadow",
+          "count": 2,
+          "duration": 1800,
+          "label": "값 변환?",
+          "color": "warn"
+        },
+        {
+          "edge": "e-repl-mon",
+          "count": 1,
+          "duration": 1500,
+          "label": "400ms",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "mdl": 8,
+        "p99": 900,
+        "lag": 400,
+        "copy": 5
+      },
+      "highlights": [
+        "ddl",
+        "shadow"
+      ],
+      "callouts": [
+        {
+          "node": "ddl",
+          "text": "스왑도 X 락",
+          "tone": "error"
+        },
+        {
+          "node": "shadow",
+          "text": "값은 안 옮겨 줌",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 6,
+      "title": "스키마와 코드를 쪼갠다",
+      "shortTitle": "확장",
+      "subtitle": "Expand — 새 컬럼만 조용히 추가",
+      "narrative": "ALGORITHM=INSTANT로 nullable 컬럼을 붙입니다. 행을 건드리지 않아 초 단위로 끝납니다. 이어서 새 코드가 구 컬럼과 신 컬럼에 같이 쓰도록 배포합니다. 읽기는 아직 구 컬럼이라, 구 버전과 새 버전이 동시에 돌아도 데이터가 맞습니다.",
+      "keyIdea": "양쪽 코드가 모두 이해하는 중간 스키마를 먼저 만든다.",
+      "learn": [
+        "INSTANT는 행 수와 무관하게 메타데이터만 바꾼다",
+        "이중 쓰기는 롤백 창을 남기는 장치다"
+      ],
+      "nodes": {
+        "ddl": "ok",
+        "app": "active",
+        "db": "active",
+        "shadow": "idle",
+        "job": "idle",
+        "repl": "ok",
+        "mon": "ok"
+      },
+      "edges": {
+        "e-app-db": "active",
+        "e-ddl-db": "ok",
+        "e-db-shadow": "idle",
+        "e-app-shadow": "active",
+        "e-job-db": "idle",
+        "e-db-repl": "ok",
+        "e-repl-mon": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-ddl-db",
+          "count": 1,
+          "duration": 600,
+          "label": "INSTANT",
+          "color": "ok"
+        },
+        {
+          "edge": "e-app-db",
+          "count": 2,
+          "duration": 900,
+          "label": "구+신 컬럼",
+          "color": "ok"
+        },
+        {
+          "edge": "e-app-shadow",
+          "count": 1,
+          "duration": 1800,
+          "label": "신 컬럼 쓰기",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "mdl": 0,
+        "p99": 260,
+        "lag": 300,
+        "copy": 0
+      },
+      "highlights": [
+        "app",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "ddl",
+          "text": "0.1초 — 행 안 건드림",
+          "tone": "ok"
+        },
+        {
+          "node": "app",
+          "text": "두 컬럼에 같이 쓴다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "백필은 느리게, 다시 할 수 있게",
+      "shortTitle": "백필",
+      "subtitle": "키셋 · 멱등 · 복제 지연 스로틀",
+      "narrative": "백필 워커가 마지막 id 다음부터 1,000건씩 채웁니다. 이미 채운 행은 조건으로 건너뛰고, 배치마다 커밋하며, 복제 지연이 1초를 넘으면 sleep을 늘립니다. 진행 위치는 DB에 남겨서 실패해도 이어서 돌립니다.",
+      "keyIdea": "백필의 목표는 빠름이 아니라, 멈춰도 다시 이어서 할 수 있음이다.",
+      "learn": [
+        "OFFSET 대신 id > last_id 키셋으로 자른다",
+        "이미 채운 행은 건너뛰어 재실행이 안전하게 만든다",
+        "배치 사이에 복제 지연을 보고 속도를 줄인다"
+      ],
+      "nodes": {
+        "ddl": "idle",
+        "app": "ok",
+        "db": "active",
+        "shadow": "idle",
+        "job": "active",
+        "repl": "warn",
+        "mon": "warn"
+      },
+      "edges": {
+        "e-app-db": "ok",
+        "e-ddl-db": "idle",
+        "e-db-shadow": "idle",
+        "e-app-shadow": "idle",
+        "e-job-db": "active",
+        "e-db-repl": "active",
+        "e-repl-mon": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-job-db",
+          "count": 3,
+          "duration": 2000,
+          "label": "1,000건 배치",
+          "color": "accent"
+        },
+        {
+          "edge": "e-app-db",
+          "count": 1,
+          "duration": 1000,
+          "label": "쓰기",
+          "color": "ok"
+        },
+        {
+          "edge": "e-db-repl",
+          "count": 1,
+          "duration": 2400,
+          "label": "binlog",
+          "color": "muted"
+        },
+        {
+          "edge": "e-repl-mon",
+          "count": 1,
+          "duration": 1300,
+          "label": "1.2s",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "mdl": 0,
+        "p99": 300,
+        "lag": 1200,
+        "copy": 0
+      },
+      "highlights": [
+        "job",
+        "repl"
+      ],
+      "callouts": [
+        {
+          "node": "job",
+          "text": "키셋 · 멱등",
+          "tone": "accent"
+        },
+        {
+          "node": "repl",
+          "text": "1초 넘으면 sleep",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 8,
+      "title": "읽기 전환, 검증, 그리고 삭제",
+      "shortTitle": "마무리",
+      "subtitle": "Contract — 되돌릴 수 있는 마지막 순간까지",
+      "narrative": "신·구 값을 비교해 차이가 0건임을 확인하고 읽기를 신 컬럼으로 돌립니다. 안정화를 기다린 뒤 구 컬럼 쓰기를 멈추고, 마지막에 DROP합니다. 삭제는 늘 마지막이고, 그 전까지는 언제든 되돌릴 수 있습니다.",
+      "keyIdea": "제거를 마지막에 두는 만큼 롤백할 수 있는 기간이 길어진다.",
+      "learn": [
+        "읽기 전환 전에 신·구 값 비교로 백필 누락을 확인한다",
+        "구 컬럼 삭제는 안정화 뒤에, 별도 배포로 한다",
+        "다음 변경 전에 긴 트랜잭션과 lock_timeout을 먼저 점검한다"
+      ],
+      "nodes": {
+        "ddl": "ok",
+        "app": "ok",
+        "db": "ok",
+        "shadow": "idle",
+        "job": "ok",
+        "repl": "ok",
+        "mon": "ok"
+      },
+      "edges": {
+        "e-app-db": "active",
+        "e-ddl-db": "ok",
+        "e-db-shadow": "idle",
+        "e-app-shadow": "idle",
+        "e-job-db": "ok",
+        "e-db-repl": "ok",
+        "e-repl-mon": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-app-db",
+          "count": 2,
+          "duration": 900,
+          "label": "신 컬럼 읽기",
+          "color": "ok"
+        },
+        {
+          "edge": "e-ddl-db",
+          "count": 1,
+          "duration": 700,
+          "label": "DROP 구 컬럼",
+          "color": "ok"
+        },
+        {
+          "edge": "e-repl-mon",
+          "count": 1,
+          "duration": 1600,
+          "label": "80ms",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "mdl": 0,
+        "p99": 200,
+        "lag": 80,
+        "copy": 0
+      },
+      "highlights": [
+        "app",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "구 컬럼은 2주 뒤",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    }
+  ]
+}
