@@ -20,7 +20,7 @@
       { "id": "lb", "label": "로드밸런서", "sub": "ALB · L7", "icon": "cloud", "x": 60, "y": 300 },
       { "id": "blue", "label": "blue v1", "sub": "옛 버전", "icon": "server", "x": 400, "y": 110 },
       { "id": "green", "label": "green v2", "sub": "새 버전", "icon": "server", "x": 400, "y": 470 },
-      { "id": "db", "label": "DB · 캐시 · 토픽", "sub": "두 버전이 공유", "icon": "database", "x": 740, "y": 290 },
+      { "id": "db", "label": "공유 저장소", "sub": "DB·캐시·토픽", "icon": "database", "x": 740, "y": 290 },
       { "id": "mon", "label": "지표 분석", "sub": "5xx · p99", "icon": "bell", "x": 740, "y": 560 },
       { "id": "ctl", "label": "배포 컨트롤러", "sub": "Argo Rollouts", "icon": "refresh", "x": 1080, "y": 290 }
     ],
@@ -29,7 +29,7 @@
       { "id": "e-lb-green", "from": "lb", "to": "green", "label": "가중치", "kind": "sync" },
       { "id": "e-blue-db", "from": "blue", "to": "db", "label": "N-1 스키마", "kind": "data" },
       { "id": "e-green-db", "from": "green", "to": "db", "label": "새 컬럼", "kind": "data" },
-      { "id": "e-lb-mon", "from": "lb", "to": "mon", "label": "5xx · p99", "kind": "async" },
+      { "id": "e-lb-mon", "from": "lb", "to": "mon", "label": "메트릭", "kind": "async" },
       { "id": "e-mon-ctl", "from": "mon", "to": "ctl", "label": "판정", "kind": "async" }
     ]
   },
