@@ -1036,6 +1036,55 @@ atlas += [
      [(OD, 5), (OD, 8)], ["cut over", "테이블 스왑", "전환"]),
 ]
 
+ZD = "zero-downtime-deployment"
+atlas += [
+    ("무중단 배포 (Zero-Downtime)", "새 버전을 올리는 동안에도 사용자 요청이 끊기지 않게 하는 배포 방식.",
+     "서버를 두 배로 띄우거나 파드를 하나씩 갈아 끼우는 식으로 이룬다. 이름과 달리 두 버전이 동시에 사는 시간이 반드시 생기고, 그 시간에 DB·캐시·토픽을 함께 쓰는 것이 실제 난이도다.",
+     [(ZD, 1), (ZD, 8)], ["zero downtime", "zero-downtime"]),
+    ("maxSurge / maxUnavailable", "롤링 업데이트에서 한 번에 몇 개를 더 띄우고 몇 개를 내릴지 정하는 값. 기본 25% / 25%.",
+     "비율이면 maxUnavailable은 내림, maxSurge는 올림으로 정수화된다. 레플리카 3개면 내리는 수 0·올리는 수 1이라 '하나 띄우고 Ready 되면 하나 내리기'를 세 번 반복한다. 둘 다 0이 될 수는 없다.",
+     [(ZD, 1)], ["maxSurge", "maxUnavailable", "서지"]),
+    ("드레이닝 (Draining)", "타깃을 목록에서 빼고 진행 중인 요청이 끝날 때까지 기다리는 구간.",
+     "ALB 타깃 그룹의 deregistration delay 기본값은 300초이고 그동안 상태가 draining으로 남는다. 기다리지 않고 파드나 인스턴스를 지우면 남아 있던 연결이 끊겨 500번대 오류가 된다.",
+     [(ZD, 2), (ZD, 5)], ["draining", "deregistration delay", "connection draining", "연결 배출"]),
+    ("preStop 훅", "컨테이너에 종료 신호를 보내기 전에 먼저 실행되는 정리 단계.",
+     "여기에 sleep 5~10초를 넣으면 엔드포인트에서 빠지는 시간을 벌 수 있다. 훅이 끝난 뒤에 SIGTERM이 가므로, 제거와 종료 신호가 거의 동시에 일어나 생기는 502 창을 메운다.",
+     [(ZD, 3)], ["preStop", "pre-stop hook"]),
+    ("직렬화 호환성 (BACKWARD/FORWARD/FULL)", "스키마가 바뀌어도 옛 데이터와 새 데이터를 서로 읽을 수 있는지를 정하는 규칙.",
+     "BACKWARD(기본)는 새 스키마가 옛 데이터를 읽는 것, FORWARD는 옛 스키마가 새 데이터를 읽는 것이다. 롤아웃 중에는 두 버전이 같이 살고 되돌리기도 해야 하므로 FULL이어야 안전하다.",
+     [(ZD, 4), (ZD, 7)], ["BACKWARD", "FORWARD", "FULL", "schema compatibility"]),
+    ("블루그린 배포", "같은 크기의 새 환경을 통째로 띄운 뒤 트래픽을 한 번에 넘기는 배포 방식.",
+     "전환은 ALB 타깃 그룹 가중치, Service selector, Istio subset으로 한다. 되돌리기가 초 단위로 빠른 대신 서버가 두 배 필요하고, L4에서는 기존 연결이 옛 환경에 남는다.",
+     [(ZD, 5)], ["blue-green", "블루 그린", "bluegreen"]),
+    ("Conntrack", "리눅스 커널이 NAT된 연결을 기억해 두는 테이블.",
+     "kube-proxy iptables 모드에서 한 번 맺어진 TCP 연결은 새 엔드포인트로 다시 분배되지 않고 conntrack을 따라 옛 파드로 간다. established 엔트리 타임아웃이 며칠 단위라 keep-alive를 오래 잡는 클라이언트에서 문제가 커진다.",
+     [(ZD, 5)], ["conntrack", "연결 추적", "커넥션 트래킹"]),
+    ("통계적 유의성", "관찰한 차이가 우연인지 실제 차이인지 판단할 수 있는 표본 조건.",
+     "카나리 5%에서 5분이면 1,500건이라 0.5%와 2%의 차이를 약 3.7σ로 잡지만, 1%로 낮추면 300건뿐이라 1.7σ로 판단이 서지 않는다. 표본이 모자라면 '에러가 없다'가 아니라 '모른다'이다.",
+     [(ZD, 6)], ["유의성", "significance", "표본"]),
+    ("N-1 호환", "새 버전과 바로 앞 버전이 같은 스키마·데이터를 함께 다룰 수 있는 성질.",
+     "배포 중 두 버전이 공존하고 롤백도 고려하면 반드시 필요하다. 신버전이 NOT NULL 컬럼을 추가하거나 컬럼을 지우면 옛 코드가 실패해, 롤백이 원래 장애보다 커진다.",
+     [(ZD, 7), (ZD, 8)], ["n-1", "하위 호환", "backward compatible"]),
+    ("Feature Flag", "배포된 코드의 기능을 설정으로 켜고 끄는 스위치.",
+     "배포(deploy)와 릴리스(release)를 분리해, 롤백을 재배포가 아니라 플래그 off로 만든다. 해시 버킷으로 사용자 단위 점진 롤아웃을 하고, 다 쓴 플래그를 지우지 않으면 코드 경로가 조합으로 늘어난다.",
+     [(ZD, 8)], ["feature flag", "피처 플래그", "기능 플래그", "kill switch"]),
+]
+
+atlas += [
+    ("롤링 배포 (Rolling Update)", "Pod를 조금씩 바꿔 가며 새 버전으로 옮기는 배포 방식",
+     "파드 교체 자체보다 종료 중인 파드로 요청이 가는 창이 문제다. preStop·readiness·유예 시간을 맞춰야 502가 사라진다.",
+     [(ZD, 1)], []),
+    ("Readiness Probe", "이 Pod가 요청을 받을 준비가 됐는지 확인하는 검사",
+     "기본값은 periodSeconds 10·failureThreshold 3이라 실패가 30초쯤 늦게 반영된다. 프로세스 생존이 아니라 트래픽 수용 가능 여부를 보게 설계해야 한다.",
+     [(ZD, 3)], []),
+    ("종료 유예 시간", "파드 종료 과정에서 정상적으로 작업을 마칠 수 있도록 주는 시간.",
+     "기본 30초를 넘기면 SIGKILL로 끊긴다. 가장 긴 요청보다 길게 잡고, 앱의 graceful shutdown과 예산을 맞춘다.",
+     [(ZD, 3)], []),
+    ("카나리", "새 경로로 아주 일부 트래픽만 먼저 보내 보는 전환 방식",
+     "비율은 트래픽 라우터가 없으면 파드 수로 근사된다. 레플리카 10개에서 10%가 파드 1개이므로 1% 같은 세밀한 비율은 라우터가 있어야 한다.",
+     [(ZD, 6)], []),
+]
+
 by_term = {term["term"].strip().casefold(): term for term in T}
 for name, short, detail, refs, aliases in atlas:
     key = name.strip().casefold()
@@ -1054,7 +1103,7 @@ atlas += [('gRPC', 'HTTP/2 위에 스키마 기반 RPC를 얹은 통신 방식',
            '호출 하나가 HTTP/2 스트림 하나이고, 경로는 /패키지.서비스/메서드로 고정된다. 결과는 본문이 아니라 트레일러로 온다.',
            [(GG, 2), (GG, 9)], ['grpc'])]
 
-doc = {"version": 1, "updated": "2026-12-14", "terms": T}
+doc = {"version": 1, "updated": "2026-12-15", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)

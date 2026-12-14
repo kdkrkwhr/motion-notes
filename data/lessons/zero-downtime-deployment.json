@@ -1,0 +1,242 @@
+{
+  "id": "zero-downtime-deployment",
+  "title": "배포 버튼을 눌렀는데 옛 파드가 계속 응답할 때",
+  "subtitle": "롤링 502 · 블루그린 연결 · 카나리 통계 · Feature Flag · 상태 있는 롤백",
+  "summary": "새 버전을 밀어 넣는 순간부터 두 버전이 같은 DB·캐시·토픽을 함께 씁니다. 롤링 배포에서 502가 나는 창을 preStop·readiness·grace period로 메우고, 블루그린으로 갈아 보지만 L4에서 기존 연결이 옛 파드에 남고, 카나리 5%로 지표를 보지만 표본이 모자라 판단이 서지 않습니다. 마지막에 스키마가 양쪽 버전을 견디지 못하면 롤백이 더 큰 장애가 되는 장면을 지나 Expand-Contract와 플래그로 도착합니다.",
+  "level": "advanced",
+  "minutes": 14,
+  "tags": [
+    "deployment",
+    "canary",
+    "blue-green",
+    "feature-flag",
+    "rollback",
+    "kubernetes"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      { "id": "lb", "label": "로드밸런서", "sub": "ALB · L7", "icon": "cloud", "x": 60, "y": 300 },
+      { "id": "blue", "label": "blue v1", "sub": "옛 버전", "icon": "server", "x": 400, "y": 110 },
+      { "id": "green", "label": "green v2", "sub": "새 버전", "icon": "server", "x": 400, "y": 470 },
+      { "id": "db", "label": "DB · 캐시 · 토픽", "sub": "두 버전이 공유", "icon": "database", "x": 740, "y": 290 },
+      { "id": "mon", "label": "지표 분석", "sub": "5xx · p99", "icon": "bell", "x": 740, "y": 560 },
+      { "id": "ctl", "label": "배포 컨트롤러", "sub": "Argo Rollouts", "icon": "refresh", "x": 1080, "y": 290 }
+    ],
+    "edges": [
+      { "id": "e-lb-blue", "from": "lb", "to": "blue", "label": "요청", "kind": "sync" },
+      { "id": "e-lb-green", "from": "lb", "to": "green", "label": "가중치", "kind": "sync" },
+      { "id": "e-blue-db", "from": "blue", "to": "db", "label": "N-1 스키마", "kind": "data" },
+      { "id": "e-green-db", "from": "green", "to": "db", "label": "새 컬럼", "kind": "data" },
+      { "id": "e-lb-mon", "from": "lb", "to": "mon", "label": "5xx · p99", "kind": "async" },
+      { "id": "e-mon-ctl", "from": "mon", "to": "ctl", "label": "판정", "kind": "async" }
+    ]
+  },
+  "metrics": [
+    { "id": "err", "label": "5xx 비율", "unit": "%", "format": "float2", "max": 5, "betterWhen": "lower" },
+    { "id": "p99", "label": "p99 지연", "unit": "ms", "format": "int", "max": 3000, "betterWhen": "lower" },
+    { "id": "old", "label": "옛 버전 비중", "unit": "%", "format": "int", "max": 100, "betterWhen": "lower" },
+    { "id": "fail", "label": "역직렬화 실패", "unit": "건/분", "format": "int", "max": 300, "betterWhen": "lower" }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "파드를 하나씩 갈아 끼운다",
+      "shortTitle": "롤링 배포",
+      "subtitle": "가장 단순한 구현",
+      "narrative": "레플리카 3개짜리 서비스에 새 이미지를 밀어 넣습니다. 컨트롤러는 새 파드를 하나 띄우고, Ready가 되면 옛 파드를 하나 내리는 일을 세 번 반복합니다. 트래픽은 계속 흐르고, 사용자는 배포가 있었는지도 모릅니다.",
+      "keyIdea": "롤링은 여분 파드 하나면 되지만, 그 짧은 시간에 두 버전이 같이 삽니다.",
+      "learn": [
+        "maxUnavailable 25%·maxSurge 25%가 기본값이다",
+        "새 파드가 Ready가 된 뒤에야 옛 파드를 내린다"
+      ],
+      "nodes": { "lb": "ok", "blue": "active", "green": "idle", "db": "ok", "mon": "idle", "ctl": "idle" },
+      "edges": { "e-lb-blue": "ok", "e-lb-green": "idle", "e-blue-db": "ok", "e-green-db": "idle", "e-lb-mon": "idle", "e-mon-ctl": "idle" },
+      "packets": [
+        { "edge": "e-lb-blue", "count": 3, "duration": 900, "label": "요청", "color": "ok" },
+        { "edge": "e-blue-db", "count": 2, "duration": 700, "label": "SELECT", "color": "ok" }
+      ],
+      "metrics": { "err": 0.04, "p99": 180, "old": 100, "fail": 0 },
+      "highlights": ["blue"],
+      "callouts": [{ "node": "blue", "text": "maxSurge 25% = 새 파드 1개", "tone": "accent" }],
+      "dwell": 7000
+    },
+    {
+      "n": 2,
+      "title": "배포 중에 502가 잠깐 뜬다",
+      "shortTitle": "배포 중 502",
+      "subtitle": "죽는 파드로 요청이 가는 창",
+      "narrative": "파드가 종료될 때 엔드포인트에서 빼는 일과 SIGTERM을 보내는 일이 거의 동시에 일어납니다. 로드밸런서가 규칙을 갱신하기 전까지 그 파드로 요청이 가고, 이미 종료를 시작한 프로세스는 연결을 닫아 502를 돌려줍니다. 사용자에게는 배포할 때마다 잠깐씩 에러가 보입니다.",
+      "keyIdea": "502는 파드 교체 자체가 아니라 '죽는 파드로 요청이 가는 창'에서 납니다.",
+      "learn": [
+        "엔드포인트 제거는 즉시가 아니라 비동기다",
+        "SIGTERM은 제거가 끝나기 전에 도착한다"
+      ],
+      "nodes": { "lb": "warn", "blue": "warn", "green": "active", "db": "ok", "mon": "idle", "ctl": "idle" },
+      "edges": { "e-lb-blue": "warn", "e-lb-green": "active", "e-blue-db": "error", "e-green-db": "idle", "e-lb-mon": "idle", "e-mon-ctl": "idle" },
+      "packets": [
+        { "edge": "e-lb-blue", "count": 2, "duration": 1300, "label": "종료 중 파드", "color": "error" },
+        { "edge": "e-lb-green", "count": 3, "duration": 900, "label": "새 파드", "color": "warn" }
+      ],
+      "metrics": { "err": 1.8, "p99": 2400, "old": 45, "fail": 0 },
+      "highlights": ["blue", "green"],
+      "callouts": [
+        { "node": "blue", "text": "SIGTERM 직후에도 요청", "tone": "warn" },
+        { "node": "green", "text": "아직 워밍 중", "tone": "warn" }
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 3,
+      "title": "그 창을 세 가지로 메운다",
+      "shortTitle": "창 메우기",
+      "subtitle": "preStop · readiness · grace",
+      "narrative": "preStop에 10초 sleep을 넣으면 그 시간 동안 파드는 살아 있되 새 요청은 받지 않게 만들 수 있습니다. readiness는 '프로세스가 살았나'가 아니라 '지금 트래픽을 받아도 되나'를 보게 바꿉니다. 마지막으로 종료 제한 시간을 가장 긴 요청보다 길게 잡아, 마무리 중인 요청이 SIGKILL에 끊기지 않게 합니다.",
+      "keyIdea": "종료 순서를 설계하면 배포 중 502가 사라진다.",
+      "learn": [
+        "preStop이 끝난 뒤에 SIGTERM이 간다",
+        "readiness 기본값은 periodSeconds 10·failureThreshold 3이라 실패가 30초쯤 늦게 반영된다",
+        "terminationGracePeriodSeconds 기본 30초, 넘기면 SIGKILL"
+      ],
+      "nodes": { "lb": "ok", "blue": "ok", "green": "active", "db": "ok", "mon": "active", "ctl": "idle" },
+      "edges": { "e-lb-blue": "ok", "e-lb-green": "ok", "e-blue-db": "ok", "e-green-db": "idle", "e-lb-mon": "ok", "e-mon-ctl": "idle" },
+      "packets": [
+        { "edge": "e-lb-blue", "count": 1, "duration": 700, "label": "마지막 요청", "color": "muted" },
+        { "edge": "e-lb-green", "count": 4, "duration": 800, "label": "새 파드", "color": "ok" },
+        { "edge": "e-lb-mon", "count": 1, "duration": 1500, "label": "5xx", "color": "muted" }
+      ],
+      "metrics": { "err": 0.06, "p99": 240, "old": 30, "fail": 0 },
+      "highlights": ["green", "mon"],
+      "callouts": [
+        { "node": "green", "text": "preStop 10s → SIGTERM", "tone": "accent" },
+        { "node": "mon", "text": "실패 반영이 30초 늦다", "tone": "accent" }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "title": "그런데 두 버전이 같은 캐시를 쓴다",
+      "shortTitle": "공유 상태",
+      "subtitle": "직렬화가 맞지 않는다",
+      "narrative": "502를 잡고 나니 다른 에러가 남습니다. 새 버전이 캐시에 v2 포맷으로 값을 쓰기 시작했고, 아직 살아 있는 옛 파드가 그 키를 읽어 역직렬화에 실패합니다. 배포가 끝나기 전까지 두 버전은 같은 키 공간, 같은 테이블, 같은 토픽을 함께 씁니다.",
+      "keyIdea": "롤백 가능성은 코드가 아니라 스키마·직렬화·캐시 키에 미리 박아 두는 것이다.",
+      "learn": [
+        "두 버전이 동시에 사는 동안 공유 상태가 계약이 된다",
+        "캐시 키에 버전을 박으면 포맷 충돌이 사라진다"
+      ],
+      "nodes": { "lb": "ok", "blue": "active", "green": "ok", "db": "error", "mon": "warn", "ctl": "idle" },
+      "edges": { "e-lb-blue": "ok", "e-lb-green": "ok", "e-blue-db": "error", "e-green-db": "warn", "e-lb-mon": "warn", "e-mon-ctl": "idle" },
+      "packets": [
+        { "edge": "e-green-db", "count": 2, "duration": 700, "label": "v2 포맷 쓰기", "color": "warn" },
+        { "edge": "e-blue-db", "count": 3, "duration": 600, "label": "역직렬화 실패", "color": "error" }
+      ],
+      "metrics": { "err": 0.3, "p99": 320, "old": 25, "fail": 46 },
+      "highlights": ["db"],
+      "callouts": [{ "node": "db", "text": "같은 키, 다른 포맷", "tone": "warn" }],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "title": "블루그린: 두 배로 띄우고 한 번에 스위치",
+      "shortTitle": "블루그린",
+      "subtitle": "빠른 되돌리기의 대가",
+      "narrative": "새 풀을 통째로 띄워 두고 가중치를 한 번에 넘깁니다. 문제가 보이면 가중치만 되돌리면 되니 롤백이 초 단위입니다. 대신 서버가 두 배로 필요하고, L4에서 스위치했다면 이미 맺어진 연결은 conntrack에 남아 계속 옛 파드로 갑니다. 옛 풀을 바로 내리면 그 연결들이 끊깁니다.",
+      "keyIdea": "블루그린은 되돌리기가 빠른 대신, 서버 두 배와 '연결은 스위치되지 않는다'는 사실을 안고 간다.",
+      "learn": [
+        "전환은 ALB 가중치·Service selector·Istio subset으로 한다",
+        "드레이닝(deregistration delay 기본 300초)을 지켜야 옛 연결이 안 끊긴다"
+      ],
+      "nodes": { "lb": "active", "blue": "ok", "green": "ok", "db": "ok", "mon": "idle", "ctl": "active" },
+      "edges": { "e-lb-blue": "warn", "e-lb-green": "active", "e-blue-db": "ok", "e-green-db": "ok", "e-lb-mon": "idle", "e-mon-ctl": "ok" },
+      "packets": [
+        { "edge": "e-lb-green", "count": 5, "duration": 600, "label": "100%", "color": "ok" },
+        { "edge": "e-lb-blue", "count": 1, "duration": 1600, "label": "남은 연결", "color": "warn" }
+      ],
+      "metrics": { "err": 0.92, "p99": 900, "old": 8, "fail": 14 },
+      "highlights": ["lb", "ctl"],
+      "callouts": [
+        { "node": "ctl", "text": "가중치 되돌리기 = 초 단위", "tone": "accent" },
+        { "node": "lb", "text": "L4면 연결이 남는다", "tone": "warn" }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "카나리 5%로 판단하려는데 숫자가 안 선다",
+      "shortTitle": "카나리 5%",
+      "subtitle": "표본이 모자란다",
+      "narrative": "가중치를 5%만 붙이고 지표를 봅니다. 그런데 5%는 1,500건을 모아도 작은 차이는 통계적으로 구분되지 않고, 1%로 낮추면 5분에 300건뿐이라 더 판단이 안 됩니다. 트래픽 라우터가 없으면 비율은 파드 수로 근사되어 레플리카 10개에서 10%가 파드 1개입니다.",
+      "keyIdea": "낮은 비율은 안전해 보이지만, 판단할 표본이 없으면 안전한 게 아니라 그냥 모르는 것이다.",
+      "learn": [
+        "비율은 라우터 없이 파드 수로 근사된다",
+        "최소 요청 수 게이트나 '에러 0건' 같은 강한 신호가 필요하다"
+      ],
+      "nodes": { "lb": "ok", "blue": "active", "green": "warn", "db": "warn", "mon": "active", "ctl": "active" },
+      "edges": { "e-lb-blue": "ok", "e-lb-green": "warn", "e-blue-db": "ok", "e-green-db": "warn", "e-lb-mon": "ok", "e-mon-ctl": "active" },
+      "packets": [
+        { "edge": "e-lb-blue", "count": 5, "duration": 800, "label": "95%", "color": "ok" },
+        { "edge": "e-lb-green", "count": 1, "duration": 800, "label": "5%", "color": "warn" },
+        { "edge": "e-mon-ctl", "count": 1, "duration": 1200, "label": "아직 판정 불가", "color": "warn" }
+      ],
+      "metrics": { "err": 0.42, "p99": 520, "old": 95, "fail": 9 },
+      "highlights": ["green", "mon"],
+      "callouts": [
+        { "node": "green", "text": "10%가 파드 1개", "tone": "warn" },
+        { "node": "mon", "text": "1,500건이면 3.7σ", "tone": "accent" }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 7,
+      "title": "스키마가 안 맞으면 롤백이 더 큰 장애다",
+      "shortTitle": "롤백의 함정",
+      "subtitle": "상태는 되돌아오지 않는다",
+      "narrative": "결국 롤백을 결정합니다. 그런데 신버전이 새 컬럼에 값을 써 두었고, 옛 코드는 그 스키마를 모릅니다. 트래픽을 되돌리자 옛 코드가 unknown column과 역직렬화 실패로 죽어, 카나리 때보다 더 큰 에러가 납니다. 코드는 되돌릴 수 있지만 데이터는 되돌아오지 않습니다.",
+      "keyIdea": "롤백 계획이 없는 배포는 배포 계획도 없는 것이다.",
+      "learn": [
+        "DB는 Expand 단계까지만 롤백이 안전하다",
+        "메시지는 Avro 기본 BACKWARD로는 되돌리기가 지켜지지 않는다(FULL 필요)"
+      ],
+      "nodes": { "lb": "warn", "blue": "error", "green": "warn", "db": "error", "mon": "error", "ctl": "warn" },
+      "edges": { "e-lb-blue": "error", "e-lb-green": "warn", "e-blue-db": "error", "e-green-db": "warn", "e-lb-mon": "error", "e-mon-ctl": "error" },
+      "packets": [
+        { "edge": "e-lb-blue", "count": 4, "duration": 700, "label": "되돌린 트래픽", "color": "error" },
+        { "edge": "e-blue-db", "count": 3, "duration": 500, "label": "unknown column", "color": "error" }
+      ],
+      "metrics": { "err": 4.5, "p99": 1800, "old": 100, "fail": 280 },
+      "highlights": ["db", "blue"],
+      "callouts": [
+        { "node": "blue", "text": "옛 코드가 새 스키마에서 실패", "tone": "error" },
+        { "node": "db", "text": "N-1 호환 없음", "tone": "error" }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 8,
+      "title": "확장과 축소, 배포와 릴리스를 나눈다",
+      "shortTitle": "Expand + 플래그",
+      "subtitle": "마무리",
+      "narrative": "스키마는 양쪽 버전이 다 이해하는 '확장' 상태로 두고, 데이터는 이중 쓰기와 백필로 채운 뒤 다음 배포에서 정리합니다. 기능은 플래그로 켜서 문제가 생기면 배포 없이 끕니다. 두 버전이 같이 살아도 깨지지 않고, 롤백이 초 단위가 됩니다.",
+      "keyIdea": "배포·릴리스·스키마 확장·축소를 각각 다른 사건으로 나누면 롤백이 선택지가 된다.",
+      "learn": [
+        "Expand-Contract로 스키마 변경을 여러 배포에 나눈다",
+        "Feature Flag는 롤백을 재배포에서 스위치 off로 바꾼다"
+      ],
+      "nodes": { "lb": "ok", "blue": "ok", "green": "active", "db": "ok", "mon": "ok", "ctl": "ok" },
+      "edges": { "e-lb-blue": "idle", "e-lb-green": "ok", "e-blue-db": "ok", "e-green-db": "ok", "e-lb-mon": "ok", "e-mon-ctl": "ok" },
+      "packets": [
+        { "edge": "e-lb-green", "count": 5, "duration": 600, "label": "100%", "color": "ok" },
+        { "edge": "e-green-db", "count": 2, "duration": 600, "label": "이중 쓰기", "color": "accent" },
+        { "edge": "e-mon-ctl", "count": 1, "duration": 900, "label": "통과", "color": "ok" }
+      ],
+      "metrics": { "err": 0.03, "p99": 200, "old": 0, "fail": 0 },
+      "highlights": ["green", "ctl"],
+      "callouts": [
+        { "node": "green", "text": "플래그 off = 초 단위 롤백", "tone": "accent" },
+        { "node": "db", "text": "확장 → 이중 쓰기 → 축소", "tone": "accent" }
+      ],
+      "dwell": 9000
+    }
+  ]
+}

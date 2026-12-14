@@ -158,6 +158,14 @@
           "level": "advanced",
           "minutes": 12,
           "path": "data/lessons/lsm-tree-btree.json"
+        },
+        {
+          "id": "zero-downtime-deployment",
+          "title": "배포 버튼을 눌렀는데 옛 파드가 계속 응답할 때",
+          "subtitle": "롤링 502 · 블루그린 연결 · 카나리 통계 · Feature Flag · 상태 있는 롤백",
+          "level": "advanced",
+          "minutes": 14,
+          "path": "data/lessons/zero-downtime-deployment.json"
         }
       ]
     },

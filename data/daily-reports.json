@@ -1,8 +1,28 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~32일차",
-  "updated": "2026-12-14",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~33일차",
+  "updated": "2026-12-15",
   "reports": [
+    {
+      "day": 33,
+      "date": "2026-12-15",
+      "title": "무중단 배포 · 카나리·블루그린·Feature Flag와 롤백 판단",
+      "subtitle": "RollingUpdate 기본값·preStop·드레이닝·Conntrack·카나리 통계·Feature Flag 부채·Burn Rate·상태 있는 롤백",
+      "topic": "무중단 배포(카나리·블루그린·Feature Flag와 롤백 판단)",
+      "summary": [
+        "무중단 배포의 축은 인프라 배수·전환 단위·공존 시간·롤백 속도·상태 호환 위험이고, K8s Deployment 기본값은 `maxUnavailable: 25%`(내림)·`maxSurge: 25%`(올림)·`progressDeadlineSeconds` 600초라 레플리카 3개면 \"하나 띄우고 Ready 되면 하나 내리기\"를 세 번 반복하며, 502는 파드 교체 자체가 아니라 죽는 파드로 요청이 가는 창에서 남(EndpointSlice 제거와 SIGTERM이 거의 동시인데 규칙 갱신은 비동기 → `preStop sleep 5~10`, `readinessProbe` 기본 periodSeconds 10·failureThreshold 3이라 실패가 30초쯤 늦게 반영, `terminationGracePeriodSeconds` 기본 30초, Spring Boot는 `server.shutdown=graceful`을 명시해야 함)",
+        "블루그린은 ALB 타깃 그룹 가중치·Service selector·Istio subset으로 전환하지만 L4는 conntrack이 기존 TCP 연결을 옛 파드에 고정하고(kube-proxy iptables·NLB·WebSocket·gRPC 장기 스트림) L7(ALB·Envoy)은 요청 단위라 keep-alive와 무관하며, ALB idle timeout 기본 60초보다 앱 keep-alive가 짧으면 LB가 보낸 순간 502가 나고 드레이닝은 deregistration delay 기본 300초, selector가 두 버전 라벨을 다 매칭하면 스위치 자체가 되지 않았고, 공존 시간이 짧아도 되돌리기까지 포함하면 스키마는 N-1 호환이어야 함",
+        "카나리는 트래픽 라우터가 없으면 비율이 파드 수로 근사되어(Argo 예: 레플리카 10개에서 setWeight 10 → 파드 1개) 1%는 100파드나 L7 라우터가 있어야 하고, Argo Rollouts는 AnalysisTemplate(Prometheus, interval 5m, `successCondition: result[0] >= 0.95`, failureLimit 3) 실패 시 가중치를 0으로 되돌려 Degraded가 되며 절대 임계만 보면 기저 에러 있는 서비스에서 못 잡으므로 baseline과 같은 창 비교(Experiment)가 필요하고, 100 RPS·5%·5분(1,500건)이면 0.5%→2% 차이가 약 3.7σ로 잡히지만 1%·300건은 약 1.7σ라 판단이 안 되며, Istio mirror는 mirrorPercentage 생략 시 100%인데 응답만 버릴 뿐 부작용은 실제로 일어나므로 쓰기 경로엔 멱등 키·섀도 DB가 필요함",
+        "Feature Flag는 deploy와 release를 분리해 롤백을 스위치 off로 만들고 `hash(user_id + flag_key) % 100` 버킷으로 같은 사용자에게 같은 결과를 주며, 작업·이벤트·배치는 플래그를 꺼도 계속 돌아 소비 쪽에도 플래그가 필요하고 조합 2ⁿ·Dead flag·요청 내 평가 스냅샷·SDK 캐시 미보유 시 기본값이 부채로 남음",
+        "롤백은 SLO 역산으로 정하고(99.9%면 30일 예산 43.2분, burn rate 다중 창 14.4배=1h+5m·6배=6h+30m·1배=3d+6h), 상태가 있는 롤백의 함정은 DB(Expand까지만 안전, Contract 후 롤백은 옛 코드가 깨짐)·메시지(Avro 기본 BACKWARD는 전진만 지켜 주고 되돌리기는 FORWARD라 롤아웃 중엔 FULL 필요)·캐시(Jackson FAIL_ON_UNKNOWN_PROPERTIES 기본 true, 버전드 키)·세션·스케줄러 이중 실행이며 순서는 트래픽 → 관찰 → 드레이닝 지켜 파드 정리 → 데이터는 되돌리지 않고 앞으로 고치기"
+      ],
+      "questions": [
+        "카나리 배포 5% 구간에서 에러가 치솟았습니다. 롤백만 하면 끝인가요? DB나 캐시·메시지 쪽에서 같이 터지는 상황은 어떻게 막나요?",
+        "블루그린으로 트래픽을 100% 넘겼는데도 구버전 파드로 요청이 들어오거나 502가 뜹니다. 원인과 해결 방법은 무엇인가요?"
+      ],
+      "html": "reports/day-33.html",
+      "lessonId": "zero-downtime-deployment"
+    },
     {
       "day": 32,
       "date": "2026-12-14",
