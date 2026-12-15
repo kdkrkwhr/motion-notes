@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/16 (34일차) · 오브젝트 스토리지와 대용량 파일 업로드</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/16 · 34일차 백엔드 핵심 리포트</span>
+    <h1>오브젝트 스토리지와 대용량 파일 업로드 — Presigned URL · 멀티파트 · 정합성</h1>
+    <p>파일 하나가 저장되려면 <strong>바이트</strong>와 <strong>메타데이터</strong>가 서로 다른 두 시스템에 들어가야 합니다. 오늘은 그 사이에서 무엇이 어긋나는지 봅니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p><strong>오브젝트 스토리지는 "바이트만" 책임지고, "이 파일이 무엇이고 누구 것인지"는 DB가 책임집니다.</strong> 그래서 업로드 설계의 절반은 그 둘을 잇는 일입니다 — 브라우저가 서버를 거치지 않고 스토리지로 바로 쏘게 만들고(Presigned URL), 큰 파일을 쪼개 실패한 조각만 다시 보내고(멀티파트), 두 시스템 사이에 남는 고아 객체와 미완성 조각을 정리하는 것(정합성)입니다.</p>
+    <div class="callout">
+      <strong>면접에서 이 주제가 왜 나오나:</strong> "S3 써 봤어요"는 누구나 합니다. 갈리는 지점은 ① <em>왜</em> 서버를 안 거치게 했는지(그리고 무엇을 잃었는지) ② 멀티파트의 <strong>숫자 경계</strong>를 아는지 ③ 업로드는 성공했는데 화면이 깨지는 상황을 <strong>어느 순서</strong>로 막는지입니다. 오늘은 이 셋을 숫자로 채웁니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 먼저 갈림길 — 서버를 거칠 것인가, 스토리지로 직결할 것인가</h2>
+    <p>가장 단순한 구현은 <code>브라우저 → 내 서버 → S3</code>입니다. 파일이 서버 메모리나 임시 디스크를 한 번 통과하고, 서버가 자격증명을 쥔 채 대신 올려 줍니다. 검증하기도 쉽습니다. 문제는 크기와 동시성입니다.</p>
+    <table>
+      <thead>
+        <tr><th>축</th><th>서버 프록시 업로드</th><th>Presigned 직결 업로드</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>바이트가 지나는 곳</strong></td>
+          <td>앱 서버(톰캣 스레드·힙·임시 디스크)</td>
+          <td>브라우저 → 스토리지 (서버는 <strong>서명만</strong> 발급)</td>
+        </tr>
+        <tr>
+          <td><strong>서버 부하</strong></td>
+          <td>업로드 시간 내내 스레드 1개 점유 + 네트워크 2배(수신·송신)</td>
+          <td>수 KB짜리 JSON 한 번. 파일 크기와 무관</td>
+        </tr>
+        <tr>
+          <td><strong>큰 파일</strong></td>
+          <td>Spring Boot 기본 multipart 제한이 <code>max-file-size 1MB</code>·<code>max-request-size 10MB</code>라 설정 없이는 바로 막힘. 늘리면 힙·디스크 압박</td>
+          <td>제한은 스토리지가 받음. 서버 설정과 무관</td>
+        </tr>
+        <tr>
+          <td><strong>검증 시점</strong></td>
+          <td>저장 전에 다 볼 수 있음(바이러스 스캔·형식 확인)</td>
+          <td>서명에 <strong>조건</strong>을 걸거나(presigned POST), 올라온 뒤 확인(<code>HeadObject</code>·비동기 스캔)</td>
+        </tr>
+        <tr>
+          <td><strong>자격증명</strong></td>
+          <td>서버만 보유 — 유출 경로가 좁음</td>
+          <td>URL 자체가 <strong>출입증</strong>이 됨(누가 가져도 만료까지 유효)</td>
+        </tr>
+        <tr>
+          <td><strong>새로 필요한 것</strong></td>
+          <td>없음</td>
+          <td>버킷 <strong>CORS</strong> 설정, 키 네이밍 규칙, 만료 정책, 고아 객체 정리</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>정리하면 이렇습니다. <strong>작은 파일·엄격한 검증·내부 시스템</strong>이면 프록시가 단순하고 안전합니다. <strong>사용자가 올리는 크고 다양한 파일</strong>이면 직결이 사실상 정답인데, 그 대가로 잃은 통제(검증·정리·만료)를 <em>다른 장치로 다시 사와야</em> 합니다. 오늘의 나머지는 그 장치들입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>3. Presigned URL은 "서명된 요청 한 건"이다</h2>
+    <p>Presigned URL은 파일을 주는 링크가 아니라, <strong>특정 메서드·특정 키·특정 헤더 조합</strong>으로 만든 요청 하나에 서명을 붙여 둔 것입니다. 브라우저는 그 서명을 그대로 들고 가서 자기 자격증명 없이 업로드합니다.</p>
+
+    <h3>URL 안에 들어 있는 것</h3>
+<pre><code>https://bucket.s3.ap-northeast-2.amazonaws.com/uploads/9f2c...-a.mp4
+  ?X-Amz-Algorithm=AWS4-HMAC-SHA256
+  &amp;X-Amz-Credential=AKIA.../20261216/ap-northeast-2/s3/aws4_request
+  &amp;X-Amz-Date=20261216T000000Z
+  &amp;X-Amz-Expires=900
+  &amp;X-Amz-SignedHeaders=host
+  &amp;X-Amz-Signature=5f3c...</code></pre>
+    <p>서명은 <strong>정규 요청(canonical request)</strong> — 메서드, URI, 정렬된 쿼리, 서명 대상 헤더, 본문 해시 — 를 비밀키로 HMAC-SHA256 한 값입니다. 그래서 <strong>서명 당시의 조건과 조금이라도 다르면 <code>SignatureDoesNotMatch</code></strong>가 납니다. 대표적으로 이런 것들입니다.</p>
+    <table>
+      <thead>
+        <tr><th>바꾸면 깨지는 것</th><th>왜</th><th>현장 증상</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>Content-Type</code></td>
+          <td>서명 대상 헤더에 넣었다면 클라이언트가 <strong>같은 값</strong>을 보내야 함</td>
+          <td>curl로는 되는데 브라우저에서만 실패. AWS 문서도 트러블슈팅 1번으로 이 항목을 꼽습니다</td>
+        </tr>
+        <tr>
+          <td>리전 / 엔드포인트</td>
+          <td>서명 범위에 리전이 박혀 있음(<code>.../ap-northeast-2/s3/aws4_request</code>)</td>
+          <td>버킷 리전과 다른 리전으로 서명 → 서명 불일치</td>
+        </tr>
+        <tr>
+          <td>URL 인코딩</td>
+          <td>쿼리 문자열이 서명 대상</td>
+          <td>키에 한글·공백·<code>+</code>가 있으면 인코딩이 어긋나 실패. 키를 <code>UUID</code>로 두는 이유 중 하나</td>
+        </tr>
+        <tr>
+          <td>서버 시계</td>
+          <td>서명 시각이 기준. 크게 벌어지면 <code>RequestTimeTooSkewed</code></td>
+          <td>컨테이너 시간대·NTP가 틀어진 배포에서 갑자기 전부 실패</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>만료 — 숫자를 정확히</h3>
+    <ul>
+      <li><strong>SDK·CLI로 만들면 최대 7일</strong>. 콘솔에서 만들면 1분~12시간입니다.</li>
+      <li>STS 임시 자격증명(역할·인스턴스 프로파일)으로 만들면 <strong>URL이 자격증명보다 오래 살 수 없습니다</strong>. 7일짜리로 만들어도 세션이 끝나면 같이 죽습니다.</li>
+      <li>만료 검사는 <strong>요청이 도착한 시각</strong>에 합니다. 시작된 다운로드는 만료를 넘겨도 이어지지만, 끊겼다가 만료 후에 재시작하면 실패합니다.</li>
+      <li>같은 URL을 만료 전까지 <strong>여러 번</strong> 쓸 수 있습니다. "일회용"이 아닙니다 — 이게 보안상 가장 자주 놓치는 부분입니다.</li>
+    </ul>
+    <div class="callout red">
+      <strong>Presigned URL은 출입증(bearer token)입니다.</strong> 링크를 가진 사람은 누구든, 만료 전까지 그 요청을 할 수 있습니다. 그래서 실무 규칙은 셋입니다. ① 만료를 <strong>짧게</strong>(업로드 5~15분) ② 키에 <strong>UUID</strong>를 넣어 남의 키를 추측·덮어쓰기 불가능하게 ③ 버킷 정책의 <code>s3:signatureAge</code> 조건으로 "서명 후 N분 지난 요청은 거부"를 한 겹 더 겁니다(예: <span class="num">600000</span>ms = 10분).
+    </div>
+
+    <h3>무엇을 서명에 "걸 수 있나" — 여기가 실무의 갈림길</h3>
+    <p>Presigned <strong>PUT</strong> URL 하나로는 <strong>크기 상한을 걸 수 없습니다</strong>. 서명은 "이 키에 PUT 한 번"이라는 계약일 뿐이라, 클라이언트는 S3 단일 업로드 한도까지 아무 크기나 보낼 수 있습니다. 크기·형식 조건을 서명에 묶으려면 <strong>presigned POST</strong>(정책 문서)를 씁니다.</p>
+<pre><code>// 서버: 조건을 서명에 건다
+Conditions: [
+  ["content-length-range", 1, 10485760],        // 10MB 상한
+  ["eq", "$Content-Type", "image/png"]          // 형식 고정
+]</code></pre>
+    <p>POST는 폼(<code>multipart/form-data</code>)으로 보내고, <strong>파일 필드가 맨 마지막</strong>이어야 하며, 실패하면 <code>EntityTooLarge</code>·<code>EntityTooSmall</code>·<code>AccessDenied(Policy Condition failed)</code>로 돌아옵니다. 성공 응답은 기본 <code>204</code>입니다(<code>success_action_status</code>를 주면 <code>201</code>+XML). 참고로 POST도 <strong>단일 업로드 5GB</strong>가 상한입니다.</p>
+    <div class="callout">
+      <strong>서명된 조건은 "클라이언트가 신고한 값"까지만 믿습니다.</strong> <code>Content-Type: image/png</code>로 선언한 파일 안에 무엇이 들어 있어도 S3는 저장합니다. 진짜 검증이 필요하면 업로드 후 <strong>바이트를 읽어</strong> 확인하고(이미지 헤더 검사·바이러스 스캔), 실패한 객체를 지우는 경로를 따로 두십시오.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. 멀티파트 업로드 — 경계는 숫자로 외운다</h2>
+    <p>큰 파일을 한 번에 보내면 <strong>실패 시 처음부터</strong>입니다. 10GB를 99%까지 올리고 끊기면 9.9GB를 버립니다. 멀티파트는 파일을 조각으로 나눠 병렬로 보내고, 실패한 조각만 다시 보냅니다. AWS도 <strong>100MB가 넘으면 멀티파트</strong>를 권합니다.</p>
+    <table>
+      <thead>
+        <tr><th>항목</th><th>값</th><th>실무 감각</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>단일 PUT 최대</td><td><span class="num">5 GiB</span> (콘솔은 160GB)</td><td>이 이상은 무조건 멀티파트</td></tr>
+        <tr><td>멀티파트 최대 객체</td><td><span class="num">48.8 TiB</span></td><td>사실상 무제한. 서비스 정책으로 따로 막아야 함</td></tr>
+        <tr><td><strong>파트 크기</strong></td><td><span class="num">5 MiB ~ 5 GiB</span></td><td>마지막 파트만 5MiB 미만 허용. 이걸 어기면 완료 단계에서 <code>EntityTooSmall</code></td></tr>
+        <tr><td><strong>파트 수</strong></td><td><span class="num">최대 10,000</span> (번호 1~10,000)</td><td>파트 크기를 <strong>파일 크기에서 역산</strong>해야 하는 이유</td></tr>
+        <tr><td>번호 규칙</td><td>연속일 필요 없음(1, 5, 14 가능). 같은 번호 재업로드는 <strong>덮어쓰기</strong></td><td>재시도가 자연스럽게 안전해지는 근거</td></tr>
+        <tr><td>ListParts 응답</td><td>한 번에 최대 1,000개</td><td>재개할 때 페이지 넘김 필요</td></tr>
+      </tbody>
+    </table>
+
+    <h3>파트 크기를 계산하는 법</h3>
+    <p>"8MiB로 고정"하면 100GB짜리에서 파트가 12,800개가 되어 한도를 넘습니다. 그래서 크기에서 역산합니다.</p>
+<pre><code>partSize = max(8 MiB, ceil(fileSize / 10000))
+// 100 GB → 10000으로 나누면 약 10.5 MB → 16 MiB로 올림 → 파트 6,400개</code></pre>
+    <p>8~16MiB가 흔한 이유는 두 가지입니다. 작으면 요청 수(오버헤드·비용)가 늘고, 크면 실패 시 재전송량이 커집니다. 대역폭이 좋으면 16MiB 이상으로 올리고 <strong>동시 업로드 수(보통 4~8)</strong>를 조절하는 쪽이 체감이 큽니다.</p>
+
+    <h3>3단계 — 그리고 그 사이에 객체는 없다</h3>
+    <div class="flow">
+      <strong>①</strong> <code>CreateMultipartUpload</code> → <code>uploadId</code>를 받습니다. 메타데이터(Content-Type 등)는 <u>여기서</u> 정합니다.<br>
+      <strong>②</strong> <code>UploadPart</code>(uploadId + partNumber) → 파트마다 <strong>ETag를 기록</strong>. 완료 요청에 이 목록이 필요합니다.<br>
+      <strong>③</strong> <code>CompleteMultipartUpload</code>(파트 번호 + ETag 목록) → S3가 번호 오름차순으로 이어 붙여 객체를 만듭니다.<br>
+      <strong>④</strong> 실패·포기하면 <code>AbortMultipartUpload</code>. <strong>이걸 안 하면 조각이 그대로 남아 계속 과금됩니다.</strong>
+    </div>
+    <p>중요한 성질이 둘 있습니다. 첫째, 완료 전에는 <strong>객체가 존재하지 않습니다</strong>(다른 사람이 반쯤 올라간 파일을 다운로드하는 일이 없습니다). 둘째, 파트를 1~10,000 중 아무 번호로, <strong>아무 순서나 병렬로</strong> 올려도 됩니다 — 재개가 쉬운 이유입니다.</p>
+    <p>재개는 <code>ListParts</code>로 이미 올라간 번호와 ETag를 받아 <strong>없는 것만</strong> 올리면 됩니다. 브라우저라면 업로드 세션 정보(uploadId·키·파트 진행률)를 서버나 IndexedDB에 남겨 두어야 탭을 닫았다 열어도 이어집니다.</p>
+
+    <div class="callout red">
+      <strong>가장 많이 밟는 함정 — <code>CompleteMultipartUpload</code>는 <code>200 OK</code>인데 실패일 수 있습니다.</strong> AWS 문서가 직접 적어 둡니다. 완료 처리는 몇 분 걸릴 수 있어서, S3가 먼저 <code>200 OK</code> 헤더를 보내고 처리하는 동안 <strong>공백 문자를 흘려 연결을 유지</strong>합니다. 그 뒤에 실패하면 <strong>에러가 그 200 응답 본문에 실려 옵니다.</strong> SDK는 이걸 감지해 재시도하지만, 직접 HTTP로 호출했다면 본문을 파싱하지 않는 한 "성공"으로 오인합니다. 완료 후에는 반드시 <code>HeadObject</code>로 <strong>객체 존재·크기</strong>를 확인하십시오.
+    </div>
+
+    <h3>비용이 새는 곳</h3>
+    <p>멀티파트 업로드 자체에는 <strong>만료가 없습니다</strong>. 완료하거나 중단하지 않으면 영원히 남고, <strong>업로드된 파트에 저장 비용이 계속 나갑니다</strong>. 그래서 버킷 수명주기 규칙으로 <code>AbortIncompleteMultipartUpload</code>를 겁니다.</p>
+<pre><code>{
+  "Rules": [{
+    "ID": "abort-stale-mpu",
+    "Status": "Enabled",
+    "Filter": { "Prefix": "" },
+    "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }
+  }]
+}</code></pre>
+    <p>7일은 예시일 뿐이고, 사용자가 재개할 수 있는 기간보다 조금 길게 잡습니다. 이 규칙은 <strong>완료된 업로드에는 아무 영향이 없고</strong>, 미완성 파트를 지울 때는 조기 삭제 요금도 붙지 않습니다.</p>
+
+    <h3>Presigned URL과 멀티파트를 같이 쓸 때</h3>
+    <p><code>uploadId</code>와 <code>partNumber</code>는 <strong>쿼리 파라미터</strong>라 서명 대상에 포함됩니다. 그래서 <strong>파트마다 서명된 URL이 따로 필요합니다</strong>(하나를 돌려 쓸 수 없습니다). 그리고 URL 만료가 업로드 시간보다 짧으면 도중에 403이 납니다 — 큰 파일일수록 만료를 넉넉히 주되, 그만큼 출입증이 오래 사는 것을 감수해야 합니다. 보통은 <strong>파트 배치마다 서버에서 새 URL을 받아 가는</strong> 방식으로 둘을 절충합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>5. 정합성 — S3와 DB는 한 트랜잭션에 묶이지 않는다</h2>
+
+    <h3>먼저, S3 자체의 일관성은 이제 걱정할 문제가 아니다</h3>
+    <p>2020년 12월 이후 S3는 <strong>모든 리전에서 PUT·DELETE에 강한 읽기 후 쓰기 일관성</strong>을 줍니다. 새 객체 쓰기뿐 아니라 <strong>덮어쓰기</strong>와 목록 조회까지 그렇습니다. 예전에 있던 "방금 올린 파일이 목록에 안 보인다"류의 이야기는 지금은 옛말입니다.</p>
+    <p>그래서 오늘의 정합성 문제는 <strong>S3 내부가 아니라 S3와 DB 사이</strong>로 옮겨 갑니다. 두 시스템에 걸친 원자적 커밋은 없으니, <em>어느 쪽이 먼저 확정되고 어느 쪽이 늦는지</em>를 설계로 정해야 합니다.</p>
+
+    <h3>두 방향의 고아</h3>
+    <div class="two">
+      <div class="bad">
+        <b>객체는 있는데 DB에 행이 없다</b>
+        업로드는 성공했는데 완료 API 호출이 타임아웃·유실. 용량은 계속 나가고, 아무도 그 파일을 모릅니다. 버킷만 보면 정상이라 아무도 눈치채지 못합니다.
+      </div>
+      <div class="bad">
+        <b>DB에 행이 있는데 객체가 없다</b>
+        사용자 화면에 파일명은 보이는데 다운로드하면 404(또는 권한 설정에 따라 403). "업로드 완료"라고 알려 줬는데 실제로는 없는 상태라 신뢰를 가장 크게 깎습니다.
+      </div>
+    </div>
+
+    <h3>순서를 정하는 것이 설계다</h3>
+    <p>정석은 <strong>"행을 먼저, 객체를 나중, 확정은 객체를 확인한 뒤"</strong>입니다.</p>
+    <div class="flow">
+      <strong>①</strong> 서명 발급 <u>전에</u> 업로드 세션 행을 만듭니다 — <code>fileId</code>(UUID), <code>key</code>, <code>status=PENDING</code>, 소유자, 예상 크기·형식.<br>
+      <strong>②</strong> 서버가 그 <code>key</code>로만 presigned URL/POST 정책을 발급합니다. 클라이언트는 키를 고를 수 없습니다.<br>
+      <strong>③</strong> 업로드가 끝나면 클라이언트가 <strong>완료 API</strong>를 호출합니다. 서버는 바로 믿지 않고 <code>HeadObject</code>로 <strong>존재·크기·Content-Type</strong>(가능하면 체크섬)을 확인합니다.<br>
+      <strong>④</strong> 확인되면 <code>PENDING → ACTIVE</code>로 <strong>조건부 UPDATE</strong>(<code>WHERE status='PENDING'</code>). 완료 API가 두 번 불려도 두 번째는 0행이라 안전합니다.<br>
+      <strong>⑤</strong> <code>PENDING</code>이 일정 시간 넘게 남으면 정리 대상입니다 — 객체가 있으면 지우고, 없으면 행을 지웁니다.
+    </div>
+    <p>이 순서의 핵심은 <strong>화면에 보이는 행은 언제나 객체 확인을 통과한 것</strong>이라는 점입니다. 반대로 "객체 먼저, 행 나중"으로 하면 객체가 고아가 되고, "행을 바로 ACTIVE로" 하면 깨진 링크가 생깁니다.</p>
+
+    <h3>이벤트 알림은 "진실"이 아니라 "힌트"다</h3>
+    <p>S3 이벤트 알림(<code>ObjectCreated:*</code> → SQS·SNS·Lambda·EventBridge)으로 후처리를 붙이는 구성이 흔합니다. 여기서 지켜야 할 성질이 있습니다.</p>
+    <ul>
+      <li><strong>최소 한 번(at-least-once)</strong> 전달입니다. 같은 이벤트가 두 번 옵니다 → <strong>멱등 처리</strong>가 전제입니다.</li>
+      <li>보통 수 초지만 <strong>1분 이상 늦게</strong> 올 수도 있습니다 → "이벤트가 안 왔으니 실패"라고 단정하면 안 됩니다.</li>
+      <li><strong>순서 보장이 없습니다.</strong> 같은 키의 생성·삭제 이벤트가 뒤바뀌어 올 수 있습니다.</li>
+      <li>SQS <strong>FIFO 큐는 목적지로 쓸 수 없습니다</strong>(순서가 필요한 처리는 EventBridge를 거쳐야 합니다).</li>
+    </ul>
+    <p>그래서 이벤트는 <strong>처리 파이프라인의 방아쇠</strong>로 쓰고, 최종 상태는 DB와 <code>HeadObject</code>로 확인합니다. 앞서 본 Outbox 패턴(11/22)의 반대 방향이라고 보면 이해가 쉽습니다 — Outbox는 <em>내 DB → 외부</em>를 확실히 하고, 여기서는 <em>외부 → 내 DB</em>를 멱등하게 받습니다.</p>
+
+    <h3>그래도 남는 것을 주기적으로 맞춘다</h3>
+    <p>설계를 아무리 잘 해도 두 시스템은 결국 어긋납니다. 그래서 마지막 장치가 <strong>대조(reconciler)</strong>입니다. 오래된 <code>PENDING</code> 정리, <code>ACTIVE</code> 행에 대해 <code>HeadObject</code>로 존재 확인, 필요하면 S3 인벤토리와 DB를 주기적으로 비교해 고아 객체를 지웁니다. 이 배치는 <strong>사용자 요청 경로가 아니라 뒤에서</strong> 돌기 때문에, 앞단이 느려져도 정합성은 결국 수렴합니다.</p>
+
+    <table>
+      <thead>
+        <tr><th>증상</th><th>실제 원인</th><th>대응</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>"업로드 완료"라는데 다운로드 404/403</td>
+          <td>행은 커밋됐지만 객체가 없음(완료 전 커밋, 또는 완료 응답 오인)</td>
+          <td>완료 시 <code>HeadObject</code> 확인 후에만 ACTIVE. 403/404 구분 위해 조회 주체 권한 점검</td>
+        </tr>
+        <tr>
+          <td>스토리지 비용이 계속 증가</td>
+          <td>미완성 멀티파트 파트, 고아 객체</td>
+          <td><code>AbortIncompleteMultipartUpload</code> 수명주기 + 고아 대조 배치</td>
+        </tr>
+        <tr>
+          <td>같은 파일이 두 개(또는 남의 파일이 덮어씀)</td>
+          <td>키를 클라이언트가 지정, 또는 파일명 기반 키</td>
+          <td>UUID 키 + 버전 관리. presigned PUT은 <strong>같은 키면 조용히 교체</strong>됨</td>
+        </tr>
+        <tr>
+          <td>후처리가 두 번 실행</td>
+          <td>이벤트 최소 한 번 전달</td>
+          <td>이벤트 ID·(키, 버전) 기준 멱등 처리, 상태 기계 조건부 전이</td>
+        </tr>
+        <tr>
+          <td>브라우저에서만 CORS 에러</td>
+          <td>버킷 CORS에 <code>PUT</code>/<code>POST</code>·허용 헤더 누락</td>
+          <td>프리플라이트(<code>OPTIONS</code>)는 <strong>서명이 없이</strong> 먼저 오므로, CORS가 막히면 서명까지 가지도 못함</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>6. 면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>Q1. 브라우저에서 10GB 동영상을 올려야 합니다. 서버를 거치지 않는 업로드 설계와, 도중에 실패했을 때의 재개, 그리고 크기·형식 검증을 어디서 하는지 설명해 보세요.</summary>
+      <p><strong>① 경로:</strong> 바이트는 앱 서버를 지나지 않습니다. 서버는 세션 행과 서명만 만들고, 브라우저가 S3로 직접 쏩니다. 10GB가 서버 스레드와 임시 디스크를 점유하면 동시 10건만으로도 서비스가 멈춥니다.</p>
+      <p><strong>② 멀티파트:</strong> 10GB를 한 번에 보내면 실패 시 전부 버립니다. 파트 크기는 <code>max(8MiB, ceil(size/10000))</code>로 역산하고 — 10GB면 8MiB로 1,280파트라 여유가 있습니다 — 4~8개를 병렬로 보냅니다. 완료 전에는 객체가 없으므로 반쯤 올라간 파일이 노출되지 않습니다.</p>
+      <p><strong>③ 재개:</strong> 파트마다 <code>uploadId</code>+<code>partNumber</code>로 서명된 URL이 필요합니다. 실패한 파트만 재전송하고, 탭이 닫히면 <code>ListParts</code>로 올라간 ETag 목록을 받아 없는 번호만 다시 보냅니다. 따라서 진행 상태를 서버나 브라우저 저장소에 남겨야 합니다.</p>
+      <p><strong>④ 검증:</strong> 두 층으로 나눕니다. <u>사전</u>은 서명에 조건을 거는 것 — presigned POST의 <code>content-length-range</code>와 <code>Content-Type</code> 조건으로 상한과 형식을 S3가 거부하게 합니다. <u>사후</u>는 완료 시 <code>HeadObject</code>로 크기·타입을 확인하고, 필요하면 비동기로 바이트를 읽어 실제 형식·악성코드를 검사한 뒤 통과한 것만 ACTIVE로 올립니다.</p>
+      <p><strong>⑤ 남는 것:</strong> 미완성 파트에는 만료가 없어 계속 과금됩니다. <code>AbortIncompleteMultipartUpload</code> 수명주기 규칙과, 오래된 PENDING 행 정리를 함께 둡니다. 그리고 버킷 CORS에 <code>PUT</code>·허용 헤더를 넣어야 하는데, 프리플라이트는 서명 없이 먼저 오므로 CORS가 빠지면 업로드가 시작조차 못 합니다.</p>
+    </details>
+
+    <details>
+      <summary>Q2. S3에는 파일이 있는데 DB에 행이 없거나, 반대로 DB엔 행이 있는데 다운로드가 404입니다. 각각 왜 생기고 어떻게 막나요?</summary>
+      <p><strong>① 성질부터:</strong> 두 시스템에 걸친 원자적 커밋이 없습니다. S3는 자기 안에서 강한 일관성을 주지만, DB와의 사이는 우리가 순서를 정해야 합니다.</p>
+      <p><strong>② 객체만 있는 경우:</strong> 업로드는 성공했는데 완료 API가 타임아웃·유실된 경우입니다. 응답을 못 받은 것이지 저장이 안 된 것이 아니므로(클라이언트는 실패로 보지만) 고아가 됩니다. 서명 발급 전에 PENDING 행을 만들어 두면, 고아를 "PENDING이 남은 세션"으로 식별해 지울 수 있습니다.</p>
+      <p><strong>③ 행만 있는 경우:</strong> 완료 확인 없이 행을 확정했거나, 객체를 지웠는데 행이 남았을 때입니다. 완료 시 <code>HeadObject</code>로 존재·크기를 확인한 뒤 <strong>조건부 UPDATE</strong>로 ACTIVE로 올리면 이 방향이 막힙니다. 완료 API 재호출도 0행으로 무시됩니다.</p>
+      <p><strong>④ 이벤트를 쓰는 경우:</strong> <code>ObjectCreated</code>는 최소 한 번·지연 가능·순서 없음입니다. 그래서 이벤트는 방아쇠로만 쓰고, (이벤트 ID 또는 키+버전) 기준으로 멱등 처리하며 최종 상태는 DB와 <code>HeadObject</code>로 확인합니다.</p>
+      <p><strong>⑤ 수렴 장치:</strong> 결국 주기 대조가 필요합니다 — 오래된 PENDING 정리, ACTIVE 행의 존재 확인, 인벤토리와 DB 비교로 고아 객체 삭제. 완벽한 순간 정합성 대신 <strong>결국 맞아떨어지는 경로</strong>를 설계에 넣는 것이 정답입니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>7. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/15) — 무중단 배포(카나리·블루그린·Feature Flag와 롤백 판단).</strong> 배포에서 정말 어려운 건 새 버전을 띄우는 일이 아니라 <strong>구·신 버전이 동시에 사는 시간</strong>을 견디는 일이었습니다. K8s 기본값(<code>maxSurge</code> 25%·<code>maxUnavailable</code> 25%·<code>progressDeadlineSeconds</code> 600초)과 <code>preStop sleep 5~10</code>, <code>server.shutdown=graceful</code>로 502가 나는 창을 메우고, L4에서는 conntrack이 기존 연결을 옛 파드에 고정하며, 카나리 비율은 라우터가 없으면 <strong>파드 수로 근사</strong>된다는 것 — 그리고 롤백이 코드만 되돌린다는 착각이 가장 위험했습니다. 오늘 주제와 이어지는 지점은 똑같습니다. <strong>두 시스템에 걸친 일은 "한 번에 커밋"이 안 되니, 순서와 수렴 장치로 푸는 것</strong>입니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> 레플리카 3개짜리 Deployment에서 <code>maxSurge: 25%</code>·<code>maxUnavailable: 25%</code>면 실제로 몇 개씩 교체되며(내림·올림 규칙 포함), 그 과정에서 502가 나는 창은 정확히 어느 두 사건이 겹쳐서 생기나요?
+    </div>
+  </div>
+</div>
+</body>
+</html>

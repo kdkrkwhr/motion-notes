@@ -166,6 +166,14 @@
           "level": "advanced",
           "minutes": 14,
           "path": "data/lessons/zero-downtime-deployment.json"
+        },
+        {
+          "id": "presigned-multipart-upload",
+          "title": "10GB 파일이 서버를 비켜 가는 길",
+          "subtitle": "Presigned URL · 멀티파트 · 고아 객체와 정합성",
+          "level": "intermediate",
+          "minutes": 11,
+          "path": "data/lessons/presigned-multipart-upload.json"
         }
       ]
     },

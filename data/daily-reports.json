@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~33일차",
-  "updated": "2026-12-15",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~34일차",
+  "updated": "2026-12-16",
   "reports": [
+    {
+      "day": 34,
+      "date": "2026-12-16",
+      "title": "오브젝트 스토리지와 대용량 파일 업로드 · Presigned URL·멀티파트·정합성",
+      "subtitle": "프록시 vs 직결·SigV4 서명과 만료·파트 한도 10,000·Complete의 200 OK 에러·두 방향 고아",
+      "topic": "오브젝트 스토리지와 대용량 파일 업로드(Presigned URL·멀티파트·정합성)",
+      "summary": [
+        "오브젝트 스토리지는 바이트만 맡고 \"이 파일이 무엇이고 누구 것인지\"는 DB가 맡으므로, 프록시 업로드(바이트가 앱 서버를 지나 톰캣 스레드·힙·임시 디스크를 점유하고 Spring Boot 기본 multipart 제한 1MB·10MB에 걸림)와 Presigned 직결(서명만 발급, 바이트는 브라우저→스토리지, 대신 검증 시점·CORS·만료·고아 정리를 새로 사 와야 함)을 같은 축에 놓고 비교",
+        "Presigned URL은 링크가 아니라 특정 메서드·키·헤더 조합에 대한 서명 한 건(정규 요청 HMAC-SHA256)이라 Content-Type·리전·인코딩·시계가 어긋나면 SignatureDoesNotMatch/RequestTimeTooSkewed이고, 만료는 SDK·CLI 최대 7일·콘솔 1분~12시간·STS 세션이 상한이며 요청 도착 시각에 검사되고 한 URL을 만료까지 여러 번 쓸 수 있는 bearer token이므로 짧은 만료·UUID 키·s3:signatureAge(600000ms)로 좁히고, PUT 서명으로는 크기 상한을 못 걸어 presigned POST의 content-length-range·Content-Type 조건(파일 필드가 마지막, 성공 204, 단일 5GB 상한)을 쓰며 서명 조건은 신고값까지만 믿으므로 바이트 검사는 사후에",
+        "멀티파트는 단일 PUT 5GiB·최대 객체 48.8TiB·파트 5MiB~5GiB(마지막 예외)·최대 10,000파트(번호 비연속 허용, 같은 번호 재업로드는 덮어쓰기)·ListParts 1,000개 단위이고 파트 크기는 max(8MiB, ceil(size/10000))로 역산하며, CreateMultipartUpload→UploadPart(ETag 기록)→CompleteMultipartUpload 3단계 동안 객체는 존재하지 않고, Complete는 수 분 걸려 200 OK 본문에 에러가 실려 올 수 있어 HeadObject 확인이 필요하며(EntityTooSmall·InvalidPart), 미완성 파트는 만료 없이 계속 과금되어 AbortIncompleteMultipartUpload 규칙이 필요하고 presigned와 함께 쓰면 uploadId·partNumber가 쿼리라 파트마다 URL이 따로 필요",
+        "정합성은 S3 내부가 아니라 S3와 DB 사이 문제 — 2020-12 이후 S3는 PUT·DELETE(덮어쓰기·목록 포함)에 강한 읽기 후 쓰기 일관성이고, 남는 것은 양방향 고아(객체만 있음·행만 있음)라 서명 전 PENDING 세션 행 → 완료 시 HeadObject 확인 → 조건부 UPDATE(WHERE status='PENDING') 순서로 확정하며 오래된 PENDING은 정리하고, S3 이벤트는 최소 한 번·지연 가능·순서 없음(SQS FIFO 목적지 불가)이라 힌트로만 쓰고 멱등 처리한 뒤 주기 대조로 수렴시킴"
+      ],
+      "questions": [
+        "브라우저에서 10GB 동영상을 올려야 합니다. 서버를 거치지 않는 업로드 설계와, 도중에 실패했을 때의 재개, 그리고 크기·형식 검증을 어디서 하는지 설명해 보세요.",
+        "S3에는 파일이 있는데 DB에 행이 없거나, 반대로 DB엔 행이 있는데 다운로드가 404입니다. 각각 왜 생기고 어떻게 막나요?"
+      ],
+      "html": "reports/day-34.html",
+      "lessonId": "presigned-multipart-upload"
+    },
     {
       "day": 33,
       "date": "2026-12-15",

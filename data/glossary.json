@@ -7147,6 +7147,203 @@
           "step": 8
         }
       ]
+    },
+    {
+      "term": "프록시 업로드",
+      "aliases": [
+        "proxy upload",
+        "서버 경유 업로드",
+        "중계 업로드"
+      ],
+      "shortDef": "파일 바이트를 앱 서버가 받아서 대신 스토리지에 올리는 방식.",
+      "detail": "검증과 권한 확인이 한곳에 모이지만, 바이트가 서버를 한 번 통과하므로 업로드 시간만큼 스레드·힙·임시 디스크를 점유한다. 작은 파일에는 가장 단순하고, 큰 파일에는 가장 비싸다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 1
+        },
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 2
+        },
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Presigned URL",
+      "aliases": [
+        "presigned url",
+        "사전 서명 URL",
+        "서명 URL"
+      ],
+      "shortDef": "서버가 자기 자격증명으로 서명해 건네는, 만료가 있는 요청 허가.",
+      "detail": "특정 메서드·키·서명 대상 헤더 조합에 대한 서명 한 건이라, 조건이 하나라도 달라지면 SignatureDoesNotMatch가 난다. SDK·CLI로 최대 7일, STS 임시 자격증명이면 세션 만료가 상한이고, URL을 가진 사람은 만료까지 여러 번 쓸 수 있는 출입증이다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 4
+        },
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "SigV4",
+      "aliases": [
+        "Signature Version 4",
+        "sigv4",
+        "정규 요청"
+      ],
+      "shortDef": "AWS 요청에 붙는 HMAC-SHA256 서명 규칙(AWS Signature Version 4).",
+      "detail": "메서드·URI·정렬된 쿼리·서명 헤더·본문 해시를 정규화해 비밀키로 서명한다. 그래서 서명에 넣은 Content-Type·리전·시각이 그대로 맞아야 하고, 서버 시계가 크게 어긋나면 RequestTimeTooSkewed가 난다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Presigned POST",
+      "aliases": [
+        "POST policy",
+        "presigned post",
+        "업로드 정책"
+      ],
+      "shortDef": "업로드 조건을 정책 문서로 서명해 함께 보내는 방식.",
+      "detail": "content-length-range로 크기 상한을, Content-Type 조건으로 형식을 서명에 묶어 조건을 어기면 S3가 거부하게 한다. 폼은 파일 필드가 마지막이어야 하고, 성공은 기본 204이며 단일 업로드 5GB가 상한이다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "멀티파트 업로드",
+      "aliases": [
+        "multipart upload",
+        "멀티 파트"
+      ],
+      "shortDef": "큰 객체를 여러 파트로 나눠 병렬로 올리고 마지막에 합치는 방식.",
+      "detail": "파트는 5MiB~5GiB(마지막만 예외), 최대 10,000개, 최대 객체 48.8TiB다. 실패한 파트만 다시 보내면 되고 완료 전에는 객체가 존재하지 않는다. 100MB가 넘으면 쓰는 쪽이 낫다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 5
+        },
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "파트 (Part)",
+      "aliases": [
+        "part",
+        "업로드 파트"
+      ],
+      "shortDef": "멀티파트에서 나눠 올리는 조각.",
+      "detail": "크기는 파일 크기에서 역산한다 — max(8MiB, ceil(size/10000)). 같은 파트 번호로 다시 올리면 덮어써지므로 재시도가 자연스럽게 안전하고, 완료 요청에는 번호와 ETag를 함께 보내야 한다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "ETag",
+      "aliases": [
+        "etag"
+      ],
+      "shortDef": "업로드 응답이 돌려주는 객체나 파트의 식별자.",
+      "detail": "단일 PUT에서는 객체 MD5인 경우가 많지만, 멀티파트 완료 후의 ETag은 파트 체크섬들의 체크섬이라 MD5가 아니다. 그래서 완료 요청에는 파트별 ETag를 그대로 모아 보내야 하고, 내용 비교용으로 쓰면 틀린다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "AbortIncompleteMultipartUpload",
+      "aliases": [
+        "incomplete multipart upload",
+        "미완성 멀티파트",
+        "미완성 파트 정리"
+      ],
+      "shortDef": "일정 기간 안에 끝나지 않은 멀티파트 업로드를 중단하고 파트를 지우는 수명주기 규칙.",
+      "detail": "멀티파트 업로드 자체에는 만료가 없어서, 완료하거나 중단하지 않으면 파트 저장 비용이 계속 나간다. DaysAfterInitiation(예: 7일)을 두면 그 뒤 자동으로 정리되고, 완료된 업로드에는 영향이 없다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 6
+        },
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "고아 객체",
+      "aliases": [
+        "orphan object",
+        "고아 파일"
+      ],
+      "shortDef": "스토리지에는 있는데 이를 가리키는 DB 행이 없는 객체.",
+      "detail": "업로드는 성공했는데 완료 API 응답이 유실되면 생긴다. 용량만 차지하고 아무도 그 파일을 모르므로, 서명 발급 전에 PENDING 행을 남기고 오래된 PENDING과 대조해 지운다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 6
+        },
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "HeadObject",
+      "aliases": [
+        "HEAD",
+        "head object"
+      ],
+      "shortDef": "객체를 내려받지 않고 존재·크기·타입 같은 메타데이터만 확인하는 요청.",
+      "detail": "완료 API가 왔다고 바로 믿지 않고 이걸로 확인한 뒤 상태를 확정한다. 조회 권한에 ListBucket이 없으면 없는 키가 404가 아니라 403으로 와서 '없음'과 '권한 없음'이 구분되지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 6
+        },
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "버킷 CORS",
+      "aliases": [
+        "CORS",
+        "cross-origin"
+      ],
+      "shortDef": "브라우저가 다른 출처의 오브젝트 스토리지로 직접 요청할 때 필요한 허용 규칙.",
+      "detail": "presigned로 직결하면 업로드 도메인이 우리 페이지와 달라 프리플라이트(OPTIONS)가 먼저 오고, 이 요청에는 서명이 없다. PUT·POST와 Content-Type 같은 허용 헤더가 빠지면 서명까지 가지도 못하고 브라우저에서 막힌다.",
+      "lessons": [
+        {
+          "lessonId": "presigned-multipart-upload",
+          "step": 4
+        }
+      ]
     }
   ]
 }
