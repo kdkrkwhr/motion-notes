@@ -1,8 +1,29 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~34일차",
-  "updated": "2026-12-16",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~35일차",
+  "updated": "2026-12-17",
   "reports": [
+    {
+      "day": 35,
+      "date": "2026-12-17",
+      "title": "캐시 일관성과 CDN 무효화 · 계층 캐시·버전드 URL·Purge",
+      "subtitle": "사본의 계층·min/default/max TTL 86,400·31,536,000·기본 캐시 키에 쿼리가 없다·월 1,000경로·버전드 URL",
+      "topic": "캐시 일관성과 CDN 무효화(계층 캐시·버전드 URL·Purge)",
+      "summary": [
+        "사본은 층마다 있고(브라우저 → 엣지 → 상위 캐시/Shield → 오리진) 우리가 지울 수 있는 건 엣지·Shield까지라, purge는 사용자 브라우저와 사내 프록시의 사본을 못 지우므로 평상시 배포 수단이 될 수 없음 — AWS도 자주 바뀌는 파일에는 버전드 파일명을 권장하며, 무효화를 해도 사용자는 로컬 캐시·프록시 사본 때문에 만료 전까지 옛 버전을 볼 수 있음",
+        "헤더는 층마다 뜻이 다름 — `max-age`는 브라우저·공유 캐시 둘 다, `s-maxage`는 공유 캐시만이며 있으면 `max-age`·`Expires`를 덮어쓰고, `no-cache`는 저장 허용+매번 재검증(304면 본문 생략), `no-store`는 저장 금지, `private`는 공유 캐시만 막고 브라우저에는 남으며, `stale-while-revalidate`는 만료 후 낡은 응답을 즉시 주고 백그라운드 갱신(CloudFront는 값과 최대 TTL 중 작은 쪽), `stale-if-error`는 오리진 5xx·다운 시 낡은 응답, `immutable`은 재검증 생략이고 `Age`(생성 후 흐른 초, 0보다 크면 캐시에서 온 것)·`X-Cache: Hit/RefreshHit/Miss`로 어느 층인지 가름",
+        "CloudFront 기본값은 Default TTL 86,400초(오리진 헤더 없을 때)·Maximum TTL 31,536,000초(상한)·Minimum TTL 0초(하한)이고 우선순위는 \"헤더 없으면 Default, Min보다 작으면 Min, Max보다 크면 Max\"이며, Min TTL이 0보다 크면 `no-cache`·`no-store`·`private`도 그만큼 캐시되고 TTL 변경은 이미 캐시된 객체에 소급되지 않아 purge가 유일한 수단이고, 4xx·5xx는 기본 10초 캐시(오리진 Cache-Control이 있으면 그 값)",
+        "캐시 키 기본값은 배포 도메인+경로뿐이라 쿼리스트링·쿠키·헤더가 빠져 `?v=2`는 키를 바꾸지 못하고(해시는 파일명에), 쿼리를 키에 넣으면 utm마다 사본이 생겨 적중률이 무너지며 `Vary: Accept-Encoding`은 gzip·br 사본을 나누고 `User-Agent`류는 사본 폭발이라 CDN은 캐시 키 정책으로 명시하며, `Authorization`을 오리진에 넘기면서 키에 넣지 않으면 같은 캐시 응답이 인증·비인증 사용자 모두에게 나갈 수 있음(AWS 경고)",
+        "purge는 삭제가 아니라 \"다음엔 오리진에 물어보라\"는 표시라 직후 그 URL로 요청이 몰려 오리진이 튀고(stale-while-revalidate·워밍업·레이트 리밋으로 방어), CloudFront 무효화는 요청이 몇 초 내 전 엣지로 전달되고 취소 불가이며 월 1,000경로 무료(계정 전체 합산, 와일드카드·태그도 1경로)이고 Fastly는 전 세계 평균 150ms 즉시 purge를 내세우지만 어느 쪽도 브라우저 사본은 못 지움",
+        "Redis와의 차이는 키가 URL이 아니라 업무 키라는 점 — CDN은 불변 키(해시 URL)로 일관성 문제를 없애고, Redis는 커밋 후 삭제(선삭제는 옛 값 재적재)와 TTL로 틀린 값의 수명을 상한 지으며, 캐시 일관성은 참/거짓이 아니라 신선도 예산(freshness budget)으로 다룸"
+      ],
+      "questions": [
+        "새 버전을 배포했는데 일부 사용자만 옛 화면·옛 JS를 봅니다. 어디서부터 좁히고, 어떻게 구조적으로 없애겠습니까?",
+        "인증이 필요한 API를 CDN에 캐시하려 합니다. 무엇이 터질 수 있고, 어떻게 설계하시겠습니까?"
+      ],
+      "html": "reports/day-35.html",
+      "lessonId": "cloudfront"
+    },
     {
       "day": 34,
       "date": "2026-12-16",
