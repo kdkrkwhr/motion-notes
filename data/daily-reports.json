@@ -1,8 +1,29 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~35일차",
-  "updated": "2026-12-17",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~36일차",
+  "updated": "2026-12-18",
   "reports": [
+    {
+      "day": 36,
+      "date": "2026-12-18",
+      "title": "작업 큐와 백그라운드 워커 · DLQ·지수 백오프·멱등 재처리·Poison Pill",
+      "subtitle": "Visibility Timeout 30초·max.poll.interval.ms 5분·FixedBackOff(0, 9)·Full Jitter·maxReceiveCount 10·-dlt·processed_message PK",
+      "topic": "작업 큐와 백그라운드 워커(DLQ · 지수 백오프 · 멱등 재처리 · Poison Pill)",
+      "summary": [
+        "큐의 약속은 정확히 한 번이 아니라 적어도 한 번 — 워커의 일은 받기 → 처리 → ack(DeleteMessage·offset commit) 세 동작 사이의 창에서 죽으면 메시지가 다시 오는 것을 전제로 설계함. ack를 처리보다 먼저 하면 유실(at-most-once), 커밋 뒤 ack하면 중복이 남으므로 유실보다 중복을 고르고 멱등으로 막음",
+        "SQS는 Visibility Timeout 기본 30초·최대 12시간(43,200초), 메시지 보존 기본 4일·최대 14일, 최대 메시지 1MiB, Long Polling 최대 20초, DelaySeconds 최대 15분(900초), maxReceiveCount 기본 10이며 30초 안에 못 끝나면 재수신으로 같은 일이 두 번 돌고 receipt handle이 바뀌어 delete가 실패하고 ReceiveCount가 올라가므로 timeout을 p99의 2~3배로 잡고 처리 중 1/3마다 ChangeMessageVisibility로 연장하되 받은 시점부터 12시간이 상한(연장값은 재수신 시 원래 큐 값으로), 표준 큐는 maxReceiveCount>3이면 3회 이상 미삭제 메시지를 큐 뒤로 보내고 표준 DLQ는 만료를 원래 enqueue 시각에서 세니 보존을 더 길게(FIFO DLQ는 리셋, DLQ는 원본과 같은 종류, FIFO MessageDeduplicationId·ReceiveRequestAttemptId 5분)",
+        "Kafka는 하트비트(heartbeat.interval.ms 3000, 백그라운드 스레드)와 poll 간격이 다른 시계라 session.timeout.ms 기본 45000(3.0에서 10초→45초)·max.poll.interval.ms 300000(5분)·max.poll.records 500이 기본이고 한 poll 처리(500×0.7초=350초)가 5분을 넘으면 리밸런싱→미커밋 레코드 재전달이며, Spring Kafka DefaultErrorHandler 기본 FixedBackOff(0, 9)=간격 0ms 10번 후 로그만(DeadLetterPublishingRecoverer를 붙여야 기본 목적지 `<토픽>-dlt`·같은 파티션으로 감), @RetryableTopic은 기본 attempts 3·FixedBackOff 1000ms·`-retry-<지연>`→`-dlt`(자동 생성 retry 토픽 기본 1파티션인데 레코드는 원본 파티션으로 발행)",
+        "지수 백오프는 min(cap, base × 2^attempt), Full Jitter는 random(0, 그 상한)이며 AWS 2015 시뮬레이션(경합 100클라이언트)에서 지터가 호출 수를 절반 이상 줄였고 Full Jitter가 일을 가장 적게(Decorrelated는 호출 약간 많고 완료 약간 빠름, Equal은 둘 다 나쁨), base 1s·cap 30s면 상한 1·2·4·8·16·30초. SQS는 재시도 간격을 대신 기다려 주지 않아 DelaySeconds(최대 900초)로 재발행하거나 재시도 큐를 두며, 종료 지점은 시도 횟수·DLQ",
+        "Poison Pill은 매번 같은 이유로 실패하는 메시지라 재시도로 확률 0이 안 오르고 Kafka에선 뒤 메시지를 막으므로 maxReceiveCount 초과→DLQ, 역직렬화 오류는 ErrorHandlingDeserializer→DLT, 영구 오류는 addNotRetryableExceptions로 재시도 없이 DLT로 보내고, DLQ 티켓은 원문·예외·원 토픽/파티션/오프셋·시도 횟수이며 ApproximateNumberOfMessagesVisible>0 경보와 replay(순서 무보장)가 필요",
+        "멱등 재처리는 중복이 반드시 오므로(visibility 만료·ack 전 크래시·리밸런싱·producer 재시도·replay) 메시지 ID나 (업무 키+이벤트 종류)를 키로 processed_message(event_id PK) INSERT + 업무 UPDATE를 한 트랜잭션에 묶고 UPDATE ... WHERE status='PENDING' 0행 가드, 외부 부작용은 Idempotency-Key나 발송 직전 상태 기록, ack는 커밋 뒤, Kafka exactly-once는 Kafka 내부 한정이라 DB 소비자는 여전히 멱등 키 필요"
+      ],
+      "questions": [
+        "SQS 워커가 기본 설정(visibility timeout 30초)인데 어떤 메시지 처리가 1분 걸립니다. 무슨 일이 나고, 어떻게 고치겠습니까?",
+        "Kafka consumer에서 한 레코드 처리에 시간이 걸리다가 어느 날부터 같은 메시지가 반복 처리되고 리밸런싱이 계속됩니다. 원인과 해결, 그리고 '항상 실패하는 메시지'는 어떻게 처리하겠습니까?"
+      ],
+      "html": "reports/day-36.html",
+      "lessonId": "worker-queue-dlq-backoff"
+    },
     {
       "day": 35,
       "date": "2026-12-17",

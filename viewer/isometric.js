@@ -266,6 +266,16 @@ const storyboards={
   ["app db / ddl shadow","INSTANT로 컬럼 추가, 구·신 컬럼에 같이 쓴다"],
   ["job db / app repl","1,000건 배치 · lag 넘으면 sleep"],
   ["app db / ddl job","읽기 전환 → 검증 → 구 컬럼 DROP"]
+ ]},
+ "worker-queue-dlq-backoff":{accent:"#8fc7ff",shots:[
+  ["api queue worker / db","받기 → 처리 → Delete, 세 동작은 한 덩어리가 아니다"],
+  ["queue worker / db","커밋 뒤 삭제 전에 죽으면 30초 뒤 같은 메시지가 다시 온다"],
+  ["queue worker / db","FixedBackOff(0, 9) — 간격 0ms로 10번 시도"],
+  ["queue worker / retry","재시도 큐에서 기다렸다 다시 — Full Jitter로 흩뿌린다"],
+  ["queue / dlq worker","maxReceiveCount를 넘으면 DLQ로 격리"],
+  ["dlq mon / worker","적체 0이 아니면 경보, 원문·예외·시도 횟수를 티켓으로"],
+  ["worker db / queue","processed_message PK + 상태 전이로 중복 부작용 0"],
+  ["api queue worker / db","lease 시간 · 제한된 백오프 · 멱등 소비"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1275,7 +1285,8 @@ const ART_OVERRIDE = {
  "replication-lag-read-your-writes":{"app":"server","router":"gateway","primary":"database","replica":"replica","replica2":"replica","alert":"monitor"},
  "service-mesh-mtls-rollout":{"batch":"worker","gw":"gateway","istiod":"cluster","pay":"server","other":"server"},
  "spring-transaction-proxy":{"proxy":"gateway","audit":"log"},
- "transfer-transaction-acid":{"api":"document","db":"transaction","log":"log","debit":"wallet","credit":"wallet"}
+ "transfer-transaction-acid":{"api":"document","db":"transaction","log":"log","debit":"wallet","credit":"wallet"},
+ "worker-queue-dlq-backoff":{"api":"server","queue":"queue","worker":"worker","db":"database","retry":"refresh","dlq":"deadLetter","mon":"bell"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];

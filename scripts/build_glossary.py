@@ -1122,6 +1122,58 @@ atlas += [
      [(PU, 4)], ["CORS", "cross-origin"]),
 ]
 
+WQ = "worker-queue-dlq-backoff"
+atlas += [
+    ("ack", "메시지를 다 처리했다고 큐에 알리는 것(DeleteMessage·offset commit).",
+     "SQS는 DeleteMessage, Kafka는 오프셋 커밋이 ack다. 처리(커밋) 뒤에 보내야 유실이 없고, 그 전에 죽으면 같은 메시지가 다시 와서 중복이 된다.",
+     [(WQ, 1), (WQ, 7)], ["DeleteMessage", "offset commit", "확인"]),
+    ("Visibility Timeout", "메시지를 수신한 뒤 다른 작업자에게 잠시 숨기는 시간입니다.",
+     "SQS 기본 30초, 최대 12시간(43,200초)이다. 제한 시간 안에 delete·연장하지 않으면 다시 보이고, 처리 시간이 그보다 길면 두 워커가 같은 메시지를 동시에 처리한다.",
+     [(WQ, 2)], ["가시성 제한 시간"]),
+    ("ReceiveCount", "메시지가 몇 번 수신됐는지 세는 값(ApproximateReceiveCount).",
+     "삭제되지 않고 visibility timeout이 만료될 때마다 실패 한 번으로 세어져 오른다. maxReceiveCount(기본 10)를 넘으면 DLQ로 이동한다.",
+     [(WQ, 2), (WQ, 5)], ["ApproximateReceiveCount"]),
+    ("DefaultErrorHandler", "Spring Kafka의 기본 에러 핸들러 — 재시도 뒤 복구를 맡는다.",
+     "기본 백오프는 FixedBackOff(0, 9)로 간격 0ms 10번 시도이고, 기본 복구자는 로그만 남기고 오프셋을 넘긴다. DLT로 보내려면 DeadLetterPublishingRecoverer를 붙인다.",
+     [(WQ, 3)], ["FixedBackOff", "기본 에러 핸들러"]),
+    ("지수 백오프", "실패할 때마다 기다리는 시간을 두 배씩 늘리는 재시도",
+     "min(cap, base × 2^attempt)로 상한까지 커지다 멈춘다. 간격만 늘리면 여러 워커가 같은 시각에 다시 몰리므로 Full Jitter로 흩뿌린다.",
+     [(WQ, 4)], ["exponential backoff"]),
+    ("Full Jitter", "0과 지수 백오프 상한 사이에서 무작위로 대기 시간을 뽑는 방식.",
+     "sleep = random(0, min(cap, base × 2^attempt)). 간격만 늘리면 클라이언트가 같은 시각에 다시 몰리므로, AWS 시뮬레이션에서도 지터가 호출 수를 절반 이상 줄였다.",
+     [(WQ, 4)], ["풀 지터", "jitter", "지터"]),
+    ("DelaySeconds", "SQS가 메시지를 정해진 시간 동안 바로 보이지 않게 늦추는 값.",
+     "0~900초(15분). SQS는 재시도 간격을 대신 기다려 주지 않으므로, 워커가 재시도용 메시지를 DelaySeconds로 다시 보내거나 재시도 큐를 둔다.",
+     [(WQ, 4)], ["지연 전송", "지연 전달"]),
+    ("maxReceiveCount", "DLQ 이동 기준으로 사용되는 수신 횟수 한도입니다.",
+     "기본값은 10. ReceiveCount가 이 값을 넘으면 SQS가 메시지를 DLQ로 옮긴다.",
+     [(WQ, 5)], ["최대 수신 횟수"]),
+    ("DLQ", "재시도해도 실패한 메시지만 따로 모아 두는 대기열",
+     "SQS는 maxReceiveCount를 넘으면 DLQ로 보내고, 표준 큐 DLQ는 보존을 원래 enqueue 시각에서 세므로 원본보다 길게 잡는다. 적체는 ApproximateNumberOfMessagesVisible > 0 경보 대상이다.",
+     [(WQ, 5), (WQ, 6)], ["Dead Letter Queue", "데드 레터 큐"]),
+    ("Poison Pill", "몇 번을 처리해도 같은 이유로 실패하는 메시지.",
+     "깨진 JSON·필수 필드 누락처럼 재시도해도 성공 확률이 오르지 않는다. Kafka 파티션에서는 뒤 메시지까지 막으므로 DLQ나 DLT로 격리한다.",
+     [(WQ, 5)], ["독성 메시지", "poison message"]),
+    ("DLT", "Kafka에서 실패 레코드를 격리하는 토픽. 기본 이름은 <토픽>-dlt다.",
+     "Kafka에는 네이티브 DLQ가 없어 retry 토픽(-retry-<지연>) 끝에 DLT를 둔다. @RetryableTopic 기본은 attempts 3·FixedBackOff 1000ms이고 DeadLetterPublishingRecoverer 기본 목적지는 <원본>-dlt·같은 파티션이다.",
+     [(WQ, 5)], ["Dead Letter Topic", "-dlt", "데드 레터 토픽"]),
+    ("DLQ 재처리", "원인을 고친 뒤 DLQ의 메시지를 원본 큐로 되돌려 다시 처리하는 것.",
+     "SQS DLQ redrive나 별도 replay 도구로 한다. 재처리 순서는 원본 순서를 보장하지 않고 다시 실패할 수 있어 소비자 멱등이 전제다.",
+     [(WQ, 6), (WQ, 8)], ["redrive", "replay", "재처리"]),
+    ("processed_message", "처리한 메시지 ID를 PK로 남겨 중복 처리를 막는 기록 테이블.",
+     "event_id PK INSERT를 업무 UPDATE와 같은 트랜잭션에 묶는다. PK 충돌이면 이미 처리한 메시지이므로 롤백하고 ack한다.",
+     [(WQ, 7)], ["처리 기록", "event_id PK"]),
+    ("상태 전이 가드", "이미 끝난 작업을 다시 반영하지 않도록 이전 상태를 조건에 건 UPDATE.",
+     "UPDATE orders SET status='PAID' WHERE id=? AND status='PENDING'처럼 조건을 걸어 0행이면 이미 처리된 것이다.",
+     [(WQ, 7)], ["조건부 UPDATE", "상태 전이"]),
+    ("멱등성 (Idempotency)", "같은 요청을 두 번 처리해도 결과가 한 번과 같은 성질",
+     "중복 전달·재시도·DLQ replay가 와도 부작용이 한 번만 남게 한다. 처리와 기록을 같은 트랜잭션에 묶는 것이 기본형이다.",
+     [(WQ, 7)], ["idempotent", "멱등"]),
+    ("멱등 소비", "같은 이벤트를 두 번 받아도 한 번만 처리하는 소비 방식",
+     "event_id PK나 상태 전이 조건으로 이미 처리한 메시지를 걸러낸다. ack는 처리·커밋 뒤에 보낸다.",
+     [(WQ, 7)], ["idempotent consumer"]),
+]
+
 by_term = {term["term"].strip().casefold(): term for term in T}
 for name, short, detail, refs, aliases in atlas:
     key = name.strip().casefold()
@@ -1140,7 +1192,7 @@ atlas += [('gRPC', 'HTTP/2 위에 스키마 기반 RPC를 얹은 통신 방식',
            '호출 하나가 HTTP/2 스트림 하나이고, 경로는 /패키지.서비스/메서드로 고정된다. 결과는 본문이 아니라 트레일러로 온다.',
            [(GG, 2), (GG, 9)], ['grpc'])]
 
-doc = {"version": 1, "updated": "2026-12-15", "terms": T}
+doc = {"version": 1, "updated": "2026-12-18", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)

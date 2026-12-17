@@ -1,0 +1,767 @@
+{
+  "id": "worker-queue-dlq-backoff",
+  "title": "같은 메시지가 세 번 오는 이유",
+  "subtitle": "Visibility Timeout · 지수 백오프 · Poison Pill · DLQ · 멱등 재처리",
+  "summary": "작업 큐는 적어도 한 번을 약속하므로, 워커가 처리와 삭제 사이에서 죽으면 같은 메시지가 다시 옵니다. 기본 30초 visibility timeout과 간격 0ms의 즉시 재시도가 어떻게 중복과 부하 10배를 만드는지 보고, 지수 백오프와 Full Jitter, Poison Pill의 DLQ 격리, processed_message PK와 상태 전이로 멱등 재처리까지 8장면으로 정리합니다.",
+  "level": "advanced",
+  "minutes": 12,
+  "tags": [
+    "queue",
+    "worker",
+    "sqs",
+    "kafka",
+    "dlq",
+    "backoff",
+    "idempotency",
+    "poison-pill"
+  ],
+  "stage": {
+    "width": 1150,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "api",
+        "label": "주문 API",
+        "sub": "작업 발행",
+        "icon": "server",
+        "x": 40,
+        "y": 100
+      },
+      {
+        "id": "queue",
+        "label": "작업 큐",
+        "sub": "SQS 표준 큐",
+        "icon": "queue",
+        "x": 310,
+        "y": 100
+      },
+      {
+        "id": "worker",
+        "label": "백그라운드 워커",
+        "sub": "consumer",
+        "icon": "chip",
+        "x": 580,
+        "y": 100
+      },
+      {
+        "id": "db",
+        "label": "주문 DB",
+        "sub": "status · processed",
+        "icon": "database",
+        "x": 850,
+        "y": 100
+      },
+      {
+        "id": "retry",
+        "label": "재시도 큐",
+        "sub": "DelaySeconds 30s",
+        "icon": "refresh",
+        "x": 310,
+        "y": 420
+      },
+      {
+        "id": "dlq",
+        "label": "DLQ",
+        "sub": "원문·예외·시도 횟수",
+        "icon": "tray",
+        "x": 580,
+        "y": 420
+      },
+      {
+        "id": "mon",
+        "label": "DLQ 경보",
+        "sub": "적체 > 0",
+        "icon": "bell",
+        "x": 850,
+        "y": 420
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-api-queue",
+        "from": "api",
+        "to": "queue",
+        "label": "SendMessage",
+        "kind": "async"
+      },
+      {
+        "id": "e-queue-worker",
+        "from": "queue",
+        "to": "worker",
+        "label": "ReceiveMessage",
+        "kind": "async"
+      },
+      {
+        "id": "e-worker-db",
+        "from": "worker",
+        "to": "db",
+        "label": "처리·커밋",
+        "kind": "data"
+      },
+      {
+        "id": "e-worker-ack",
+        "from": "worker",
+        "to": "queue",
+        "label": "DeleteMessage",
+        "kind": "async"
+      },
+      {
+        "id": "e-worker-retry",
+        "from": "worker",
+        "to": "retry",
+        "label": "재시도 발행",
+        "kind": "async"
+      },
+      {
+        "id": "e-retry-queue",
+        "from": "retry",
+        "to": "queue",
+        "label": "지연 후 재등장",
+        "kind": "async"
+      },
+      {
+        "id": "e-queue-dlq",
+        "from": "queue",
+        "to": "dlq",
+        "label": "maxReceiveCount",
+        "kind": "error"
+      },
+      {
+        "id": "e-dlq-mon",
+        "from": "dlq",
+        "to": "mon",
+        "label": "격리 경보",
+        "kind": "error"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "dup",
+      "label": "중복 부작용",
+      "unit": "건",
+      "format": "int",
+      "max": 6,
+      "betterWhen": "lower",
+      "hint": "같은 작업이 두 번 반영된 수"
+    },
+    {
+      "id": "load",
+      "label": "실패 대상 부하",
+      "unit": "배",
+      "format": "float1",
+      "max": 10,
+      "betterWhen": "lower",
+      "hint": "정상 대비 요청 배수"
+    },
+    {
+      "id": "mttr",
+      "label": "복구 시간",
+      "unit": "분",
+      "format": "int",
+      "max": 120,
+      "betterWhen": "lower",
+      "hint": "격리된 메시지를 되살리기까지"
+    },
+    {
+      "id": "recovered",
+      "label": "정상 완료",
+      "unit": "건",
+      "format": "int",
+      "max": 10,
+      "betterWhen": "higher",
+      "hint": "확정된 작업 수"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "받고, 처리하고, 지운다 — 가장 단순한 워커",
+      "shortTitle": "단순 워커",
+      "subtitle": "Receive → 처리 → Delete",
+      "narrative": "API가 작업 메시지를 큐에 넣고, 워커 하나가 받아서 DB에 반영한 뒤 메시지를 지웁니다. 정상 경로에서는 이보다 단순한 구조가 없습니다. 문제는 워커가 이 세 동작을 하나씩 끝내는 사이, 어느 칸에서든 죽을 수 있다는 점입니다.",
+      "keyIdea": "받기·처리·삭제(ack)는 한 덩어리가 아니라 세 개의 분리된 동작이다.",
+      "learn": [
+        "정상 경로는 Receive → 처리 → Delete 순서로 흐른다",
+        "SQS는 DeleteMessage가, Kafka는 오프셋 커밋이 ack다"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "ok",
+        "worker": "active",
+        "db": "ok",
+        "retry": "idle",
+        "dlq": "idle",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-api-queue": "active",
+        "e-queue-worker": "active",
+        "e-worker-db": "active",
+        "e-worker-ack": "active",
+        "e-worker-retry": "idle",
+        "e-retry-queue": "idle",
+        "e-queue-dlq": "idle",
+        "e-dlq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-api-queue",
+          "count": 1,
+          "duration": 1400,
+          "label": "SendMessage",
+          "color": "ok"
+        },
+        {
+          "edge": "e-queue-worker",
+          "count": 1,
+          "duration": 1200,
+          "label": "ReceiveMessage",
+          "color": "ok"
+        },
+        {
+          "edge": "e-worker-db",
+          "count": 1,
+          "duration": 1200,
+          "label": "반영·커밋",
+          "color": "ok"
+        },
+        {
+          "edge": "e-worker-ack",
+          "count": 1,
+          "duration": 1000,
+          "label": "DeleteMessage",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "load": 1.0,
+        "mttr": 0,
+        "recovered": 9
+      },
+      "highlights": [
+        "worker"
+      ],
+      "callouts": [
+        {
+          "node": "worker",
+          "text": "처리 끝나면 삭제(ack)",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 2,
+      "title": "처리 후 삭제 전에 워커가 죽으면",
+      "shortTitle": "삭제 전 크래시",
+      "subtitle": "30초 뒤 같은 메시지가 다시 온다",
+      "narrative": "워커가 DB 커밋을 마쳤는데 DeleteMessage를 보내기 전에 죽었습니다. SQS는 받은 메시지를 기본 30초 동안만 다른 워커에게 숨기므로, 시간이 지나면 같은 메시지가 다시 보입니다. 두 번째 워커는 이미 끝난 작업을 다시 처리하고, 같은 부작용이 두 번 남습니다.",
+      "keyIdea": "ack 전의 크래시는 유실이 아니라 중복을 만든다 — 큐는 적어도 한 번을 약속한다.",
+      "learn": [
+        "SQS Visibility Timeout 기본값은 30초다",
+        "커밋 뒤 삭제 전에 죽으면 재전달 때 같은 일이 또 실행된다"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "ok",
+        "worker": "error",
+        "db": "ok",
+        "retry": "idle",
+        "dlq": "idle",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-api-queue": "ok",
+        "e-queue-worker": "warn",
+        "e-worker-db": "ok",
+        "e-worker-ack": "error",
+        "e-worker-retry": "idle",
+        "e-retry-queue": "idle",
+        "e-queue-dlq": "idle",
+        "e-dlq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-worker-db",
+          "count": 1,
+          "duration": 1400,
+          "label": "커밋 완료",
+          "color": "ok"
+        },
+        {
+          "edge": "e-worker-ack",
+          "count": 1,
+          "duration": 1200,
+          "label": "삭제 실패",
+          "color": "error"
+        },
+        {
+          "edge": "e-queue-worker",
+          "count": 1,
+          "duration": 1500,
+          "label": "30초 뒤 재전달",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "dup": 1,
+        "load": 1.0,
+        "mttr": 0,
+        "recovered": 9
+      },
+      "highlights": [
+        "worker",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "worker",
+          "text": "삭제 전에 죽음",
+          "tone": "error"
+        },
+        {
+          "node": "db",
+          "text": "이미 커밋된 작업",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "title": "간격 0ms로 10번 다시 때리면",
+      "shortTitle": "즉시 재시도",
+      "subtitle": "기본 에러 핸들러의 FixedBackOff(0, 9)",
+      "narrative": "Spring Kafka의 DefaultErrorHandler는 기본값이 FixedBackOff(0L, 9), 즉 간격 0ms로 10번 시도입니다. 다운스트림이 느려서 실패한 순간에 같은 요청을 10번 더 보내면 부하는 그대로 10배가 됩니다. 그리고 기본 복구자는 로그만 남기고 오프셋을 넘겨서, DLT를 붙이지 않으면 그 메시지는 조용히 지나갑니다.",
+      "keyIdea": "실패 직후의 즉시 재시도는 재시도가 아니라 부하 증폭이다.",
+      "learn": [
+        "DefaultErrorHandler 기본은 간격 0ms 10회 시도(FixedBackOff(0, 9))",
+        "DLT를 붙이지 않으면 실패 레코드는 로그만 남고 오프셋이 넘어간다"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "warn",
+        "worker": "warn",
+        "db": "warn",
+        "retry": "idle",
+        "dlq": "idle",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-api-queue": "warn",
+        "e-queue-worker": "warn",
+        "e-worker-db": "error",
+        "e-worker-ack": "warn",
+        "e-worker-retry": "idle",
+        "e-retry-queue": "idle",
+        "e-queue-dlq": "idle",
+        "e-dlq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-worker-db",
+          "count": 10,
+          "duration": 400,
+          "label": "즉시 재시도",
+          "color": "error"
+        },
+        {
+          "edge": "e-queue-worker",
+          "count": 1,
+          "duration": 1200,
+          "label": "재수신",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "dup": 1,
+        "load": 10.0,
+        "mttr": 30,
+        "recovered": 9
+      },
+      "highlights": [
+        "worker",
+        "db"
+      ],
+      "callouts": [
+        {
+          "node": "worker",
+          "text": "10번·간격 0ms",
+          "tone": "error"
+        },
+        {
+          "node": "db",
+          "text": "장애 중 부하 10배",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "title": "기다림은 큐가 준다 — 지수 백오프와 Full Jitter",
+      "shortTitle": "백오프+지터",
+      "subtitle": "재시도 큐로 보내고 지연 후 다시 받는다",
+      "narrative": "실패한 메시지는 곧바로 다시 때리지 않고 재시도 큐로 넘겨 지연을 준 뒤 되돌립니다. SQS는 DelaySeconds(최대 900초)로, Kafka는 -retry-<지연> 토픽으로 기다립니다. 대기는 min(cap, base × 2^n)만큼 늘고, Full Jitter로 0과 그 상한 사이에서 무작위로 뽑아 여러 워커가 같은 시각에 몰리지 않게 합니다.",
+      "keyIdea": "백오프는 간격을 벌리고, 지터는 같은 간격으로 몰려 재시도하지 않게 흩뿌린다.",
+      "learn": [
+        "재시도가 늘수록 상한이 2배씩 커지다가 cap에서 멈춘다",
+        "Full Jitter: random(0, min(cap, base × 2^attempt))"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "ok",
+        "worker": "active",
+        "db": "ok",
+        "retry": "active",
+        "dlq": "idle",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-api-queue": "ok",
+        "e-queue-worker": "warn",
+        "e-worker-db": "warn",
+        "e-worker-ack": "idle",
+        "e-worker-retry": "active",
+        "e-retry-queue": "active",
+        "e-queue-dlq": "idle",
+        "e-dlq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-worker-retry",
+          "count": 1,
+          "duration": 1300,
+          "label": "재시도 발행",
+          "color": "accent"
+        },
+        {
+          "edge": "e-retry-queue",
+          "count": 1,
+          "duration": 1800,
+          "label": "30초 뒤",
+          "color": "warn"
+        },
+        {
+          "edge": "e-queue-worker",
+          "count": 1,
+          "duration": 1300,
+          "label": "다시 수신",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "dup": 1,
+        "load": 1.4,
+        "mttr": 45,
+        "recovered": 9
+      },
+      "highlights": [
+        "worker",
+        "retry"
+      ],
+      "callouts": [
+        {
+          "node": "retry",
+          "text": "DelaySeconds ≤ 15분",
+          "tone": "accent"
+        },
+        {
+          "node": "worker",
+          "text": "rand(0, 상한)",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 5,
+      "title": "계속 실패하면 격리한다 — DLQ",
+      "shortTitle": "DLQ 격리",
+      "subtitle": "maxReceiveCount 초과 → DLQ",
+      "narrative": "스키마가 깨진 메시지는 다시 보내도 같은 이유로 실패합니다. 이게 Poison Pill입니다. ReceiveCount가 maxReceiveCount(기본 10)를 넘으면 SQS가 DLQ로 옮기고, Kafka는 DLT 토픽으로 보냅니다. 워커는 더 이상 그 메시지에 시간을 쓰지 않고 다음 메시지를 처리합니다.",
+      "keyIdea": "재시도로 성공 확률이 오르지 않는 메시지는 격리해야 다른 메시지가 산다.",
+      "learn": [
+        "SQS는 ReceiveCount > maxReceiveCount(기본 10)일 때 DLQ로 옮긴다",
+        "Kafka에는 네이티브 DLQ가 없어 -dlt 토픽을 직접 운영한다"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "ok",
+        "worker": "ok",
+        "db": "ok",
+        "retry": "warn",
+        "dlq": "active",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-api-queue": "ok",
+        "e-queue-worker": "ok",
+        "e-worker-db": "ok",
+        "e-worker-ack": "ok",
+        "e-worker-retry": "warn",
+        "e-retry-queue": "warn",
+        "e-queue-dlq": "active",
+        "e-dlq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-queue-dlq",
+          "count": 1,
+          "duration": 1400,
+          "label": "격리",
+          "color": "error"
+        },
+        {
+          "edge": "e-queue-worker",
+          "count": 1,
+          "duration": 1200,
+          "label": "다음 메시지",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dup": 1,
+        "load": 1.0,
+        "mttr": 60,
+        "recovered": 9
+      },
+      "highlights": [
+        "dlq"
+      ],
+      "callouts": [
+        {
+          "node": "dlq",
+          "text": "원문+에러+시도 횟수",
+          "tone": "warn"
+        },
+        {
+          "node": "queue",
+          "text": "maxReceiveCount 초과",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "DLQ는 휴지통이 아니라 대기실",
+      "shortTitle": "DLQ 경보",
+      "subtitle": "적체 알림과 재처리 티켓",
+      "narrative": "DLQ에 쌓였다는 사실을 아무도 모르면 그 메시지는 사라진 것과 같습니다. ApproximateNumberOfMessagesVisible이 0이 아니면 바로 경보가 울리게 하고, 메시지에는 예외 클래스·메시지·원 토픽/파티션/오프셋·시도 횟수를 남겨 원인을 고친 뒤 다시 넣을 수 있게 합니다. 표준 큐 DLQ는 보존을 원래 enqueue 시각에서 세므로 원본보다 길게(최대 14일) 잡아야 합니다.",
+      "keyIdea": "격리만 하고 티켓과 경보가 없으면 DLQ는 그냥 실종된 메시지 더미다.",
+      "learn": [
+        "DLQ 적체(ApproximateNumberOfMessagesVisible > 0)는 경보 대상이다",
+        "표준 큐 DLQ 보존은 원래 enqueue 시각 기준이라 원본보다 길게 잡는다"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "ok",
+        "worker": "ok",
+        "db": "ok",
+        "retry": "ok",
+        "dlq": "active",
+        "mon": "active"
+      },
+      "edges": {
+        "e-api-queue": "ok",
+        "e-queue-worker": "ok",
+        "e-worker-db": "ok",
+        "e-worker-ack": "ok",
+        "e-worker-retry": "idle",
+        "e-retry-queue": "idle",
+        "e-queue-dlq": "ok",
+        "e-dlq-mon": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-dlq-mon",
+          "count": 1,
+          "duration": 1100,
+          "label": "DLQ > 0 경보",
+          "color": "error"
+        },
+        {
+          "edge": "e-queue-dlq",
+          "count": 1,
+          "duration": 1400,
+          "label": "격리",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "dup": 1,
+        "load": 0.9,
+        "mttr": 90,
+        "recovered": 9
+      },
+      "highlights": [
+        "dlq",
+        "mon"
+      ],
+      "callouts": [
+        {
+          "node": "mon",
+          "text": "0이 아니면 즉시 경보",
+          "tone": "error"
+        },
+        {
+          "node": "dlq",
+          "text": "재처리 티켓 보관",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "같은 메시지가 또 와도 한 번만 — 멱등 재처리",
+      "shortTitle": "멱등 재처리",
+      "subtitle": "processed_message PK + 상태 전이",
+      "narrative": "원인을 고치고 DLQ에서 다시 넣으면, 그 사이 이미 커밋된 작업이 또 실행될 수 있습니다. 그래서 처리와 같은 트랜잭션에서 processed_message(event_id PK)를 INSERT하고 주문 행을 WHERE status='PENDING'으로 UPDATE합니다. PK 충돌이나 0행이면 이미 끝난 작업이므로 롤백하고 ack — 중복 부작용이 0이 됩니다.",
+      "keyIdea": "ack가 아니라 멱등 키가 중복을 막는다 — 결과와 기록을 같은 트랜잭션에 묶어라.",
+      "learn": [
+        "event_id PK INSERT가 충돌하면 이미 처리한 메시지다",
+        "UPDATE ... WHERE status='PENDING'이 0행이면 상태 전이를 건너뛴다"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "ok",
+        "worker": "active",
+        "db": "active",
+        "retry": "idle",
+        "dlq": "warn",
+        "mon": "ok"
+      },
+      "edges": {
+        "e-api-queue": "ok",
+        "e-queue-worker": "ok",
+        "e-worker-db": "active",
+        "e-worker-ack": "active",
+        "e-worker-retry": "idle",
+        "e-retry-queue": "idle",
+        "e-queue-dlq": "idle",
+        "e-dlq-mon": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-worker-db",
+          "count": 1,
+          "duration": 1400,
+          "label": "PK+상태 전이",
+          "color": "ok"
+        },
+        {
+          "edge": "e-worker-ack",
+          "count": 1,
+          "duration": 1000,
+          "label": "커밋 뒤 ack",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "load": 0.9,
+        "mttr": 15,
+        "recovered": 10
+      },
+      "highlights": [
+        "db",
+        "worker"
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "processed_message PK",
+          "tone": "ok"
+        },
+        {
+          "node": "worker",
+          "text": "이미 처리했으면 ack",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 8,
+      "title": "지표가 안정된다 — 운영 규칙 세 가지",
+      "shortTitle": "안정된 워커",
+      "subtitle": "중복 0 · DLQ 경보 · 재처리 3분",
+      "narrative": "중복 부작용은 0, 정상 완료는 10건으로 돌아오고, 복구 시간은 재처리 도구가 있어 3분으로 줄었습니다. 이제 운영 규칙은 셋입니다 — visibility timeout과 poll 간격은 처리 시간보다 길게, 실패는 지터 백오프와 시도 한도 안에서만, 그리고 ack는 커밋 뒤에 멱등하게. 다음에는 이 멱등 키를 메시지 설계(Outbox) 단계에서 어떻게 붙이는지 봅니다.",
+      "keyIdea": "큐 운영은 lease 시간·제한된 백오프·멱등 소비 세 가지 약속으로 정리된다.",
+      "learn": [
+        "lease 시간 > 처리 시간, 실패는 지터 백오프와 시도 한도, ack는 커밋 뒤"
+      ],
+      "nodes": {
+        "api": "ok",
+        "queue": "ok",
+        "worker": "ok",
+        "db": "ok",
+        "retry": "idle",
+        "dlq": "ok",
+        "mon": "active"
+      },
+      "edges": {
+        "e-api-queue": "active",
+        "e-queue-worker": "active",
+        "e-worker-db": "active",
+        "e-worker-ack": "active",
+        "e-worker-retry": "idle",
+        "e-retry-queue": "idle",
+        "e-queue-dlq": "idle",
+        "e-dlq-mon": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-api-queue",
+          "count": 1,
+          "duration": 1300,
+          "label": "SendMessage",
+          "color": "ok"
+        },
+        {
+          "edge": "e-queue-worker",
+          "count": 1,
+          "duration": 1200,
+          "label": "ReceiveMessage",
+          "color": "ok"
+        },
+        {
+          "edge": "e-worker-db",
+          "count": 1,
+          "duration": 1200,
+          "label": "반영·커밋",
+          "color": "ok"
+        },
+        {
+          "edge": "e-worker-ack",
+          "count": 1,
+          "duration": 1000,
+          "label": "DeleteMessage",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "load": 0.8,
+        "mttr": 3,
+        "recovered": 10
+      },
+      "highlights": [
+        "worker",
+        "mon"
+      ],
+      "callouts": [
+        {
+          "node": "mon",
+          "text": "DLQ 경보 → 티켓 → 재처리",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8000
+    }
+  ]
+}

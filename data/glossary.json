@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-15",
+  "updated": "2026-12-18",
   "terms": [
     {
       "term": "DNS",
@@ -879,6 +879,10 @@
         {
           "lessonId": "debezium",
           "step": 8
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 7
         }
       ]
     },
@@ -929,6 +933,10 @@
         {
           "lessonId": "outbox-distributed-lock",
           "step": 8
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 4
         }
       ]
     },
@@ -936,7 +944,9 @@
       "term": "DLQ",
       "aliases": [
         "dead letter queue",
-        "실패 큐"
+        "실패 큐",
+        "Dead Letter Queue",
+        "데드 레터 큐"
       ],
       "shortDef": "재시도해도 실패한 메시지만 따로 모아 두는 대기열",
       "detail": "한 건 때문에 전체가 막히지 않게 격리한다. 원인을 고친 뒤 다시 흘려보낼 수 있다.",
@@ -952,6 +962,14 @@
         {
           "lessonId": "amazon-sqs",
           "step": 8
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 5
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 6
         }
       ]
     },
@@ -2595,6 +2613,10 @@
         {
           "lessonId": "msa-communication-patterns",
           "step": 8
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 7
         }
       ]
     },
@@ -4603,7 +4625,9 @@
     },
     {
       "term": "Visibility Timeout",
-      "aliases": [],
+      "aliases": [
+        "가시성 제한 시간"
+      ],
       "shortDef": "메시지를 수신한 뒤 다른 작업자에게 잠시 숨기는 시간입니다.",
       "detail": "메시지가 삭제되지 않고 제한 시간이 지나면 다시 수신할 수 있습니다.",
       "lessons": [
@@ -4618,6 +4642,10 @@
         {
           "lessonId": "amazon-sqs",
           "step": 4
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 2
         }
       ]
     },
@@ -4655,13 +4683,19 @@
     },
     {
       "term": "maxReceiveCount",
-      "aliases": [],
+      "aliases": [
+        "최대 수신 횟수"
+      ],
       "shortDef": "DLQ 이동 기준으로 사용되는 수신 횟수 한도입니다.",
       "detail": "재시도할 기회를 주고 실패가 반복되면 본래 큐에서 격리합니다.",
       "lessons": [
         {
           "lessonId": "amazon-sqs",
           "step": 8
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 5
         }
       ]
     },
@@ -7342,6 +7376,171 @@
         {
           "lessonId": "presigned-multipart-upload",
           "step": 4
+        }
+      ]
+    },
+    {
+      "term": "ack",
+      "aliases": [
+        "DeleteMessage",
+        "offset commit",
+        "확인"
+      ],
+      "shortDef": "메시지를 다 처리했다고 큐에 알리는 것(DeleteMessage·offset commit).",
+      "detail": "SQS는 DeleteMessage, Kafka는 오프셋 커밋이 ack다. 처리(커밋) 뒤에 보내야 유실이 없고, 그 전에 죽으면 같은 메시지가 다시 와서 중복이 된다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 1
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "ReceiveCount",
+      "aliases": [
+        "ApproximateReceiveCount"
+      ],
+      "shortDef": "메시지가 몇 번 수신됐는지 세는 값(ApproximateReceiveCount).",
+      "detail": "삭제되지 않고 visibility timeout이 만료될 때마다 실패 한 번으로 세어져 오른다. maxReceiveCount(기본 10)를 넘으면 DLQ로 이동한다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 2
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "DefaultErrorHandler",
+      "aliases": [
+        "FixedBackOff",
+        "기본 에러 핸들러"
+      ],
+      "shortDef": "Spring Kafka의 기본 에러 핸들러 — 재시도 뒤 복구를 맡는다.",
+      "detail": "기본 백오프는 FixedBackOff(0, 9)로 간격 0ms 10번 시도이고, 기본 복구자는 로그만 남기고 오프셋을 넘긴다. DLT로 보내려면 DeadLetterPublishingRecoverer를 붙인다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Full Jitter",
+      "aliases": [
+        "풀 지터",
+        "jitter",
+        "지터"
+      ],
+      "shortDef": "0과 지수 백오프 상한 사이에서 무작위로 대기 시간을 뽑는 방식.",
+      "detail": "sleep = random(0, min(cap, base × 2^attempt)). 간격만 늘리면 클라이언트가 같은 시각에 다시 몰리므로, AWS 시뮬레이션에서도 지터가 호출 수를 절반 이상 줄였다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "DelaySeconds",
+      "aliases": [
+        "지연 전송",
+        "지연 전달"
+      ],
+      "shortDef": "SQS가 메시지를 정해진 시간 동안 바로 보이지 않게 늦추는 값.",
+      "detail": "0~900초(15분). SQS는 재시도 간격을 대신 기다려 주지 않으므로, 워커가 재시도용 메시지를 DelaySeconds로 다시 보내거나 재시도 큐를 둔다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Poison Pill",
+      "aliases": [
+        "독성 메시지",
+        "poison message"
+      ],
+      "shortDef": "몇 번을 처리해도 같은 이유로 실패하는 메시지.",
+      "detail": "깨진 JSON·필수 필드 누락처럼 재시도해도 성공 확률이 오르지 않는다. Kafka 파티션에서는 뒤 메시지까지 막으므로 DLQ나 DLT로 격리한다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "DLT",
+      "aliases": [
+        "Dead Letter Topic",
+        "-dlt",
+        "데드 레터 토픽"
+      ],
+      "shortDef": "Kafka에서 실패 레코드를 격리하는 토픽. 기본 이름은 <토픽>-dlt다.",
+      "detail": "Kafka에는 네이티브 DLQ가 없어 retry 토픽(-retry-<지연>) 끝에 DLT를 둔다. @RetryableTopic 기본은 attempts 3·FixedBackOff 1000ms이고 DeadLetterPublishingRecoverer 기본 목적지는 <원본>-dlt·같은 파티션이다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "DLQ 재처리",
+      "aliases": [
+        "redrive",
+        "replay",
+        "재처리"
+      ],
+      "shortDef": "원인을 고친 뒤 DLQ의 메시지를 원본 큐로 되돌려 다시 처리하는 것.",
+      "detail": "SQS DLQ redrive나 별도 replay 도구로 한다. 재처리 순서는 원본 순서를 보장하지 않고 다시 실패할 수 있어 소비자 멱등이 전제다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 6
+        },
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "processed_message",
+      "aliases": [
+        "처리 기록",
+        "event_id PK"
+      ],
+      "shortDef": "처리한 메시지 ID를 PK로 남겨 중복 처리를 막는 기록 테이블.",
+      "detail": "event_id PK INSERT를 업무 UPDATE와 같은 트랜잭션에 묶는다. PK 충돌이면 이미 처리한 메시지이므로 롤백하고 ack한다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "상태 전이 가드",
+      "aliases": [
+        "조건부 UPDATE",
+        "상태 전이"
+      ],
+      "shortDef": "이미 끝난 작업을 다시 반영하지 않도록 이전 상태를 조건에 건 UPDATE.",
+      "detail": "UPDATE orders SET status='PAID' WHERE id=? AND status='PENDING'처럼 조건을 걸어 0행이면 이미 처리된 것이다.",
+      "lessons": [
+        {
+          "lessonId": "worker-queue-dlq-backoff",
+          "step": 7
         }
       ]
     }

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/18 (36일차) · 작업 큐와 백그라운드 워커</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/18 · 36일차 백엔드 핵심 리포트</span>
+    <h1>작업 큐와 백그라운드 워커 — DLQ · 지수 백오프 · 멱등 재처리 · Poison Pill</h1>
+    <p>큐가 약속하는 건 <strong>"정확히 한 번"</strong>이 아니라 <strong>"적어도 한 번"</strong>입니다. 그래서 워커 설계의 절반은 메시지를 처리하는 일이 아니라, <strong>같은 메시지가 다시 왔을 때도 결과가 한 번과 같게</strong> 만드는 일입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>사용자 요청 밖에서 도는 일(썸네일 변환, 메일 발송, 정산 대사, 데이터 적재)은 거의 다 <strong>작업 큐 + 백그라운드 워커</strong>로 흘러갑니다. 이 구조의 실패는 "메시지가 사라진다"보다 <strong>"같은 메시지가 또 온다"</strong>가 훨씬 자주 문제를 냅니다. 오늘은 ① 워커가 메시지를 붙잡고 있는 시간(lease)과 그 기본값 ② 실패했을 때 얼마나 기다렸다 다시 시도하는지(지수 백오프 + 지터) ③ 영원히 실패하는 메시지를 격리하는 곳(DLQ, Poison Pill) ④ 다시 와도 한 번만 처리하는 법(멱등 키와 상태 전이)을 숫자로 채웁니다.</p>
+    <div class="callout">
+      <strong>면접에서 이 주제가 왜 나오나:</strong> "큐 써 봤어요"까지는 다 합니다. 갈리는 건 ① SQS Visibility Timeout 기본 <code>30초</code>·최대 <code>12시간</code>, Kafka <code>max.poll.interval.ms</code> 기본 <code>5분</code>처럼 <em>숫자로</em> 말하는지 ② 재시도를 언제 멈추고 DLQ로 보내는지 ③ 재시도가 오히려 장애를 키우지 않게 지연·지터를 어떻게 거는지 ④ "at-least-once니까 소비자가 멱등해야 한다"를 구체적인 키와 상태 전이로 보여 주는지입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. "적어도 한 번"이 만드는 세 개의 창</h2>
+    <p>워커의 일은 세 동작입니다 — <strong>받기(receive) → 처리(process) → 확인(ack)</strong>. SQS는 <code>DeleteMessage</code>, Kafka는 <code>offset commit</code>이 확인입니다. 문제는 이 세 동작이 하나의 원자적 연산이 아니라는 점입니다. 사이에 창이 세 개 있고, 그 창에서 죽으면 메시지는 다시 옵니다.</p>
+    <table>
+      <thead>
+        <tr><th>죽는 지점</th><th>메시지는</th><th>결과</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>받기 전</strong></td><td>큐에 그대로 남음</td><td>다른 워커가 받음. 유실 없음</td></tr>
+        <tr><td><strong>처리 중</strong></td><td>ack 전이라 다시 보임</td><td>재전달 → 다시 처리. 부작용이 이미 있었다면 <span class="warn">중복</span></td></tr>
+        <tr><td><strong>처리 후 ~ ack 전</strong></td><td>이미 끝낸 일인데 다시 보임</td><td>같은 처리 재실행. <span class="warn">가장 흔한 중복</span></td></tr>
+        <tr><td><strong>ack를 처리보다 먼저 한 경우</strong></td><td>사라짐</td><td>그 다음 죽으면 <span class="warn">유실</span>(at-most-once). 그래서 ack는 항상 처리 뒤</td></tr>
+      </tbody>
+    </table>
+    <p>그래서 워커는 <strong>"받으면 잠시 숨기고, 끝나면 지운다"</strong>는 타이머 두 개 위에서 돕니다. SQS는 이 숨김 시간을 <strong>Visibility Timeout</strong>, Kafka는 <strong>poll 간격과 세션 타임아웃</strong>으로 표현합니다. 아래 표가 두 시스템의 같은 역할을 다른 숫자로 보여 줍니다.</p>
+    <table>
+      <thead>
+        <tr><th>축</th><th>Amazon SQS</th><th>Apache Kafka</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>전달 단위</strong></td><td>메시지 한 건(한 번에 최대 10건 수신)</td><td>파티션의 레코드 + 오프셋</td></tr>
+        <tr><td><strong>붙잡는 시간(lease)</strong></td><td>Visibility Timeout 기본 <span class="num">30초</span>, 최대 <span class="num">12시간</span>(43,200초)</td><td><code>max.poll.interval.ms</code> 기본 <span class="num">5분</span>(300,000ms)</td></tr>
+        <tr><td><strong>살아 있나 판정</strong></td><td>제한 시간 안에 delete·연장하지 않으면 다시 보임</td><td><code>session.timeout.ms</code> 기본 <span class="num">45초</span>, 하트비트 <span class="num">3초</span> 간격</td></tr>
+        <tr><td><strong>확인(ack)</strong></td><td><code>DeleteMessage</code>(receipt handle)</td><td>offset commit</td></tr>
+        <tr><td><strong>지연 재시도</strong></td><td><code>DelaySeconds</code> 최대 <span class="num">15분</span>(900초) — 큐가 대신 기다려 줌</td><td>retry 토픽(<code>@RetryableTopic</code>). 리스너 안에서 sleep은 5분 한도에 걸림</td></tr>
+        <tr><td><strong>실패 격리</strong></td><td>리드라이브 정책 <code>maxReceiveCount</code> → DLQ</td><td>기본 없음. <code>-dlt</code> 토픽을 직접 운영</td></tr>
+        <tr><td><strong>순서</strong></td><td>표준 큐 무보장 · FIFO는 <code>MessageGroupId</code> 단위</td><td>파티션 단위</td></tr>
+        <tr><td><strong>중복 방지 힌트</strong></td><td>FIFO <code>MessageDeduplicationId</code> <span class="num">5분</span> 창</td><td>producer idempotence는 브로커 구간 한정</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>3. SQS — 기본 30초가 만드는 사고</h2>
+    <p>SQS에서 <code>ReceiveMessage</code>로 메시지를 받으면 그 순간부터 <strong>Visibility Timeout 동안 다른 워커에게 보이지 않습니다</strong>. 그 안에 <code>DeleteMessage</code>를 하면 끝, 못 하면 다시 보입니다. 이 한 문장에서 대부분의 사고가 나옵니다.</p>
+    <ul>
+      <li><strong>기본값:</strong> Visibility Timeout <span class="num">30초</span>(0초~12시간), 메시지 보존 <span class="num">4일</span>(345,600초, 최대 14일 = 1,209,600초), 최대 메시지 크기 <span class="num">1 MiB</span>, Long Polling 대기 <code>WaitTimeSeconds</code> 최대 <span class="num">20초</span>(기본 0 = 짧은 폴링), <code>DelaySeconds</code> 최대 <span class="num">15분</span>.</li>
+      <li><strong>DLQ 기준:</strong> 리드라이브 정책의 <code>maxReceiveCount</code> 기본값은 <span class="num">10</span>. <code>ApproximateReceiveCount</code>가 이걸 넘으면 DLQ로 이동합니다.</li>
+    </ul>
+    <h3>30초 안에 못 끝나면 생기는 일</h3>
+    <div class="flow">
+      t=0s &nbsp;<code>ReceiveMessage</code> → 30초 타이머 시작, 워커 A가 작업 시작(실제로는 40초 걸림)<br>
+      t=30s &nbsp;visibility 만료 → 메시지가 다시 보임 → <strong>워커 B가 같은 메시지를 받아 같은 작업 시작</strong> (<code>ReceiveCount</code> 2)<br>
+      t=40s &nbsp;워커 A가 끝나고 <code>DeleteMessage</code> → 이미 재수신돼 receipt handle이 바뀌었으니 <span class="warn">실패</span><br>
+      결과: 같은 일이 두 번 실행되고, 실패 카운트도 하나 올라간다. 이게 반복되면 처리를 마치기도 전에 <code>maxReceiveCount</code>에 닿아 DLQ로 갈 수 있다.
+    </div>
+    <p>해법은 두 가지를 같이 씁니다. ① visibility timeout을 처리 시간 <strong>p99의 2~3배</strong>로 잡습니다(예: p99 40초 → 120초). ② 예외적으로 오래 걸리는 작업은 <strong>하트비트로 연장</strong>합니다 — 처리 중 visibility의 1/3쯤마다 <code>ChangeMessageVisibility(receiptHandle, 30)</code>처럼 다시 늘려 줍니다. 단, 연장은 <strong>받은 시점부터 최대 12시간</strong>이 상한이고 그보다 크면 오류가 납니다. 연장값은 메시지에 저장되지 않아서, 재수신하면 다시 큐의 원래 값으로 시작합니다.</p>
+    <div class="callout">
+      <strong>FIFO 한 줄:</strong> 같은 <code>MessageGroupId</code>의 메시지는 앞 메시지가 invisible인 동안 다음 메시지가 나오지 않습니다(그룹 단위 직렬). <code>MessageDeduplicationId</code> 중복 제거 창과 <code>ReceiveRequestAttemptId</code> 유효 시간은 둘 다 <span class="num">5분</span>입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. Kafka — 하트비트와 poll 간격은 다른 시계다</h2>
+    <p>Kafka consumer의 기본값 네 개를 먼저 외워 둡니다.</p>
+    <table>
+      <thead><tr><th>설정</th><th>기본값</th><th>뜻</th></tr></thead>
+      <tbody>
+        <tr><td><code>max.poll.interval.ms</code></td><td><span class="num">300,000</span>(5분)</td><td>두 <code>poll()</code> 사이 최대 간격. 넘기면 consumer가 실패한 것으로 간주돼 그룹을 떠나고 리밸런싱이 일어남</td></tr>
+        <tr><td><code>session.timeout.ms</code></td><td><span class="num">45,000</span>(45초)</td><td>하트비트가 끊긴 consumer를 코디네이터가 내보내는 시간(Kafka 3.0에서 10초 → 45초로 상향)</td></tr>
+        <tr><td><code>heartbeat.interval.ms</code></td><td><span class="num">3,000</span>(3초)</td><td>백그라운드 스레드가 보내는 하트비트 간격(세션 타임아웃의 1/3 이하)</td></tr>
+        <tr><td><code>max.poll.records</code></td><td><span class="num">500</span></td><td>한 번의 <code>poll()</code>이 돌려주는 최대 레코드 수. poll 사이에 해야 할 일의 양을 정함</td></tr>
+      </tbody>
+    </table>
+    <p>중요한 건 <strong>하트비트는 poll 루프와 별개인 백그라운드 스레드가 보낸다</strong>는 점입니다. 그래서 리스너가 바쁘다고 <code>session.timeout.ms</code>로 바로 쫓겨나지는 않지만, <code>poll()</code>을 다시 부르지 못한 시간이 5분을 넘으면 consumer는 실패로 간주되고 리밸런싱이 일어납니다. 파티션이 다른 멤버로 넘어가고, 커밋하지 못한 레코드는 다시 옵니다.</p>
+    <div class="flow">
+      <strong>흔한 계산 실수:</strong> <code>max.poll.records=500</code>인데 레코드당 처리에 0.7초가 걸리면 한 poll에 <strong>350초</strong> &gt; 300초. 매번 리밸런싱이 나고 같은 메시지가 반복 처리됩니다.<br>
+      대응: <code>max.poll.records</code>를 50처럼 줄이거나, <code>max.poll.interval.ms</code>를 늘리거나, 오래 걸리는 처리는 워커 풀로 넘기고 컨테이너를 <code>pause/resume</code> 합니다.
+    </div>
+    <h3>블로킹 재시도와 non-blocking retry</h3>
+    <p>Spring Kafka의 <code>DefaultErrorHandler</code> 기본값은 <code>FixedBackOff(0L, 9)</code> — <strong>간격 0ms로 10번 시도</strong>입니다. 그리고 기본 복구자는 ERROR 로그만 남기고 오프셋을 넘깁니다(DLT 없음). DLT를 붙이려면 <code>DeadLetterPublishingRecoverer</code>를 지정해야 하고, 기본 목적지는 <code>&lt;원본토픽&gt;-dlt</code>, 원래 파티션 그대로입니다(DLT 파티션이 원본보다 적으면 안 됨). 리스너 안에서 기다리는 블로킹 재시도는 그 시간이 <code>max.poll.interval.ms</code>를 넘으면 리밸런싱을 부릅니다 — 긴 지연은 컨테이너를 멈추는 <code>ContainerPausingBackOffHandler</code>나 아래의 non-blocking retry를 씁니다.</p>
+    <pre><code>@RetryableTopic(
+    attempts = "5",                                   // 첫 시도 포함 5번
+    backOff = @BackOff(delay = 1000, multiplier = 2, maxDelay = 30000))
+@KafkaListener(topics = "orders")
+void handle(OrderEvent event) { ... }</code></pre>
+    <ul>
+      <li><code>@RetryableTopic</code> 기본값은 <code>attempts=3</code>, <code>FixedBackOff(1000ms)</code>. 재시도마다 <strong>retry 토픽에 다시 발행</strong>하므로 리스너는 다음 레코드로 넘어갑니다.</li>
+      <li>기본 토픽 이름은 <code>orders-retry-1000</code> → <code>orders-dlt</code>(기본 suffix <code>-retry</code>, <code>-dlt</code>, 지연값을 붙임).</li>
+      <li>함정: 재시도 레코드는 <strong>원본 파티션으로</strong> 발행되는데 자동 생성 retry 토픽 기본 파티션 수는 1입니다. 원본이 여러 파티션이면 <code>numPartitions</code>를 맞추거나 파티션 리졸버를 <code>null</code>로 둬야 합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>5. 지수 백오프와 지터 — 재시도가 부하를 증폭하지 않게</h2>
+    <p>다운스트림이 이미 느린 순간에 0ms 간격으로 9번 더 때리면 요청 하나가 <strong>10배</strong>가 됩니다. 그래서 실패할수록 간격을 벌리되(지수 백오프), 여러 클라이언트가 같은 시각에 다시 몰리지 않도록 무작위로 흩뿌립니다(지터).</p>
+    <table>
+      <thead><tr><th>방식</th><th>대기 시간</th></tr></thead>
+      <tbody>
+        <tr><td>지수 백오프 (지터 없음)</td><td><code>min(cap, base × 2^attempt)</code> — 모두가 같은 간격이라 여전히 무리 지어 도착</td></tr>
+        <tr><td><strong>Full Jitter</strong></td><td><code>random(0, min(cap, base × 2^attempt))</code> — 가장 많이 쓰는 기본값</td></tr>
+        <tr><td>Equal Jitter</td><td><code>temp/2 + random(0, temp/2)</code> (temp = 상한)</td></tr>
+        <tr><td>Decorrelated Jitter</td><td><code>min(cap, random(base, 이전 sleep × 3))</code> — 이전 값에서 다음 값을 뽑음</td></tr>
+      </tbody>
+    </table>
+    <p>AWS 아키텍처 블로그(2015, Marc Brooker)의 시뮬레이션에서는 경합하는 클라이언트 100개 기준으로 지터를 넣자 호출 수가 절반 이상 줄었습니다. Full Jitter가 일을 가장 적게 만들었고, Decorrelated는 호출이 조금 더 많지만 완료가 약간 빨랐으며, Equal은 둘 다 Full보다 나빴습니다. 정답은 하나가 아니고 <strong>"같은 간격으로 몰려 재시도하지 않게"</strong>가 핵심입니다.</p>
+    <pre><code># Full Jitter (base 1초, cap 30초)
+def next_sleep(attempt, base=1.0, cap=30.0):
+    return random.uniform(0, min(cap, base * (2 ** attempt)))</code></pre>
+    <table>
+      <thead><tr><th>재시도</th><th>상한</th><th>Full Jitter 평균 기대값</th><th>최악 누적 대기</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>1초</td><td>0.5초</td><td>1초</td></tr>
+        <tr><td>2</td><td>2초</td><td>1초</td><td>3초</td></tr>
+        <tr><td>3</td><td>4초</td><td>2초</td><td>7초</td></tr>
+        <tr><td>4</td><td>8초</td><td>4초</td><td>15초</td></tr>
+        <tr><td>5</td><td>16초</td><td>8초</td><td>31초</td></tr>
+        <tr><td>6</td><td>30초(캡)</td><td>15초</td><td>61초</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>SQS에서의 재시도 간격:</strong> SQS는 "실패하면 30초 뒤에 다시 보여 달라"를 리드라이브가 대신 해 주지 않습니다. 워커가 다음 시도용으로 <code>DelaySeconds</code>(최대 900초)를 주어 다시 보내거나, 재시도 전용 큐를 둬서 그 안에서 기다리게 합니다.</li>
+      <li><strong>Kafka:</strong> retry 토픽 이름의 지연값(예: <code>-retry-1000</code>, <code>-retry-2000</code>)이 곧 백오프입니다. <code>maxDelay</code>를 꼭 정해서 지연이 무한정 커지지 않게 합니다.</li>
+      <li><strong>종료 지점은 하나:</strong> 시도 횟수(<code>attempts</code>, <code>maxReceiveCount</code>·기본 10)를 넘으면 재시도를 멈추고 DLQ로 보냅니다. 사용자 응답을 기다리는 동기 호출이면 1~2회, 비동기 작업이면 더 길게 — <strong>전체 재시도 시간 합이 작업의 허용 지연 안에 들어와야</strong> 합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>6. Poison Pill — 격리, 그리고 다시 꺼내는 절차</h2>
+    <p><strong>Poison Pill</strong>은 몇 번을 처리해도 <em>같은 이유로</em> 실패하는 메시지입니다. 깨진 JSON, 필수 필드 누락, 처리 불가능한 비즈니스 상태, 다운스트림이 절대 받지 않는 크기 같은 것들. 재시도는 성공 확률 0을 올려 주지 못하고, Kafka 파티션에서는 그 레코드 뒤의 메시지까지 막습니다(머리 막힘).</p>
+    <h3>어디로 격리되나</h3>
+    <ul>
+      <li><strong>SQS:</strong> <code>ReceiveCount</code>가 <code>maxReceiveCount</code>(기본 10)를 넘으면 DLQ로 이동합니다. 표준 큐에서 <code>maxReceiveCount</code>가 3보다 크면 3번 이상 수신·미삭제된 메시지를 큐 <strong>뒤로</strong> 보내 다른 메시지 처리를 막지 않게 합니다. DLQ는 원본과 같은 종류여야 합니다(FIFO → FIFO).</li>
+      <li><strong>보존 기간 함정:</strong> 표준 큐의 DLQ는 만료를 <strong>원래 enqueue 시각</strong>에서 세므로 DLQ 보존 기간을 원본보다 길게(예: 원본 4일 → DLQ 14일 최대) 잡아야 합니다. FIFO DLQ는 이동 시각이 리셋됩니다.</li>
+      <li><strong>Kafka:</strong> 네이티브 DLQ가 없어 DLT 토픽으로 직접 보냅니다. 역직렬화 단계에서 터지는 메시지는 리스너까지 오지도 못하므로 <code>ErrorHandlingDeserializer</code>로 감싸 예외를 <code>DeserializationException</code>으로 바꿔 DLT로 보냅니다.</li>
+      <li><strong>영구 오류는 재시도하지 않기:</strong> <code>DefaultErrorHandler.addNotRetryableExceptions(...)</code>에 검증·역직렬화·불가능한 상태 같은 예외를 등록하면 10번을 다 때리지 않고 한 번에 DLT로 보냅니다. "일시 오류만 재시도한다"를 오류 타입으로 나눠 두는 게 핵심입니다.</li>
+    </ul>
+    <h3>DLQ는 휴지통이 아니라 대기실</h3>
+    <p>다시 꺼낼 수 있으려면 티켓이 있어야 합니다 — <strong>원문, 예외 클래스·메시지, 원래 토픽·파티션·오프셋(또는 SQS MessageId), 시도 횟수</strong>. Kafka DLT에는 이 정보가 헤더로 붙고, SQS DLQ에는 별도 저장소에 기록하거나 메시지 속성으로 남깁니다. 경보는 DLQ의 <code>ApproximateNumberOfMessagesVisible</code>이 <span class="num">0</span>이 아닐 때 사람이 보게 겁니다. 원인을 고친 뒤 DLQ에서 원본으로 되돌리면(SQS DLQ redrive, 별도 replay 도구) 다시 처리되는데 — <strong>재처리 순서는 원본 순서를 보장하지 않고, 같은 메시지가 또 실패할 수도 있습니다</strong>. 그래서 소비자 멱등이 전제입니다.</p>
+    <div class="callout red">
+      <strong>DLQ에 원인과 위치가 없으면</strong> 그냥 사라진 메시지 더미입니다. 격리만 해 두고 <em>누가 언제 어떻게 다시 넣는지</em>가 없으면 운영은 그것을 "실종"이라고 부릅니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>7. 멱등 재처리 — 중복은 반드시 온다</h2>
+    <p>중복이 생기는 순간은 정해져 있습니다: visibility timeout 만료(처리가 그보다 길 때), 처리 후 ack 전 크래시, Kafka 리밸런싱·<code>max.poll.interval.ms</code> 초과, producer 재시도, DLQ replay. 하나라도 피할 수 없으면 <strong>소비자가 결과적으로 한 번과 같게 만드는 수밖에 없습니다</strong>.</p>
+    <ol>
+      <li><strong>멱등 키를 정합니다.</strong> 메시지에 이미 있는 ID(Outbox의 <code>event_id</code>, 주문번호+이벤트 종류)를 씁니다. 없으면 새로 만들지 말고 발행 시점에 붙입니다.</li>
+      <li><strong>부작용과 기록을 같은 트랜잭션에 묶습니다.</strong> <code>processed_message(event_id PK)</code>에 INSERT하고 업무 행을 UPDATE한 뒤 커밋합니다. PK 충돌이면 이미 처리한 것이니 롤백하고 ack.</li>
+      <li><strong>상태 전이 가드</strong>를 하나 더 둡니다. <code>UPDATE ... WHERE status='PENDING'</code>이 0행이면 이미 끝난 작업입니다.</li>
+      <li><strong>외부 부작용</strong>은 상대가 멱등 키를 받아 주거나(결제 API의 Idempotency-Key), 보내기 직전 상태를 DB에 남겨 재시도 여부를 판단합니다.</li>
+    </ol>
+    <pre><code>-- 처리와 같은 트랜잭션 안에서
+INSERT INTO processed_message (event_id, processed_at)
+VALUES ('evt-8f3a', now());                -- PK 충돌 = 이미 처리함
+
+UPDATE orders
+   SET status = 'PAID', paid_at = now()
+ WHERE id = 123 AND status = 'PENDING';    -- 0행 = 이미 끝난 작업
+
+COMMIT;
+-- 커밋이 끝난 뒤에야 SQS DeleteMessage / Kafka offset commit</code></pre>
+    <div class="callout green">
+      <strong>순서 하나만 기억:</strong> ack는 처리의 증거가 아니라 "내가 맡은 일을 끝냈다"는 신고입니다. ack를 커밋보다 먼저 하면 그 사이 죽는 순간이 유실이 되고, 커밋 뒤에 ack하면 그 사이 죽는 순간이 중복이 됩니다. <strong>유실보다 중복을 고르고, 중복은 멱등으로 막습니다.</strong>
+    </div>
+    <ul>
+      <li><strong>중복 방지 기록의 수명:</strong> <code>processed_message</code>를 메시지 보존 기간(예: SQS 4일)이나 replay 창보다 먼저 지우면, 같은 메시지가 다시 왔을 때 막을 방법이 없습니다. 최소한 그 창보다 길게 둡니다.</li>
+      <li><strong>Kafka exactly-once의 범위:</strong> 트랜잭션 producer·<code>read_committed</code>는 Kafka 안에서 읽고 쓰는 구간까지입니다. DB에 쓰는 소비자는 여전히 이 멱등 키가 필요합니다(21일차 Kafka·MSA 일관성과 같은 결론).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>8. 면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>Q1. SQS 워커가 기본 설정(visibility timeout 30초)인데 어떤 메시지 처리가 1분 걸립니다. 무슨 일이 나고, 어떻게 고치겠습니까?</summary>
+      <p><strong>① 무슨 일이 나나:</strong> 30초에 visibility가 끝나 메시지가 다시 보이고, 두 번째 워커가 같은 메시지를 받아 같은 작업을 시작합니다. 첫 워커가 끝나고 <code>DeleteMessage</code>를 해도 이미 재수신돼 receipt handle이 바뀌었으니 실패합니다. 재수신 한 번이 곧 실패 한 번으로 세어져 <code>ReceiveCount</code>가 올라가고, 처리를 마치기도 전에 <code>maxReceiveCount</code>(기본 10)에 닿아 DLQ로 갈 수 있습니다.</p>
+      <p><strong>② 바로 할 조치:</strong> visibility timeout을 처리 p99의 2~3배로 올립니다(예: p99 40초 → 120초). 예외적으로 긴 작업은 처리 중 1/3 간격마다 <code>ChangeMessageVisibility</code>로 30초씩 연장합니다. 연장은 받은 시점부터 최대 12시간이 상한입니다.</p>
+      <p><strong>③ 그래도 남는 중복:</strong> 연장 전에 워커가 죽는 창은 사라지지 않습니다. 소비자에 멱등 키와 상태 전이 가드(<code>processed_message</code> PK, <code>WHERE status='PENDING'</code>)를 둬서 같은 메시지가 두 번 와도 결과가 한 번만 남게 합니다.</p>
+      <p><strong>④ 확인:</strong> <code>ApproximateReceiveCount</code>가 2 이상인 메시지 비율, DLQ 메시지 수, <code>ApproximateNumberOfMessagesNotVisible</code>를 경보로 보고, 처리 시간 분포(p99)를 주기적으로 재서 timeout을 다시 맞춥니다.</p>
+      <p><strong>⑤ 오분류 방지:</strong> failureCount가 늘어도 원인이 일시 오류(다운스트림 지연)인지 영구 오류(검증 실패)인지 나눠서, 영구 오류는 재시도 예산을 쓰지 않고 바로 DLQ로 보냅니다.</p>
+    </details>
+
+    <details>
+      <summary>Q2. Kafka consumer에서 한 레코드 처리에 시간이 걸리다가 어느 날부터 같은 메시지가 반복 처리되고 리밸런싱이 계속됩니다. 원인과 해결, 그리고 '항상 실패하는 메시지'는 어떻게 처리하겠습니까?</summary>
+      <p><strong>① 원인 후보:</strong> <code>max.poll.interval.ms</code> 기본 5분을 배치가 넘겼거나(<code>max.poll.records</code> 500 × 레코드당 처리 시간), 리스너 안에서 긴 sleep으로 블로킹 재시도를 했을 때입니다. consumer가 그룹에서 빠지면 리밸런싱이 일어나고, 커밋 못 한 레코드가 다시 오면서 같은 메시지가 반복 처리됩니다.</p>
+      <p><strong>② 확인:</strong> 리밸런싱 로그("member was removed", rebalance)와 한 poll의 처리 시간을 비교합니다. 5분에 닿는지, <code>max.poll.records</code>를 줄이면 사라지는지 봅니다.</p>
+      <p><strong>③ 해결:</strong> <code>max.poll.records</code>를 줄이거나, 오래 걸리는 처리는 워커 풀로 넘기고 <code>pause/resume</code> 합니다. 재시도는 리스너 안 sleep 대신 <code>@RetryableTopic</code>(기본 attempts 3, FixedBackOff 1000ms, <code>-retry-&lt;지연&gt;</code> → <code>-dlt</code>)으로 non-blocking으로 돌립니다. <code>DefaultErrorHandler</code>의 기본 <code>FixedBackOff(0L, 9)</code>는 간격 0ms로 10번 시도 후 로그만 남기니, <code>ExponentialBackOff</code> + <code>DeadLetterPublishingRecoverer</code>(기본 목적지 <code>&lt;토픽&gt;-dlt</code>)로 바꿉니다.</p>
+      <p><strong>④ 항상 실패하는 메시지(Poison Pill):</strong> 역직렬화 단계 오류면 <code>ErrorHandlingDeserializer</code>로 감싸 <code>DeserializationException</code>을 DLT로 보내고, 검증·상태 오류처럼 영구 오류는 <code>addNotRetryableExceptions</code>로 재시도 없이 DLT로 보냅니다. DLT 메시지에는 예외·원 토픽·파티션·오프셋·시도 횟수가 헤더로 붙고, DLT 적체 경보를 겁니다.</p>
+      <p><strong>⑤ 재발 방지:</strong> 소비자는 <code>event_id</code> PK와 상태 전이 가드로 멱등하게 만들고, 오프셋은 처리·커밋 뒤에만 옮깁니다. DLT 재처리는 원인을 고친 뒤 멱등한 replay 도구로 돌립니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>9. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/17) — 캐시 일관성과 CDN 무효화(계층 캐시·버전드 URL·Purge).</strong> 사본은 층마다 있고(브라우저 → 엣지 → 상위 캐시 → 오리진) 우리가 지울 수 있는 건 엣지·Shield까지라, purge는 브라우저 사본을 못 지우므로 평상시 배포 수단이 될 수 없었습니다. 그래서 해결은 자산에 내용 해시 파일명 + <code>max-age=31536000, immutable</code>, 진입 HTML엔 <code>no-cache</code>였고, 헤더는 층마다 뜻이 달라 <code>max-age</code>·<code>s-maxage</code>·<code>no-cache</code>·<code>no-store</code>·<code>private</code>를 구분해야 했습니다. CloudFront 기본 TTL은 Default <span class="num">86,400초</span>·Max <span class="num">31,536,000초</span>·Min <span class="num">0초</span>이고, 기본 캐시 키에 쿼리스트링이 없어 <code>?v=2</code>는 키를 바꾸지 못했습니다. 오늘과 이어지는 지점은 <strong>원본은 하나인데 그 주변에 사본·재시도가 여러 개 있고, 그 사이를 순서와 멱등으로 맞춰야 한다</strong>는 것입니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> <code>no-cache</code>와 <code>no-store</code>의 차이를 한 문장으로 설명하고, CloudFront에서 <code>app.js?v=2</code>가 새 캐시 사본을 만들지 못하는 이유는 무엇인가요?
+    </div>
+  </div>
+</div>
+</body>
+</html>
