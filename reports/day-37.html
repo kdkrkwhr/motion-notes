@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/19 (37일차) · CDC와 WAL·Binlog 스트리밍</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/19 · 37일차 백엔드 핵심 리포트</span>
+    <h1>CDC(Change Data Capture)와 WAL·Binlog 스트리밍 — Debezium · Replication Slot 폭주 · 스냅샷 · 정합성</h1>
+    <p>폴링은 <strong>"바뀐 행"</strong>만 볼 수 있고, 로그 기반 CDC는 <strong>"바뀐 일"</strong>을 커밋 순서대로 봅니다. 대신 로그를 얼마나 붙잡고 있을지(<strong>Replication Slot</strong>)와 <strong>스냅샷 경계</strong>를 관리하지 않으면 DB 디스크가 먼저 터집니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>CDC는 주문 DB의 변경을 검색 인덱스·분석 저장소·캐시·데이터 웨어하우스로 옮기는 파이프라인의 입구입니다. 처음에는 <code>updated_at</code>을 주기적으로 조회하는 폴링으로 시작하지만, <strong>삭제(DELETE) 누락</strong>과 <strong>커밋 순서</strong> 문제로 금방 깨집니다. 오늘은 ① 폴링이 어디서 깨지는지 ② MySQL Binlog와 PostgreSQL Logical Replication이 실제로 무엇을 읽고 어떤 기본값을 쓰는지 ③ 가장 자주 터지는 두 장애(Inactive Slot WAL 폭주, Binlog purge 후 offset 유실) ④ Debezium의 초기·증분 스냅샷, schema history, Tombstone, 재시작 중복(at-least-once)과 멱등 소비를 숫자로 채웁니다.</p>
+    <div class="callout">
+      <strong>면접에서 이 주제가 왜 나오나:</strong> "CDC 써 봤어요"까지는 다 합니다. 갈리는 건 ① <code>binlog_format=ROW</code>·<code>binlog_row_image=FULL</code>·<code>wal_level=logical</code>처럼 <em>필수 설정과 기본값</em>을 말하는지 ② <code>max_slot_wal_keep_size</code> 기본 <code>-1</code>(무제한)과 <code>binlog_expire_logs_seconds</code> 기본 <code>2592000초</code>(30일)처럼 <em>장애 숫자</em>를 아는지 ③ 스냅샷 잠금과 증분 스냅샷 워터마크를 구분하는지 ④ "Debezium은 at-least-once라서 소비자가 멱등해야 한다"를 키와 조건으로 보여 주는지입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 폴링(updated_at) vs 로그 기반 CDC</h2>
+    <p>가장 흔한 폴링은 이런 쿼리입니다.</p>
+    <pre><code>SELECT * FROM orders
+ WHERE updated_at &gt; :last_seen
+ ORDER BY updated_at
+ LIMIT 1000;</code></pre>
+    <p>잘 도는 것처럼 보이지만, 세 가지 지점에서 반드시 깨집니다.</p>
+    <table>
+      <thead>
+        <tr><th>깨지는 곳</th><th>무슨 일이 나나</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>하드 DELETE</strong></td><td>행이 사라지면 <code>updated_at</code>도 사라집니다. 폴러는 삭제를 <span class="warn">영원히 모릅니다</span>. 소프트 삭제(<code>deleted_at</code>)는 앱이 모든 DELETE마다 그 컬럼을 갱신해 줄 때만 동작합니다.</td></tr>
+        <tr><td><strong>커밋 순서와 타임스탬프 순서가 다름</strong></td><td>트랜잭션 A가 먼저 시작해 <code>updated_at=10:00:00</code>으로 쓰고 늦게 커밋, B가 <code>10:00:01</code>로 쓰고 먼저 커밋하면 — 폴러의 워터마크가 <code>10:00:01</code>로 올라가 A가 바꾼 행을 <span class="warn">건너뜁니다</span>.</td></tr>
+        <tr><td><strong>같은 값·경계</strong></td><td>같은 초에 여러 행이 바뀌면 <code>&gt;</code>와 <code>&gt;=</code> 중 어느 쪽이든 누락 아니면 중복이 납니다. <code>(updated_at, id)</code> 복합 커서가 필요합니다.</td></tr>
+        <tr><td><strong>updated_at을 안 건드리는 변경</strong></td><td>대량 UPDATE, 마이그레이션, 누락된 트리거·앱 코드는 폴링에서 안 보입니다.</td></tr>
+        <tr><td><strong>DB 부하</strong></td><td>주기마다 인덱스 범위 스캔을 때립니다. 테이블이 커지고 폴링 간격이 짧아질수록 원본 DB와 경쟁합니다. 읽기 복제본에서 읽으면 복제 지연만큼 더 늦게 봅니다.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="flow">
+      <strong>커밋 순서 누락 예시</strong><br>
+      tx A &nbsp; BEGIN 10:00:00 → UPDATE updated_at='10:00:00' … (아직 실행 중)<br>
+      tx B &nbsp; BEGIN 10:00:01 → UPDATE updated_at='10:00:01' → <strong>COMMIT 10:00:02</strong><br>
+      폴러 &nbsp; 10:00:02에 watermark = <code>'10:00:01'</code>로 전진<br>
+      tx A &nbsp; <strong>COMMIT 10:00:03</strong> (행의 updated_at은 <code>'10:00:00'</code>)<br>
+      → 다음 폴링은 <code>updated_at &gt; '10:00:01'</code> → <strong>A의 변경은 영원히 안 온다</strong>
+    </div>
+
+    <h3>로그 기반 CDC가 읽는 것</h3>
+    <ul>
+      <li><strong>MySQL Binlog / PostgreSQL WAL</strong>은 커밋된 변경이 <strong>커밋 순서대로</strong> 쌓인 로그입니다. CDC는 테이블을 다시 조회하지 않고 이 로그를 읽습니다.</li>
+      <li><strong>INSERT·UPDATE·DELETE를 모두</strong> 봅니다. DELETE도 옛 키(또는 <code>FULL</code>이면 옛 행 전체)가 로그에 남습니다.</li>
+      <li><strong>커밋 전 변경은 내보내지 않습니다.</strong> 그래서 폴링의 "워터마크가 커밋보다 먼저 간다" 문제가 없습니다. 대신 <strong>긴 트랜잭션은 그 변경이 커밋될 때까지 로그를 붙잡고</strong> 이벤트 발행도 늦어집니다.</li>
+      <li><strong>원본 테이블 부하는 작지만</strong>, 공짜는 아닙니다. 논리 디코딩 CPU와 <strong>WAL 보관(디스크)</strong>이라는 새 비용이 생깁니다(4장).</li>
+    </ul>
+
+    <table>
+      <thead>
+        <tr><th>비교</th><th>폴링(updated_at)</th><th>로그 기반 CDC(Binlog·WAL)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>DELETE 감지</strong></td><td>하드 DELETE 불가(소프트 삭제 필요)</td><td>가능 — 옛 키·옛 행이 로그에 있음</td></tr>
+        <tr><td><strong>변경 전후 값</strong></td><td>현재 값만(여러 번 바뀌면 중간 값 유실)</td><td>before/after 이미지(MySQL <code>FULL</code>), op 타입</td></tr>
+        <tr><td><strong>순서·가시성</strong></td><td>타임스탬프 순서 ≠ 커밋 순서 → 누락 가능</td><td>커밋 순서대로, 커밋된 것만</td></tr>
+        <tr><td><strong>DB 부하</strong></td><td>주기적 범위 스캔, 경쟁</td><td>복제 연결 스트림, 논리 디코딩 CPU</td></tr>
+        <tr><td><strong>주요 운영 리스크</strong></td><td>누락을 조용히 놓침</td><td>로그 보관·슬롯 폭주, 스냅샷 경계, 중복</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>3. MySQL Binlog vs PostgreSQL Logical Replication</h2>
+    <p>둘 다 "커밋 로그를 읽어 변경 이벤트를 만든다"지만, 켜야 하는 설정과 위치를 되감는 방법이 다릅니다.</p>
+
+    <h3>MySQL — Row 기반 Binlog</h3>
+    <ul>
+      <li><code>log_bin=ON</code>: MySQL 8.0부터 기본 활성화.</li>
+      <li><code>binlog_format=ROW</code>: 8.0 기본값. STATEMENT/MIXED는 SQL문만 남겨 CDC가 행 변경을 복원할 수 없습니다(8.0.34부터 deprecated, row 기반만 남는 방향).</li>
+      <li><code>binlog_row_image=FULL</code>: 기본값. before·after 이미지에 <strong>모든 컬럼</strong>을 기록합니다. <code>MINIMAL</code>은 before 이미지에 PK만, after 이미지에 바뀐 컬럼만 남겨 로그는 작아지지만 before 값이 불완전해집니다. <code>NOBLOB</code>은 안 바뀐 BLOB/TEXT를 뺍니다.</li>
+      <li><strong>GTID</strong>: <code>gtid_mode</code> 기본값은 <code>OFF</code>. <code>enforce_gtid_consistency=ON</code> → <code>gtid_mode=ON</code> 순서로 켜야 합니다. GTID가 없으면 커넥터는 <strong>binlog 파일명 + 위치</strong>로 재개하는데, 페일오버로 다른 서버가 되면 파일이 달라 이어 갈 수 없습니다. GTID가 있으면 <strong>GTID 집합</strong>으로 새 primary에서도 이어 갑니다.</li>
+      <li><strong>보관·회전</strong>: <code>binlog_expire_logs_seconds</code> 기본 <code>2592000초</code>(30일), <code>max_binlog_size</code> 기본 <code>1GB</code>(1073741824바이트). 만료 파일은 시작 시점과 로그 회전(flush) 때 지워지며, <code>PURGE BINARY LOGS</code>로 수동 삭제도 됩니다.</li>
+      <li>Binlog는 <strong>커밋 시점</strong>에 기록되므로 그룹 커밋 순서가 곧 이벤트 순서입니다.</li>
+    </ul>
+
+    <h3>PostgreSQL — Logical Replication(WAL 논리 디코딩)</h3>
+    <ul>
+      <li><code>wal_level=logical</code>: 기본값은 <code>replica</code>라 <strong>재시작 후</strong> logical로 올려야 합니다. <code>max_wal_senders</code>·<code>max_replication_slots</code> 기본값은 둘 다 <code>10</code>.</li>
+      <li><strong>Publication</strong>: <code>CREATE PUBLICATION</code>으로 공개할 테이블을 정합니다(<code>FOR ALL TABLES</code>는 슈퍼유저 필요). 기본은 INSERT/UPDATE/DELETE/TRUNCATE 모두 발행합니다.</li>
+      <li><strong>Logical Replication Slot + 출력 플러그인</strong>: 슬롯이 어디까지 읽었는지 서버에 저장합니다. PostgreSQL 10+ 내장 디코더가 <code>pgoutput</code>입니다. Debezium에서 <code>plugin.name</code> 기본값은 <code>decoderbufs</code>라 <strong><code>pgoutput</code>을 명시</strong>해야 하고, 슬롯 기본 이름은 <code>debezium</code>, publication 기본 이름은 <code>dbz_publication</code>(<code>publication.autocreate.mode</code> 기본 <code>all_tables</code>)입니다.</li>
+      <li><strong>REPLICA IDENTITY</strong>: 발행 테이블에서 UPDATE/DELETE를 복제하려면 행을 식별할 키가 있어야 합니다. 기본 <code>DEFAULT</code>는 PK(없으면 UPDATE/DELETE가 publisher에서 <span class="warn">에러</span>), <code>FULL</code>은 옛 행 전체를 로그에 남깁니다. <code>FULL</code>은 before 이미지를 주지만 WAL 양이 늘어납니다.</li>
+      <li><strong>슬롯의 두 위치</strong>: <code>confirmed_flush_lsn</code>은 소비자가 <em>받았다고 확인한</em> LSN, <code>restart_lsn</code>은 아직 필요할 수 있는 <em>가장 오래된</em> WAL입니다. 긴 트랜잭션이 열려 있으면 소비자가 받은 위치보다 <code>restart_lsn</code>이 뒤에 머물러 WAL이 더 쌓입니다.</li>
+      <li>논리 디코딩은 <strong>커밋된 트랜잭션을 커밋 순서로</strong> 내보냅니다. 동시에 열린 트랜잭션 때문에 이벤트의 LSN 자체는 단조 증가가 아닐 수 있습니다.</li>
+    </ul>
+
+    <table>
+      <thead>
+        <tr><th>축</th><th>MySQL Binlog(Row)</th><th>PostgreSQL Logical Replication</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>읽는 로그</strong></td><td>Binlog(행 변경 이벤트)</td><td>WAL(논리 디코딩 출력)</td></tr>
+        <tr><td><strong>필수 설정</strong></td><td><code>log_bin=ON</code>, <code>binlog_format=ROW</code>, <code>binlog_row_image=FULL</code>, <code>server_id</code></td><td><code>wal_level=logical</code>, publication, logical slot(<code>pgoutput</code>)</td></tr>
+        <tr><td><strong>위치 저장·재개</strong></td><td>binlog 파일명+위치 또는 GTID 집합</td><td>슬롯의 <code>confirmed_flush_lsn</code> / <code>restart_lsn</code></td></tr>
+        <tr><td><strong>DELETE의 내용</strong></td><td>before 이미지(기본 FULL이면 전체 행)</td><td>PK/식별 키(기본), <code>REPLICA IDENTITY FULL</code>이면 전체 옛 행</td></tr>
+        <tr><td><strong>로그 보관</strong></td><td><code>binlog_expire_logs_seconds</code> 기본 30일, <code>max_binlog_size</code> 1GB</td><td>슬롯이 <code>restart_lsn</code> 이후 WAL을 붙잡음</td></tr>
+        <tr><td><strong>대표 장애</strong></td><td>보관 기간 지나 purge → 재개 불가(재스냅샷)</td><td>비활성 슬롯이 WAL을 계속 보관 → 디스크 100%</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>4. 실무 대표 장애 — 슬롯 폭주와 binlog 만료</h2>
+
+    <h3>4-1. PostgreSQL Inactive Replication Slot → WAL 미회수 → 디스크 100%</h3>
+    <p>Logical slot은 <strong>연결과 무관하게 서버에 남는 객체</strong>입니다. 소비자가 끊기거나 커넥터가 멈춰도 슬롯은 그대로 있고, <code>restart_lsn</code> 이후의 WAL을 체크포인트가 지우지 못합니다. DB가 쓰기를 받는 속도 그대로 WAL이 쌓여 <code>pg_wal</code>이 디스크를 채웁니다.</p>
+    <ul>
+      <li><strong>흔한 경로:</strong> 커넥터를 잠시 멈추거나 지웠는데 슬롯은 남음 — Debezium <code>slot.drop.on.stop</code> 기본값은 <code>false</code>라 정상 종료로도 슬롯이 지워지지 않습니다. 커넥터를 <em>삭제</em>하면 슬롯은 영원히 남습니다.</li>
+      <li><strong>활성인데도 쌓입니다:</strong> 소비 속도가 쓰기 속도보다 느릴 때. 그리고 앞서 본 대로 <strong>긴 트랜잭션</strong>이 <code>restart_lsn</code>을 붙잡으면 소비자가 따라가고 있어도 WAL이 유지됩니다.</li>
+      <li><strong>부가 피해:</strong> 슬롯의 <code>xmin</code>/<code>catalog_xmin</code>이 VACUUM을 막아 테이블·카탈로그 <strong>bloat</strong>도 생깁니다(Debezium 문서도 장시간 미사용 슬롯의 catalog bloat를 경고합니다).</li>
+    </ul>
+    <p>방어는 PostgreSQL 13+의 <code>max_slot_wal_keep_size</code>입니다. <strong>기본값 <code>-1</code> = 무제한</strong>이라 기본 설정에서는 아무 제한도 없습니다. 일정 크기(예: <code>20GB</code>)를 주면, 체크포인트 때 슬롯의 <code>restart_lsn</code>이 현재 LSN보다 그 이상 뒤처질 때 서버가 WAL을 지우고 슬롯을 <strong>무효화</strong>합니다.</p>
+    <table>
+      <thead><tr><th><code>pg_replication_slots</code> 값</th><th>뜻</th></tr></thead>
+      <tbody>
+        <tr><td><code>wal_status = reserved</code></td><td>필요한 WAL이 <code>max_wal_size</code> 안</td></tr>
+        <tr><td><code>extended</code></td><td><code>max_wal_size</code>를 넘었지만 슬롯·<code>wal_keep_size</code>가 보관 중</td></tr>
+        <tr><td><code>unreserved</code></td><td>슬롯이 필요한 WAL을 더는 보장하지 못함 — 다음 체크포인트에 일부 삭제 예정(다시 돌아갈 수 있음)</td></tr>
+        <tr><td><code>lost</code></td><td>슬롯을 더 쓸 수 없음. WAL이 이미 지워져 재개 불가</td></tr>
+        <tr><td><code>safe_wal_size</code></td><td><code>lost</code>까지 남은 바이트. <code>-1</code>이면 NULL</td></tr>
+      </tbody>
+    </table>
+    <pre><code>SELECT slot_name, active, wal_status,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained,
+       pg_size_pretty(safe_wal_size) AS until_lost
+FROM pg_replication_slots;</code></pre>
+    <ul>
+      <li><strong>버전별 안전장치:</strong> PG 17+에는 <code>inactive_since</code>·<code>invalidation_reason</code>(<code>wal_removed</code> 등)이 생겼고, PG 18+에는 <code>idle_replication_slot_timeout</code>(기본 <code>0</code> = 꺼짐)으로 오래 비활성인 슬롯을 자동 무효화할 수 있습니다.</li>
+      <li><strong>이미 <code>lost</code>가 됐다면:</strong> 필요한 WAL이 없으므로 이어 갈 수 없습니다. 슬롯을 지우고(<code>pg_drop_replication_slot</code>) 커넥터 offset을 초기화해 새로 스냅샷합니다. 스냅샷은 <em>지금 있는 행</em>만 복사하므로, 슬롯이 끊긴 동안 삭제된 행은 싱크에 남습니다 — 대사(reconcile)하거나 싱크를 다시 만듭니다.</li>
+      <li><strong>예방:</strong> 비활성 슬롯·<code>retained</code> 크기·<code>safe_wal_size</code> 경보, <code>max_slot_wal_keep_size</code> 설정, 은퇴한 커넥터의 슬롯은 직접 삭제, 커넥터 인스턴스마다 슬롯 이름을 따로(같은 슬롯을 공유하면 변경이 한쪽에만 갑니다).</li>
+    </ul>
+
+    <h3>4-2. MySQL Binlog Purge → 커넥터 offset 유실</h3>
+    <p>MySQL binlog는 영원히 남지 않습니다. <code>binlog_expire_logs_seconds</code> 기본 <strong>30일</strong>, <code>max_binlog_size</code> 기본 <strong>1GB</strong>마다 새 파일을 만들고, 만료 파일은 시작 시점과 flush 때 삭제됩니다. 커넥터가 그보다 오래 멈춰 있으면(<code>PURGE BINARY LOGS</code>로 수동 삭제해도 같은 일) 커넥터 offset이 가리키는 파일·위치가 서버에 없습니다.</p>
+    <div class="flow">
+      <code>The connector is trying to read binlog starting at ... but this is no longer available on the server.</code><br>
+      → <code>snapshot.mode=initial</code>(기본)이면 재시작만으로는 못 살아납니다. offset을 초기화해 <strong>새 스냅샷</strong>을 뜨거나, <code>snapshot.mode=when_needed</code>로 두면 위치를 못 찾을 때 커넥터가 알아서 재스냅샷합니다.
+    </div>
+    <ul>
+      <li><strong>재스냅샷의 청구서:</strong> 모든 행이 READ 이벤트(<code>op='r'</code>)로 다시 발행됩니다 → 싱크에 중복 → <strong>멱등 upsert</strong>가 전제입니다. 그리고 스냅샷은 현재 행만 복사하므로, 끊긴 동안 삭제된 행은 싱크에 남아 대사가 필요합니다.</li>
+      <li><strong>이미 지워진 binlog는 보관 기간을 늘려도 돌아오지 않습니다.</strong> 보관 기간은 "앞으로의 장애"를 위한 것입니다.</li>
+      <li><strong>예방:</strong> 보관 기간을 최장 예상 장애 시간보다 길게(예: 7일 이상), 가장 오래된 binlog 시각·커넥터 lag 경보, 커넥터 장기 중지 금지, 페일오버 재개를 위해 GTID 활성화.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>5. Debezium 동작 — 스냅샷 · 스키마 이력 · Tombstone · 재시작 중복</h2>
+    <p>Debezium은 Kafka Connect 소스 커넥터로, MySQL Binlog나 PostgreSQL logical slot을 읽어 Kafka 토픽으로 변경 이벤트를 보냅니다. "처음 한 번"과 "그 다음"이 완전히 다른 경로라는 게 핵심입니다.</p>
+
+    <h3>5-1. 초기 스냅샷: <code>snapshot.mode=initial</code>이 기본</h3>
+    <ul>
+      <li><strong>기본 동작:</strong> <code>snapshot.mode</code> 기본값 <code>initial</code> — 저장된 offset이 없을 때 포함 테이블 전체를 스냅샷하고, <strong>스냅샷이 끝나야 offset을 기록</strong>한 뒤 그 위치부터 스트리밍합니다. 스냅샷이 중간에 실패하면 다음 시작 때 다시 스냅샷합니다.</li>
+      <li><strong>잠금:</strong> <code>snapshot.locking.mode</code> — MySQL 기본 <code>minimal</code>: 스키마와 binlog 기준 위치를 읽는 짧은 구간만 전역 읽기 락(<code>FLUSH TABLES WITH READ LOCK</code>)을 잡고 바로 놓은 뒤, 행은 <code>REPEATABLE READ</code> 트랜잭션으로 일관되게 읽습니다. <code>extended</code>는 스냅샷 내내 쓰기를 막고, <code>none</code>은 락을 아예 안 잡습니다(DDL이 없다는 전제에서만 안전). PostgreSQL 기본은 <code>none</code>, <code>shared</code>는 스키마를 읽는 짧은 구간에 <code>ACCESS SHARE</code> 락으로 DDL만 막습니다(쓰기는 안 막음).</li>
+      <li><strong>병목:</strong> 초기 스냅샷은 사실상 <strong>긴 읽기 트랜잭션 하나</strong>입니다. 큰 테이블이면 몇 시간이고 지속됩니다. PostgreSQL에서는 그동안 VACUUM이 죽은 튜플을 정리하지 못해 bloat가 커지고, MySQL에서는 undo/purge 지연이 생기며, 스냅샷 기간 동안 쌓인 binlog를 보관해야 합니다. <code>snapshot.fetch.size</code>는 기본 미설정(행을 스트리밍)이고, <code>min.row.count.to.stream.results</code> 기본 <code>1000</code>이라 큰 테이블은 메모리에 다 올리지 않습니다.</li>
+    </ul>
+
+    <h3>5-2. 증분 스냅샷(Incremental Snapshot) — 스트리밍을 막지 않는 스냅샷</h3>
+    <ul>
+      <li><strong>시작:</strong> 신호 테이블 또는 Kafka 신호 토픽에 <code>execute-snapshot</code> 신호를 넣습니다. 스트리밍은 계속 돌아가고 스냅샷이 병행됩니다.</li>
+      <li><strong>청크:</strong> <code>incremental.snapshot.chunk.size</code> 기본 <code>1024</code>행씩 PK 범위로 끊어 읽습니다. 중간에 죽어도 <strong>마지막 청크부터 재개</strong>합니다.</li>
+      <li><strong>워터마크:</strong> 청크 창(window)의 시작·끝을 로그에 워터마크로 남기고 그 사이에 들어온 변경은 나중에 다시 캡처될 수 있어 <strong>중복</strong>이 생깁니다 → PK/버전 기준 멱등 반영이 전제입니다. <code>incremental.snapshot.watermarking.strategy</code> 기본 <code>insert_insert</code>(시작·종료 두 번 기록), <code>insert_delete</code>(시작 한 번만 쓰고 청크가 끝나면 삭제 → 신호 테이블이 덜 커짐). 읽기 전용 계정이면 <code>read.only=true</code>로 신호 쓰기 없이 워터마크를 씁니다.</li>
+    </ul>
+
+    <h3>5-3. Schema History — DDL과 테이블 구조를 offset 위치에 맞춰 저장</h3>
+    <ul>
+      <li>MySQL Binlog에는 DDL도 기록됩니다. 커넥터는 DDL을 파싱해 그 시점의 테이블 구조를 추적하고, <strong>DDL과 binlog 위치를 내부 Kafka 토픽</strong>(<code>schema.history.internal.kafka.topic</code>, 필수 설정)에 기록합니다. 재시작하면 이 토픽을 읽어 재개 위치까지의 스키마를 복원합니다.</li>
+      <li>그래서 이 토픽은 <strong>커넥터 전용</strong>입니다. 소비자가 읽거나 지우면 안 되고, 유실되면 <code>schema_only_recovery</code> 스냅샷 모드로 스키마 이력을 복구해야 합니다.</li>
+      <li>스키마가 바뀌면 이전 이벤트는 옛 구조, 이후 이벤트는 새 구조이므로 <strong>소비자는 스키마 변화를 견뎌야</strong> 합니다(필드 추가는 괜찮지만 삭제·타입 변경은 배포 순서를 신경 써야 합니다).</li>
+    </ul>
+
+    <h3>5-4. Tombstone — DELETE 뒤에 오는 값 없는 레코드</h3>
+    <ul>
+      <li><code>tombstones.on.delete</code> 기본 <code>true</code>: DELETE 이벤트 다음에 <strong>같은 키의 tombstone(값이 null)</strong>을 하나 더 보냅니다. 목적은 Kafka <strong>로그 컴팩션</strong>이 그 키의 이전 레코드까지 모두 지우게 하는 것입니다.</li>
+      <li>소비자는 null 값 레코드를 "키 삭제" 신호로 처리하거나 건너뜁니다. Debezium의 <code>ExtractNewRecordState</code>(unwrap) SMT를 쓰면 기본 <code>drop.tombstones=true</code>로 tombstone이 빠집니다.</li>
+    </ul>
+
+    <h3>5-5. 재시작하면 같은 이벤트가 다시 온다 — At-Least-Once</h3>
+    <ul>
+      <li>Kafka Connect는 커넥터의 원본 offset을 <code>connect-offsets</code> 토픽에 <strong>주기적으로</strong> 기록합니다. <code>offset.flush.interval.ms</code> 기본 <code>60000</code>ms(1분), MySQL 커넥터의 <code>max.batch.size</code> 기본 <code>2048</code>·<code>max.queue.size</code> 기본 <code>8192</code>.</li>
+      <li>워커가 <strong>비정상 종료</strong>하면 마지막으로 flush된 offset부터 다시 읽어, 이미 Kafka에 보낸 이벤트를 새 offset으로 <strong>또 발행</strong>합니다. 정상 종료는 offset을 flush하므로 중복이 없습니다. flush 간격을 0으로 해도 배치 단위라 최대 배치 크기만큼은 중복될 수 있습니다.</li>
+      <li>PostgreSQL도 슬롯 위치가 체크포인트 때만 영속화되므로 크래시 후 같은 변경이 다시 올 수 있습니다. 네트워크 재시도도 중복을 만듭니다. Debezium은 공식적으로 <strong>at-least-once</strong>입니다(Kafka Connect 3.3+의 KIP-618 exactly-once 소스는 MySQL·PostgreSQL에서 지원되지만, Debezium은 내부 중복 제거가 없고 엣지 케이스가 남는다고 명시합니다 — 외부 싱크는 여전히 멱등이 필요합니다).</li>
+    </ul>
+    <div class="callout red">
+      <strong>정합성의 끝은 소비자다:</strong> Debezium은 "이벤트가 최소 한 번은 온다"만 보장합니다. 싱크는 ① 이벤트 키를 행의 PK로 잡고(Debezium 기본 키도 PK라 같은 행은 같은 파티션 → 행 단위 순서 유지) ② <code>upsert</code> ③ <code>op</code>(<code>c</code>/<code>u</code>/<code>d</code>/<code>r</code>)와 버전·LSN·<code>ts_ms</code> 비교로 늦게 온 옛 이벤트를 무시 ④ DELETE는 키 삭제로 반영 ⑤ 여러 워커로 병렬 반영하면 버전 비교 없이는 순서가 깨집니다 — 이 다섯 가지를 갖춰야 재스냅샷·재시작·증분 스냅샷 중복을 견딥니다.
+    </div>
+    <pre><code>-- 싱크의 멱등 반영 예시 (주문 상태 투영)
+INSERT INTO order_view (id, status, updated_at, src_lsn)
+VALUES (:id, :status, :ts_ms, :lsn)
+ON CONFLICT (id) DO UPDATE
+   SET status = EXCLUDED.status,
+       updated_at = EXCLUDED.updated_at,
+       src_lsn = EXCLUDED.src_lsn
+ WHERE order_view.src_lsn &lt; EXCLUDED.src_lsn;  -- 0행이면 오래된 이벤트, 무시</code></pre>
+  </div>
+
+  <div class="card">
+    <h2>6. 면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>Q1. 검색 인덱스 동기화를 <code>updated_at</code> 폴링에서 로그 기반 CDC로 바꾸려 합니다. 폴링은 어디서 깨지고, MySQL Binlog와 PostgreSQL Logical Replication은 어떻게 다르며, 각각의 대표 운영 장애는 무엇입니까?</summary>
+      <p><strong>① 폴링의 한계:</strong> 하드 DELETE는 흔적이 없어 누락되고, <code>updated_at</code>은 문장 시각이라 커밋 순서와 달라 늦게 커밋된 트랜잭션이 워터마크 뒤로 빠져 영원히 안 옵니다. 같은 초 경계·누락된 트리거·대량 UPDATE도 누락을 만들고, 주기적 범위 스캔은 원본 DB 부하를 키웁니다.</p>
+      <p><strong>② 로그 기반 CDC:</strong> MySQL은 <code>binlog_format=ROW</code>(기본), <code>binlog_row_image=FULL</code>(기본)로 before/after 이미지를 남기고, GTID(<code>gtid_mode</code> 기본 OFF → ON)로 위치를 GTID 집합으로 이어 갑니다. PostgreSQL은 <code>wal_level=logical</code>(기본 replica → 재시작 필요), publication, logical slot + <code>pgoutput</code> 디코더를 씁니다(Debezium <code>plugin.name</code> 기본은 <code>decoderbufs</code>라 <code>pgoutput</code>을 명시). UPDATE/DELETE는 PK 같은 <code>REPLICA IDENTITY</code>가 있어야 합니다.</p>
+      <p><strong>③ MySQL 대표 장애:</strong> <code>binlog_expire_logs_seconds</code> 기본 2592000초(30일), <code>max_binlog_size</code> 1GB로 회전·purge됩니다. 커넥터가 그보다 오래 멈추면 offset의 파일·위치가 없어 재개 불가 오류가 나고, <code>snapshot.mode=when_needed</code>로 자동 재스냅샷하거나 offset을 초기화해야 합니다. 재스냅샷은 중복과 삭제 누락(끊긴 동안 지워진 행)을 남깁니다.</p>
+      <p><strong>④ PostgreSQL 대표 장애:</strong> logical slot은 연결과 무관하게 남아 <code>restart_lsn</code> 이후 WAL을 붙잡습니다. Debezium <code>slot.drop.on.stop</code> 기본 <code>false</code>라 커넥터를 지워도 슬롯이 남고, <code>max_slot_wal_keep_size</code> 기본 <code>-1</code>(무제한)이라 <code>pg_wal</code>이 디스크를 채웁니다. 크기를 정하면 체크포인트 때 슬롯이 <code>unreserved</code> → <code>lost</code>로 무효화됩니다.</p>
+      <p><strong>⑤ 예방·관측:</strong> <code>pg_replication_slots</code>의 <code>active</code>·<code>wal_status</code>·<code>safe_wal_size</code>·<code>restart_lsn</code> 차이, MySQL의 가장 오래된 binlog 시각과 커넥터 lag을 경보로 봅니다. 커넥터를 은퇴시키면 슬롯을 직접 drop하고, 긴 트랜잭션을 줄이며, 보관 기간을 최장 장애 시간보다 길게 잡습니다.</p>
+    </details>
+
+    <details>
+      <summary>Q2. Debezium으로 5억 건 테이블의 초기 스냅샷을 뜨려는데, 스냅샷 중 장애가 나면 같은 이벤트가 다시 옵니다. 스냅샷 방식과 중복·정합성을 어떻게 설계하시겠습니까?</summary>
+      <p><strong>① 초기 스냅샷의 문제:</strong> <code>snapshot.mode=initial</code>은 offset이 없을 때 전체 스냅샷을 한 번에 뜨고 끝나야 offset을 기록합니다. MySQL <code>snapshot.locking.mode</code> 기본 <code>minimal</code>은 기준 위치를 읽는 짧은 구간만 전역 읽기 락(FTWRL)을 잡고 행은 <code>REPEATABLE READ</code>로 읽지만, 긴 읽기 트랜잭션 동안 PostgreSQL은 VACUUM이 막혀 bloat, MySQL은 undo/purge 지연이 생기고, 스냅샷 시간만큼 binlog도 보관해야 합니다.</p>
+      <p><strong>② 증분 스냅샷:</strong> 이미 스트리밍 중인 커넥터에 <code>execute-snapshot</code> 신호를 넣어 <code>incremental.snapshot.chunk.size</code> 기본 1024행 단위로 PK 범위를 끊어 읽습니다. 스트리밍을 막지 않고, 중단되면 마지막 청크부터 재개합니다. 대신 워터마크 창 사이 변경은 두 번 올 수 있어(기본 <code>insert_insert</code>, 신호 테이블이 커지면 <code>insert_delete</code>) 소비자 멱등이 전제입니다.</p>
+      <p><strong>③ 스키마:</strong> DDL과 위치는 <code>schema.history.internal.kafka.topic</code> 내부 토픽에 쌓이므로 소비자가 건드리지 않게 하고, 재시작 시 이 이력으로 재개 위치의 스키마를 복원합니다. 잃으면 <code>schema_only_recovery</code>로 복구합니다.</p>
+      <p><strong>④ 중복의 원인:</strong> Kafka Connect는 <code>offset.flush.interval.ms</code> 기본 60000ms로 offset을 주기 기록합니다(MySQL 배치 <code>max.batch.size</code> 기본 2048). 크래시하면 마지막 flush 위치부터 다시 읽어 이미 보낸 이벤트를 다시 발행합니다. 정상 종료는 flush하므로 중복이 없고, Debezium은 at-least-once입니다. tombstone(<code>tombstones.on.delete</code> 기본 true)은 삭제를 컴팩션에 전파하는 null 값 레코드입니다.</p>
+      <p><strong>⑤ 정합성 설계:</strong> 이벤트 키 = PK(Debezium 기본 키와 동일 → 같은 행은 같은 파티션에서 순서 보장). 싱크는 <code>ON CONFLICT (id) DO UPDATE … WHERE src_lsn &lt; EXCLUDED.src_lsn</code> 같은 버전 가드 upsert, <code>op='d'</code>는 키 삭제, 스냅샷 READ(<code>op='r'</code>)도 같은 경로로 반영합니다. 행 수·체크섬 대사로 수렴을 확인하고, 커넥터 lag·스냅샷 진행률·무효화 슬롯을 경보로 봅니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>7. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/18) — 작업 큐와 백그라운드 워커(DLQ · 지수 백오프 · 멱등 재처리 · Poison Pill).</strong> 큐의 약속은 정확히 한 번이 아니라 적어도 한 번이라, 받기 → 처리 → ack(<code>DeleteMessage</code>·offset commit) 사이에서 죽으면 메시지가 다시 온다고 봤습니다. SQS Visibility Timeout 기본 <span class="num">30초</span>·최대 12시간, <code>maxReceiveCount</code> 기본 10, Kafka <code>max.poll.interval.ms</code> 기본 <span class="num">5분</span>·<code>session.timeout.ms</code> 45초, 지수 백오프 + Full Jitter, Poison Pill은 DLQ/<code>-dlt</code>로 격리하고, ack는 처리·커밋 뒤에 보내며 <code>processed_message(event_id PK)</code>와 상태 전이 가드로 중복을 막았습니다. 오늘과 이어지는 지점은 <strong>CDC도 at-least-once라서, 재스냅샷·재시작·증분 스냅샷이 만든 중복을 결국 소비자의 멱등 키와 버전 가드로 받아 내야 한다</strong>는 것입니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> SQS Visibility Timeout 기본 30초인데 처리에 1분 걸리는 작업에서 무슨 일이 나는지, 그리고 ack를 커밋보다 먼저 보내면 <em>유실</em>과 <em>중복</em> 중 무엇이 생기고 커밋 뒤에 보내면 무엇이 생기는지 한 문장으로 말해 보세요.
+    </div>
+  </div>
+</div>
+</body>
+</html>

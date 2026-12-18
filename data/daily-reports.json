@@ -1,8 +1,29 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~36일차",
-  "updated": "2026-12-18",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~37일차",
+  "updated": "2026-12-19",
   "reports": [
+    {
+      "day": 37,
+      "date": "2026-12-19",
+      "title": "CDC와 WAL·Binlog 스트리밍 · Debezium·Replication Slot 폭주·스냅샷·정합성",
+      "subtitle": "binlog_format ROW·binlog_row_image FULL·GTID·2592000초(30일)·wal_level logical·pgoutput·max_slot_wal_keep_size -1·locking minimal·chunk 1024·tombstones.on.delete true·offset.flush 60초",
+      "topic": "CDC(Change Data Capture)와 WAL·Binlog 스트리밍(Debezium · Replication Slot 폭주 · 스냅샷 · 정합성)",
+      "summary": [
+        "폴링(updated_at)은 하드 DELETE를 못 보고(소프트 삭제는 deleted_at 갱신 필요), updated_at은 문장 시각이라 커밋 순서와 달라 늦게 커밋된 트랜잭션이 워터마크 뒤로 빠져 영원히 누락되며 같은 초 경계는 (updated_at, id) 복합 커서가 필요하고 주기적 범위 스캔 부하·누락된 트리거·대량 UPDATE 누락이 남음 — 로그 기반 CDC는 커밋된 변경을 커밋 순서대로 읽어 INSERT/UPDATE/DELETE와 before/after(op, source.lsn/ts_ms)를 주지만 긴 트랜잭션은 변경을 커밋까지 붙잡고 논리 디코딩 CPU와 WAL 보관 비용이 새로 생김",
+        "MySQL은 log_bin(8.0+ 기본 ON)·binlog_format=ROW(기본)·binlog_row_image=FULL(기본, MINIMAL은 PK+변경 컬럼만)·GTID(gtid_mode 기본 OFF → enforce_gtid_consistency=ON 후 ON, 파일+위치 대신 GTID 집합으로 페일오버 재개)·binlog_expire_logs_seconds 기본 2592000초(30일)·max_binlog_size 기본 1GB로 시작·회전 때 purge(PURGE BINARY LOGS 수동 가능), binlog는 커밋 시점에 기록돼 그룹 커밋 순서가 이벤트 순서",
+        "PostgreSQL은 wal_level 기본 replica → logical(재시작 필요)·max_wal_senders·max_replication_slots 기본 10, publication(FOR ALL TABLES는 슈퍼유저, 기본 INSERT/UPDATE/DELETE/TRUNCATE 발행), logical slot + pgoutput(PG 10+ 내장, Debezium plugin.name 기본 decoderbufs라 pgoutput 명시·slot.name 기본 debezium·publication.name 기본 dbz_publication·autocreate 기본 all_tables), REPLICA IDENTITY 기본 DEFAULT=PK(없으면 발행 테이블 UPDATE/DELETE 에러)나 FULL(옛 행 전체→WAL 증가), 슬롯의 confirmed_flush_lsn(소비자 확인)과 restart_lsn(가장 오래된 필요 WAL, 긴 트랜잭션이 붙잡음)",
+        "대표 장애 1: PostgreSQL Inactive Slot은 연결·커넥터 삭제와 무관하게 남아(Debezium slot.drop.on.stop 기본 false) restart_lsn 이후 WAL을 체크포인트가 못 지워 pg_wal이 디스크를 채우고 xmin·catalog_xmin이 VACUUM을 막아 bloat를 키우며, max_slot_wal_keep_size 기본 -1(무제한)이라 체크포인트 때 한도 이상 뒤지면 그제야 WAL을 지우고 슬롯을 무효화(wal_status reserved→extended→unreserved→lost, PG17+ invalidation_reason=wal_removed, PG18+ idle_replication_slot_timeout 기본 0=꺼짐), lost면 재개 불가라 슬롯 drop·offset 초기화·새 스냅샷(삭제된 행은 싱크에 남아 대사 필요) / 대표 장애 2: MySQL binlog purge로 offset의 파일·위치가 없어지면 \"binlog ... is no longer available\" 오류, snapshot.mode=initial이면 재시작만으론 안 되고 offset 초기화 재스냅샷 또는 when_needed 자동 재스냅샷(재스냅샷은 op='r' 중복과 끊긴 동안 삭제된 행 누락을 남기고, 이미 지운 binlog는 보관 기간을 늘려도 안 돌아옴)",
+        "Debezium은 snapshot.mode 기본 initial(offset이 없을 때만, 스냅샷이 끝나야 offset 기록)·snapshot.locking.mode는 MySQL 기본 minimal(스키마·binlog 위치 읽는 짧은 구간만 FTWRL → 행은 REPEATABLE READ), PostgreSQL 기본 none·shared는 ACCESS SHARE로 DDL만 차단, 초기 스냅샷은 긴 읽기 트랜잭션 하나라 PG는 VACUUM 막혀 bloat·MySQL은 undo/purge 지연·스냅샷 기간 binlog 보관 필요 / incremental snapshot은 execute-snapshot 신호·incremental.snapshot.chunk.size 기본 1024·중단 시 마지막 청크부터 재개·스트리밍과 병행·워터마크 창 중복 가능(watermarking.strategy 기본 insert_insert, insert_delete, read.only=true) / schema history는 DDL+binlog 위치를 내부 토픽 schema.history.internal.kafka.topic에 저장(유실 시 schema_only_recovery), tombstones.on.delete 기본 true는 DELETE 뒤 같은 키의 null 값 tombstone을 보내 로그 컴팩션이 키를 지우게 함(unwrap SMT 기본 drop.tombstones=true)",
+        "재시작 중복은 Kafka Connect가 connect-offsets에 offset.flush.interval.ms 기본 60000ms로 주기 기록(MySQL max.batch.size 2048·max.queue.size 8192)이라 크래시 시 마지막 flush 위치부터 재발행(정상 종료는 flush, flush 0이어도 배치 크기만큼 중복 가능, PG는 슬롯 위치가 체크포인트 때만 영속화돼 재전송 가능), Debezium은 공식 at-least-once고 Kafka Connect 3.3+ KIP-618 exactly-once 소스도 내부 중복 제거 없음·엣지 케이스가 남아 외부 싱크는 여전히 멱등 필요 — 소비자는 이벤트 키=PK(같은 행=같은 파티션 순서), ON CONFLICT upsert + src_lsn/버전 가드, op c/u/d/r 처리, DELETE 키 삭제, 병렬 싱크는 버전 비교 필수"
+      ],
+      "questions": [
+        "검색 인덱스 동기화를 updated_at 폴링에서 로그 기반 CDC로 바꾸려 합니다. 폴링은 어디서 깨지고, MySQL Binlog와 PostgreSQL Logical Replication은 어떻게 다르며, 각각의 대표 운영 장애는 무엇입니까?",
+        "Debezium으로 5억 건 테이블의 초기 스냅샷을 뜨려는데, 스냅샷 중 장애가 나면 같은 이벤트가 다시 옵니다. 스냅샷 방식과 중복·정합성을 어떻게 설계하시겠습니까?"
+      ],
+      "html": "reports/day-37.html",
+      "lessonId": "debezium"
+    },
     {
       "day": 36,
       "date": "2026-12-18",
