@@ -276,6 +276,16 @@ const storyboards={
   ["dlq mon / worker","적체 0이 아니면 경보, 원문·예외·시도 횟수를 티켓으로"],
   ["worker db / queue","processed_message PK + 상태 전이로 중복 부작용 0"],
   ["api queue worker / db","lease 시간 · 제한된 백오프 · 멱등 소비"]
+ ]},
+ "event-sourcing-cqrs":{accent:"#e3b97e",shots:[
+  ["cmd store","상태는 이벤트를 접어(fold) 만든다 — append만 한다"],
+  ["cmd store","(aggregate_id, version) UNIQUE가 같은 버전의 두 번째 append를 막는다"],
+  ["cmd store proj","커밋 전 100이 빈칸 — 체크포인트 101 뒤로 누락"],
+  ["cmd store proj view / query","CQRS: 프로젝터가 읽기 모델을 upsert, 조회는 테이블만 읽는다"],
+  ["cmd store proj view / query","지연 2.4초 — 방금 쓴 주문이 PENDING으로 보인다"],
+  ["cmd store proj view / query","체크포인트와 upsert를 한 트랜잭션에 — 재전달도 한 번만"],
+  ["cmd store proj view / snap query","매 50개 스냅샷 — 1,200개 복원이 32개로"],
+  ["cmd store proj view snap / replay query","position 0부터 리플레이 → 따라잡으면 원자적으로 전환"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1209,11 +1219,36 @@ function artWallet(c) {
     P('M-30 -32l52 -2v36l-48 -2q-4 0-4-4Z','#b7845e',' stroke="#e1bc95" stroke-width="1.5"')+
     R(6,-23,24,13,4,'#76523f')+C(13,-17,3,c);
 }
+/* event store: append-only event plates stacked by global position */
+function artEventStore(c) {
+  let s = ground(c, 32, 9) + bxg(29, 12, 6, BASE);
+  for (let i = 0; i < 5; i++) {
+    const bottom = BASE - 8 - i * 8;
+    s += bxg(22, 9, 4, bottom, { top: i === 4 ? "url(#isoGlass)" : "url(#isoPlate)" });
+    s += led(-14, bottom - 13, i === 4 ? c : "#8197b1", 1.3);
+  }
+  s += '<path d="M-32 -38 H-16 M-20 -42 L-16 -38 L-20 -34" ' + sr(c, .9, 2.2) + "/>";
+  s += '<path d="M18 -40 V-20 M14 -24 L18 -19 L22 -24" ' + sr(c, .72, 1.8) + "/>";
+  return s;
+}
+/* read model: a folded view whose rows are derived from events */
+function artReadModel(c) {
+  let s = ground(c, 30, 9) + bxg(28, 12, 6, BASE);
+  for (let i = 0; i < 3; i++) {
+    const bottom = BASE - 9 - i * 9;
+    s += bxg(22, 8, 3, bottom, { top: i === 0 ? "url(#isoGlass)" : "url(#isoPlate)" });
+    s += led(13, bottom - 11, i === 0 ? c : "#8197b1", 1.3);
+  }
+  s += '<path d="M0 -46 V-30 M-5 -35 L0 -29 L5 -35" ' + sr(c, .82, 2) + "/>";
+  s += '<path d="M-14 -30 H14" ' + sr(c, .5, 1.6) + "/>";
+  return s;
+}
 
 const ART = {
   treePages:artTreePages, bloom:artBloom, sortedFiles:artSortedFiles, memory:artMemory,
   gpu:artAccelerator, model:artModel, bucket:artObjectBucket, replica:artReplica, deadLetter:artDeadLetter,
   adapter:artAdapter, calendar:artCalendar, wallet:artWallet,
+  eventStore:artEventStore, readModel:artReadModel,
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
@@ -1286,7 +1321,8 @@ const ART_OVERRIDE = {
  "service-mesh-mtls-rollout":{"batch":"worker","gw":"gateway","istiod":"cluster","pay":"server","other":"server"},
  "spring-transaction-proxy":{"proxy":"gateway","audit":"log"},
  "transfer-transaction-acid":{"api":"document","db":"transaction","log":"log","debit":"wallet","credit":"wallet"},
- "worker-queue-dlq-backoff":{"api":"server","queue":"queue","worker":"worker","db":"database","retry":"refresh","dlq":"deadLetter","mon":"bell"}
+ "worker-queue-dlq-backoff":{"api":"server","queue":"queue","worker":"worker","db":"database","retry":"refresh","dlq":"deadLetter","mon":"bell"},
+ "event-sourcing-cqrs":{"cmd":"server","store":"eventStore","proj":"worker","view":"readModel","query":"gateway","snap":"snapshot","replay":"refresh"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];
@@ -1497,7 +1533,7 @@ function node3(id, c, icon, custom, lessonId, state) {
 // Object materials describe roles. The platform and packets carry the live step state.
 const finishes = [
   ["#8dbbe7","server replica cluster infra container registry monitor console clock"],
-  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet"],
+  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel"],
   ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links"],
   ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter"],
   ["#f1ae8d","lock shield sealed breaker custodian deadLetter"],

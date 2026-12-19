@@ -182,6 +182,14 @@
           "level": "advanced",
           "minutes": 12,
           "path": "data/lessons/worker-queue-dlq-backoff.json"
+        },
+        {
+          "id": "event-sourcing-cqrs",
+          "title": "상태를 지우지 않고 이벤트로 쌓는다면",
+          "subtitle": "Event Store · 낙관적 동시성 · Projection Lag · 스냅샷 · 스키마 진화",
+          "level": "advanced",
+          "minutes": 12,
+          "path": "data/lessons/event-sourcing-cqrs.json"
         }
       ]
     },

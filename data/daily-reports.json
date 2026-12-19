@@ -1,8 +1,29 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~37일차",
-  "updated": "2026-12-19",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~38일차",
+  "updated": "2026-12-20",
   "reports": [
+    {
+      "day": 38,
+      "date": "2026-12-20",
+      "title": "이벤트 소싱과 CQRS · Event Store·Projection 지연·스냅샷·스키마 진화",
+      "subtitle": "expected_version·(aggregate_id, version) UNIQUE·23505·global_position gap·pg_snapshot_xmin·last_processed_position·Read-Your-Own-Writes·스냅샷 N=50~100·Upcasting·Weak Schema·Copy-and-Transform·Blue-Green",
+      "topic": "이벤트 소싱과 CQRS(Event Store · Projection 지연 · 스냅샷 · 스키마 진화)",
+      "summary": [
+        "상태 기반 CRUD+CDC는 현재 상태 행이 진실이고 CDC 이벤트는 컬럼의 before/after(물리적 변경)지만, 이벤트 소싱은 append-only 이벤트 로그가 진실이라 현재 상태=이벤트를 version 순으로 fold한 파생물이고 과거 시점 재현·새 읽기 모델 리플레이·감사를 구조적으로 얻음(대가는 최종적 일관성·스냅샷·스키마 진화·로그 무한 성장) — 이벤트는 과거형 업무 사실이고 스트림 순서는 (aggregate_id, version), 프로젝터 위치는 global_position",
+        "동시성은 (aggregate_id, version) UNIQUE 제약(PostgreSQL 23505 unique_violation·MySQL 1062)과 EventStoreDB expectedVersion(NoStream -1·Any -2·StreamExists -3)으로 막고, INSERT ... ON CONFLICT DO NOTHING RETURNING으로 0행이면 충돌 → 최신 이벤트부터 재조회·재검증 후 재시도 1~2회·비즈니스 위반이면 409 / global_position(IDENTITY·BIGSERIAL)은 INSERT 시점 배분이라 커밋 순서가 아니며, tx A가 100을 받고 커밋을 늦게 하면 tx B의 101을 먼저 본 프로젝터가 체크포인트를 101로 올려 A가 커밋된 100을 WHERE global_position > 101에서 영원히 누락(롤백 빈칸은 무해, 가시성 빈칸이 위험) → 해법은 WAL LSN·Binlog 위치처럼 커밋 순서를 주는 커서(어제 CDC), PG 13+ pg_snapshot_xmin(pg_current_snapshot())보다 오래된 xmin 행만 읽는 low-watermark, 단일 작성자 직렬화",
+        "CQRS는 Command(스트림 읽기→검증→append, 응답에 version·global_position 포함)와 Query(읽기 모델 order_summary SELECT)를 분리하고 프로젝터가 이벤트를 구독해 upsert하므로 Projection Lag·최종적 일관성이 생김 — Read-Your-Own-Writes는 쓰기 응답의 기대 version 이상이 될 때까지 300~500ms 대기·낙관적 UI·본인 데이터만 쓰기 모델 폴백, lag는 latest_position - checkpoint_position(개수)와 now() - recorded_at p99(시간)로 계측",
+        "이벤트 전달은 at-least-once라 멱등 프로젝터는 projector_checkpoint(name PK, position = last_processed_position) 갱신과 읽기 모델 upsert를 한 트랜잭션에 묶고 ON CONFLICT DO UPDATE ... WHERE view.version < EXCLUDED.version(뒤늦은 이벤트 0행 무시)·processed_event(event_id PK)로 중복을 막음(커밋 전 죽으면 함께 롤백, 후에 죽으면 체크포인트가 건너뛰어 effectively-once) / 스냅샷은 매 N=50~100 이벤트마다 aggregate_snapshots(aggregate_id PK, version, schema_version, state)에 저장하고 최근 스냅샷 + version > snap_version delta만 재생(최대 N-1·평균 N/2 → O(N)이 상한 N인 bounded replay로), 스냅샷은 파생 캐시라 손상·구버전이면 버리고 이벤트로 재구축하며 Kafka는 기본 log.retention.hours 168(7일)·compaction 때문에 그대로 이벤트 스토어로 못 씀",
+        "이벤트는 불변이라 UPDATE events SET payload 금지 — 스키마 진화는 Upcasting(읽을 때 v1→v2 변환기 체인), Weak Schema(tolerant reader, unknown field 무시·기본값, Jackson FAIL_ON_UNKNOWN_PROPERTIES=false), Copy-and-Transform(새 스트림 events-v2로 변환 복사 후 라우팅 전환, 원본은 감사·롤백용 보존), 의미가 바뀌면 새 이벤트 타입 추가",
+        "재프로젝션은 기존 읽기 모델을 비우지 않고 order_summary_v2와 새 체크포인트를 position 0부터 Blue-Green으로 리플레이→실시간 스트림 따라잡기→행 수·체크섬 검증→읽기 라우터 원자적 전환(구 테이블은 롤백 창) — 리플레이 중 메일·푸시·결제 같은 외부 부작용은 프로젝션과 분리해 이벤트 ID 멱등 키·replay=true 플래그로 차단"
+      ],
+      "questions": [
+        "상태 기반 CRUD + CDC와 이벤트 소싱은 원천 데이터가 어디에 있다는 점이 다르고, 같은 aggregate에 동시에 명령이 왔을 때 동시성은 어떻게 막으며, global_position은 왜 순서를 믿을 수 없습니까?",
+        "CQRS에서 글을 쓰자마자 조회하면 옛 값이 보입니다(Read-Your-Own-Writes). 프로젝션 지연을 어떻게 다루고, 이벤트 스키마를 바꾸거나 프로젝션을 재구축할 때 외부 부작용과 일관성은 어떻게 지키시겠습니까?"
+      ],
+      "html": "reports/day-38.html",
+      "lessonId": "event-sourcing-cqrs"
+    },
     {
       "day": 37,
       "date": "2026-12-19",

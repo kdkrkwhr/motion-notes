@@ -1,0 +1,759 @@
+{
+  "id": "event-sourcing-cqrs",
+  "title": "상태를 지우지 않고 이벤트로 쌓는다면",
+  "subtitle": "Event Store · 낙관적 동시성 · Projection Lag · 스냅샷 · 스키마 진화",
+  "summary": "이벤트 소싱은 현재 상태 대신 append-only 이벤트 로그를 진실로 두고, 상태는 이벤트를 version 순으로 접어 다시 만듭니다. (aggregate_id, version) UNIQUE 제약과 expected_version으로 동시성을 막고, global_position의 가시성 빈칸을 피하면서 CQRS 프로젝터의 체크포인트와 version 가드로 읽기 모델을 멱등하게 만듭니다. 매 50개 스냅샷으로 복원을 줄이고, 불변 이벤트의 스키마 진화와 Blue-Green 재프로젝션까지 8장면으로 정리합니다.",
+  "level": "advanced",
+  "minutes": 12,
+  "tags": [
+    "event-sourcing",
+    "cqrs",
+    "event-store",
+    "projection",
+    "snapshot",
+    "optimistic-concurrency",
+    "schema-evolution",
+    "replay"
+  ],
+  "stage": {
+    "width": 1150,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "cmd",
+        "label": "명령 API",
+        "sub": "Command",
+        "icon": "server",
+        "x": 40,
+        "y": 100
+      },
+      {
+        "id": "store",
+        "label": "이벤트 저장소",
+        "sub": "append-only events",
+        "icon": "database",
+        "x": 300,
+        "y": 100
+      },
+      {
+        "id": "proj",
+        "label": "프로젝터",
+        "sub": "checkpoint · upsert",
+        "icon": "chip",
+        "x": 560,
+        "y": 100
+      },
+      {
+        "id": "view",
+        "label": "읽기 모델",
+        "sub": "order_summary",
+        "icon": "table",
+        "x": 820,
+        "y": 100
+      },
+      {
+        "id": "snap",
+        "label": "스냅샷",
+        "sub": "매 N=50 · schema_version",
+        "icon": "tray",
+        "x": 300,
+        "y": 420
+      },
+      {
+        "id": "replay",
+        "label": "새 프로젝션",
+        "sub": "Blue-Green 재구축",
+        "icon": "refresh",
+        "x": 560,
+        "y": 420
+      },
+      {
+        "id": "query",
+        "label": "조회 API",
+        "sub": "Read",
+        "icon": "server",
+        "x": 820,
+        "y": 420
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-cmd-store",
+        "from": "cmd",
+        "to": "store",
+        "label": "append",
+        "kind": "data"
+      },
+      {
+        "id": "e-store-proj",
+        "from": "store",
+        "to": "proj",
+        "label": "구독",
+        "kind": "async"
+      },
+      {
+        "id": "e-proj-view",
+        "from": "proj",
+        "to": "view",
+        "label": "upsert",
+        "kind": "data"
+      },
+      {
+        "id": "e-view-query",
+        "from": "view",
+        "to": "query",
+        "label": "SELECT",
+        "kind": "sync"
+      },
+      {
+        "id": "e-cmd-snap",
+        "from": "cmd",
+        "to": "snap",
+        "label": "스냅샷 + delta",
+        "kind": "data"
+      },
+      {
+        "id": "e-store-snap",
+        "from": "store",
+        "to": "snap",
+        "label": "매 50개 저장",
+        "kind": "data"
+      },
+      {
+        "id": "e-store-replay",
+        "from": "store",
+        "to": "replay",
+        "label": "전체 리플레이",
+        "kind": "async"
+      },
+      {
+        "id": "e-replay-view",
+        "from": "replay",
+        "to": "view",
+        "label": "따라잡으면 전환",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "load",
+      "label": "복원 이벤트 수",
+      "unit": "개",
+      "format": "int",
+      "max": 1200,
+      "betterWhen": "lower",
+      "hint": "명령 하나가 상태를 복원할 때 읽는 이벤트 수"
+    },
+    {
+      "id": "lag",
+      "label": "프로젝션 지연",
+      "unit": "ms",
+      "format": "int",
+      "max": 3000,
+      "betterWhen": "lower",
+      "hint": "프로젝터 체크포인트가 스트림 끝을 따라가는 시간"
+    },
+    {
+      "id": "conflict",
+      "label": "충돌·누락",
+      "unit": "건",
+      "format": "int",
+      "max": 6,
+      "betterWhen": "lower",
+      "hint": "버전 충돌과 체크포인트 누락으로 상태가 어긋난 건"
+    },
+    {
+      "id": "match",
+      "label": "읽기 모델 일치율",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "읽기 모델이 원천 상태와 맞는 비율"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "이벤트를 쌓고 접어서 상태를 만든다",
+      "shortTitle": "이벤트 append",
+      "subtitle": "가장 단순한 이벤트 소싱 — 스트림 전체를 다시 읽음",
+      "narrative": "명령 API가 주문 이벤트를 append-only 저장소에 한 줄 더합니다. 주문의 현재 상태는 이벤트를 version 순서대로 접어(fold) 만드는 파생물이라, 스냅샷이 없을 때는 이벤트가 1,200개 쌓인 주문을 명령 한 번마다 처음부터 다시 읽어야 합니다.",
+      "keyIdea": "상태는 저장하는 값이 아니라 이벤트에서 다시 계산되는 결과다.",
+      "learn": [
+        "이벤트는 과거형 업무 사실이고 수정·삭제 없는 append-only다",
+        "현재 상태는 이벤트를 version 순으로 fold한 파생물이다"
+      ],
+      "nodes": {
+        "cmd": "active",
+        "store": "active",
+        "proj": "idle",
+        "view": "idle",
+        "snap": "idle",
+        "replay": "idle",
+        "query": "idle"
+      },
+      "edges": {
+        "e-cmd-store": "active",
+        "e-store-proj": "idle",
+        "e-proj-view": "idle",
+        "e-view-query": "idle",
+        "e-cmd-snap": "idle",
+        "e-store-snap": "idle",
+        "e-store-replay": "idle",
+        "e-replay-view": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cmd-store",
+          "count": 2,
+          "duration": 900,
+          "label": "append v+1",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "load": 1200,
+        "lag": 0,
+        "conflict": 0,
+        "match": 0
+      },
+      "highlights": [
+        "store"
+      ],
+      "callouts": [
+        {
+          "node": "store",
+          "text": "append-only · 수정 없음",
+          "tone": "accent"
+        },
+        {
+          "node": "cmd",
+          "text": "복원 = 이벤트 전체 fold",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 2,
+      "title": "동시에 같은 버전을 쓰려 하면",
+      "shortTitle": "버전 충돌",
+      "subtitle": "expected_version과 (aggregate_id, version) UNIQUE",
+      "narrative": "같은 주문에 두 명령이 거의 동시에 들어오면 둘 다 version 42까지 읽고 43을 쓰려 합니다. (aggregate_id, version) UNIQUE 제약이 두 번째 append를 23505로 거절합니다. 이 제약이 없으면 나중에 커밋된 이벤트 하나가 조용히 덮여 사라집니다.",
+      "keyIdea": "append-only 저장소에서도 낙관적 동시성의 최종 판정자는 DB의 UNIQUE 제약이다.",
+      "learn": [
+        "expected_version과 (aggregate_id, version) UNIQUE 제약이 같은 버전의 두 번째 append를 막는다",
+        "충돌(23505·1062)이 나면 최신 이벤트부터 다시 읽어 재검증하고, 비즈니스 위반이면 409를 돌려준다"
+      ],
+      "nodes": {
+        "cmd": "warn",
+        "store": "warn",
+        "proj": "idle",
+        "view": "idle",
+        "snap": "idle",
+        "replay": "idle",
+        "query": "idle"
+      },
+      "edges": {
+        "e-cmd-store": "error",
+        "e-store-proj": "idle",
+        "e-proj-view": "idle",
+        "e-view-query": "idle",
+        "e-cmd-snap": "idle",
+        "e-store-snap": "idle",
+        "e-store-replay": "idle",
+        "e-replay-view": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cmd-store",
+          "count": 1,
+          "duration": 800,
+          "label": "v42 → v43 OK",
+          "color": "ok"
+        },
+        {
+          "edge": "e-cmd-store",
+          "count": 1,
+          "duration": 800,
+          "stagger": 400,
+          "label": "v43 충돌 23505",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "load": 1200,
+        "lag": 0,
+        "conflict": 1,
+        "match": 0
+      },
+      "highlights": [
+        "store",
+        "cmd"
+      ],
+      "callouts": [
+        {
+          "node": "store",
+          "text": "(aggregate_id, version) UNIQUE",
+          "tone": "error"
+        },
+        {
+          "node": "cmd",
+          "text": "충돌 → 재조회 · 재시도",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "title": "커밋 전 번호가 만든 가시성 빈칸",
+      "shortTitle": "position gap",
+      "subtitle": "global_position은 INSERT 순서이지 커밋 순서가 아니다",
+      "narrative": "tx A가 global_position 100을 받고 아직 커밋하지 않은 동안 tx B가 101을 받아 먼저 커밋합니다. 프로젝터는 보이는 101까지만 보고 체크포인트를 101로 올립니다. 뒤늦게 A가 커밋하면 100은 global_position > 101 조건에서 영원히 빠집니다.",
+      "keyIdea": "BIGSERIAL·IDENTITY는 INSERT 순서일 뿐이라 프로젝터의 체크포인트로 그대로 쓰면 이벤트가 빠진다.",
+      "learn": [
+        "롤백 빈칸은 무해하지만 커밋 전 트랜잭션이 잡은 가시성 빈칸은 누락을 만든다",
+        "WAL LSN 커서·pg_snapshot_xmin low-watermark·단일 작성자 직렬화로 막는다"
+      ],
+      "nodes": {
+        "cmd": "ok",
+        "store": "warn",
+        "proj": "error",
+        "view": "idle",
+        "snap": "idle",
+        "replay": "idle",
+        "query": "idle"
+      },
+      "edges": {
+        "e-cmd-store": "ok",
+        "e-store-proj": "error",
+        "e-proj-view": "idle",
+        "e-view-query": "idle",
+        "e-cmd-snap": "idle",
+        "e-store-snap": "idle",
+        "e-store-replay": "idle",
+        "e-replay-view": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cmd-store",
+          "count": 1,
+          "duration": 900,
+          "label": "100 · 101 append",
+          "color": "ok"
+        },
+        {
+          "edge": "e-store-proj",
+          "count": 1,
+          "duration": 900,
+          "label": "101만 봄 → 체크포인트 101",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "load": 1200,
+        "lag": 2400,
+        "conflict": 2,
+        "match": 40
+      },
+      "highlights": [
+        "proj",
+        "store"
+      ],
+      "callouts": [
+        {
+          "node": "proj",
+          "text": "체크포인트 101 → 100 누락",
+          "tone": "error"
+        },
+        {
+          "node": "store",
+          "text": "global_position ≠ 커밋 순서",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 4,
+      "title": "CQRS — 쓰기 모델과 읽기 모델을 나눈다",
+      "shortTitle": "CQRS 분리",
+      "subtitle": "프로젝터가 이벤트를 구독해 읽기 모델을 upsert",
+      "narrative": "조회가 매번 이벤트를 접지 않도록 프로젝터가 스트림을 구독해 order_summary 같은 읽기 모델을 미리 만들어 둡니다. 조회 API는 이 테이블만 읽습니다. 쓰기 모델(스트림)과 읽기 모델이 분리되고, 그 사이에 지연이 생길 자리가 생깁니다.",
+      "keyIdea": "CQRS는 쓰기와 읽기를 다른 모양으로 만들고, 그 사이를 프로젝션이 잇는다.",
+      "learn": [
+        "Command는 스트림에 append하고 Query는 비정규화된 읽기 모델을 SELECT한다",
+        "쓰기 응답에 version·global_position을 실어 두면 읽기 쪽에서 지연을 다룰 수 있다"
+      ],
+      "nodes": {
+        "cmd": "ok",
+        "store": "ok",
+        "proj": "active",
+        "view": "active",
+        "snap": "idle",
+        "replay": "idle",
+        "query": "active"
+      },
+      "edges": {
+        "e-cmd-store": "ok",
+        "e-store-proj": "active",
+        "e-proj-view": "active",
+        "e-view-query": "active",
+        "e-cmd-snap": "idle",
+        "e-store-snap": "idle",
+        "e-store-replay": "idle",
+        "e-replay-view": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-store-proj",
+          "count": 3,
+          "duration": 1200,
+          "label": "구독 · position 전진",
+          "color": "accent"
+        },
+        {
+          "edge": "e-proj-view",
+          "count": 2,
+          "duration": 1000,
+          "label": "upsert order_summary",
+          "color": "ok"
+        },
+        {
+          "edge": "e-view-query",
+          "count": 1,
+          "duration": 700,
+          "label": "SELECT",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "load": 1200,
+        "lag": 600,
+        "conflict": 2,
+        "match": 80
+      },
+      "highlights": [
+        "proj",
+        "view"
+      ],
+      "callouts": [
+        {
+          "node": "proj",
+          "text": "구독 → upsert",
+          "tone": "accent"
+        },
+        {
+          "node": "view",
+          "text": "읽기 전용 비정규화 뷰",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 5,
+      "title": "방금 쓴 주문이 조회에서 옛 상태로 보인다",
+      "shortTitle": "Projection Lag",
+      "subtitle": "Read-Your-Own-Writes와 낙관적 UI",
+      "narrative": "프로젝터가 밀려 2.4초 뒤처지면 결제를 막 마친 사용자의 조회에 order_summary가 아직 PENDING을 보여 줍니다. 쓰기 응답의 version 42를 조회 요청에 실어 보내 읽기 모델이 42 이상이 될 때까지 짧게 기다리거나, 낙관적 UI와 쓰기 모델 폴백으로 이 창을 덮습니다.",
+      "keyIdea": "최종적 일관성은 없앨 수 없으니, 지연을 사용자에게 보이는 모양으로 다뤄야 한다.",
+      "learn": [
+        "Projection Lag는 이벤트 개수와 시간 두 축으로 계측한다",
+        "Read-Your-Own-Writes는 기대 version 대기·낙관적 UI·쓰기 모델 폴백으로 처리한다"
+      ],
+      "nodes": {
+        "cmd": "ok",
+        "store": "ok",
+        "proj": "warn",
+        "view": "warn",
+        "snap": "idle",
+        "replay": "idle",
+        "query": "error"
+      },
+      "edges": {
+        "e-cmd-store": "ok",
+        "e-store-proj": "warn",
+        "e-proj-view": "warn",
+        "e-view-query": "error",
+        "e-cmd-snap": "idle",
+        "e-store-snap": "idle",
+        "e-store-replay": "idle",
+        "e-replay-view": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-store-proj",
+          "count": 4,
+          "duration": 4200,
+          "label": "밀린 이벤트 2.4초",
+          "color": "warn"
+        },
+        {
+          "edge": "e-proj-view",
+          "count": 1,
+          "duration": 2600,
+          "label": "아직 version 41",
+          "color": "warn"
+        },
+        {
+          "edge": "e-view-query",
+          "count": 1,
+          "duration": 900,
+          "label": "옛 상태 PENDING",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "load": 1200,
+        "lag": 1800,
+        "conflict": 2,
+        "match": 65
+      },
+      "highlights": [
+        "query",
+        "proj"
+      ],
+      "callouts": [
+        {
+          "node": "query",
+          "text": "방금 쓴 주문이 PENDING",
+          "tone": "error"
+        },
+        {
+          "node": "view",
+          "text": "version < 기대 version",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 6,
+      "title": "재전달이 와도 한 번만 반영한다",
+      "shortTitle": "멱등 프로젝터",
+      "subtitle": "last_processed_position과 version 가드",
+      "narrative": "이벤트 전달은 적어도 한 번이라 같은 이벤트가 다시 올 수 있습니다. 프로젝터는 읽기 모델 upsert와 projector_checkpoint(position) 갱신을 한 트랜잭션에 묶고, version이 더 작은 이벤트는 0행 UPDATE로 무시합니다. 재전달이 와도 반영은 한 번만 되고 지연이 150ms 안으로 내려옵니다.",
+      "keyIdea": "체크포인트 갱신과 읽기 모델 변경이 같은 트랜잭션이면 재처리는 해가 없다.",
+      "learn": [
+        "projector_checkpoint(name PK, position)을 이벤트 적용과 한 트랜잭션에 커밋한다",
+        "ON CONFLICT ... WHERE version < EXCLUDED.version으로 뒤늦은 이벤트를 0행 무시한다"
+      ],
+      "nodes": {
+        "cmd": "ok",
+        "store": "ok",
+        "proj": "active",
+        "view": "ok",
+        "snap": "idle",
+        "replay": "idle",
+        "query": "ok"
+      },
+      "edges": {
+        "e-cmd-store": "ok",
+        "e-store-proj": "active",
+        "e-proj-view": "active",
+        "e-view-query": "active",
+        "e-cmd-snap": "idle",
+        "e-store-snap": "idle",
+        "e-store-replay": "idle",
+        "e-replay-view": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-store-proj",
+          "count": 2,
+          "duration": 900,
+          "label": "재전달 position 101",
+          "color": "warn"
+        },
+        {
+          "edge": "e-proj-view",
+          "count": 1,
+          "duration": 800,
+          "label": "version 41 → 42",
+          "color": "ok"
+        },
+        {
+          "edge": "e-view-query",
+          "count": 1,
+          "duration": 600,
+          "label": "최신 상태",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "load": 1200,
+        "lag": 150,
+        "conflict": 0,
+        "match": 99
+      },
+      "highlights": [
+        "proj"
+      ],
+      "callouts": [
+        {
+          "node": "proj",
+          "text": "체크포인트 = 같은 트랜잭션",
+          "tone": "ok"
+        },
+        {
+          "node": "view",
+          "text": "version 가드 upsert",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "매 50개마다 상태를 저장한다 — 스냅샷",
+      "shortTitle": "스냅샷 N=50",
+      "subtitle": "O(N) 복원을 스냅샷 + delta 재생으로",
+      "narrative": "이벤트가 1,200개 쌓인 주문을 명령마다 처음부터 접으면 너무 느립니다. 매 50개 이벤트마다 스냅샷(version·schema_version·state)을 저장해 두면 복원은 최근 스냅샷을 읽고 그 뒤 delta만 재생합니다. 최대 49개, 평균 25개만 읽고, 스냅샷이 손상되면 버리고 이벤트로 다시 만들면 됩니다.",
+      "keyIdea": "스냅샷은 진실이 아니라 복원 비용을 N개로 묶어 두는 파생 캐시다.",
+      "learn": [
+        "매 N=50~100 이벤트마다 스냅샷과 version·schema_version을 저장한다",
+        "스냅샷 version 이후 delta만 재생해 복원을 최대 N-1개로 묶는다"
+      ],
+      "nodes": {
+        "cmd": "active",
+        "store": "ok",
+        "proj": "ok",
+        "view": "ok",
+        "snap": "active",
+        "replay": "idle",
+        "query": "ok"
+      },
+      "edges": {
+        "e-cmd-store": "ok",
+        "e-store-proj": "ok",
+        "e-proj-view": "ok",
+        "e-view-query": "ok",
+        "e-cmd-snap": "active",
+        "e-store-snap": "active",
+        "e-store-replay": "idle",
+        "e-replay-view": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-store-snap",
+          "count": 1,
+          "duration": 1000,
+          "label": "매 50개 스냅샷",
+          "color": "accent"
+        },
+        {
+          "edge": "e-cmd-snap",
+          "count": 1,
+          "direction": "reverse",
+          "duration": 900,
+          "label": "스냅샷 + delta 32개",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "load": 32,
+        "lag": 150,
+        "conflict": 0,
+        "match": 99
+      },
+      "highlights": [
+        "snap",
+        "cmd"
+      ],
+      "callouts": [
+        {
+          "node": "snap",
+          "text": "매 50개 · version 저장",
+          "tone": "accent"
+        },
+        {
+          "node": "cmd",
+          "text": "1,200 → 32개만 재생",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 8,
+      "title": "이벤트는 고치지 않고 해석을 바꾼다",
+      "shortTitle": "Blue-Green 전환",
+      "subtitle": "Upcasting · Weak Schema · Copy-and-Transform",
+      "narrative": "이벤트는 immutable이라 UPDATE로 payload를 고칠 수 없습니다. 스키마 변경은 읽을 때 변환(Upcasting)하거나 unknown 필드를 무시(Weak Schema)하거나 새 스트림으로 복사·변환(Copy-and-Transform)합니다. 읽기 모델 모양을 바꿀 때는 새 프로젝션을 position 0부터 리플레이해 따라잡은 뒤 전환하고, 그동안 메일·결제 같은 외부 부작용은 replay 플래그와 멱등 키로 차단합니다.",
+      "keyIdea": "이벤트는 고치지 않고 해석을 바꾸며, 새 프로젝션은 옆에서 다 만든 뒤 전환한다.",
+      "learn": [
+        "이벤트는 수정하지 않고 Upcasting·Weak Schema·Copy-and-Transform으로 진화시킨다",
+        "재프로젝션은 Blue-Green으로 구축·따라잡기·검증 후 전환하고 외부 부작용을 막는다"
+      ],
+      "nodes": {
+        "cmd": "ok",
+        "store": "ok",
+        "proj": "ok",
+        "view": "ok",
+        "snap": "ok",
+        "replay": "active",
+        "query": "ok"
+      },
+      "edges": {
+        "e-cmd-store": "ok",
+        "e-store-proj": "ok",
+        "e-proj-view": "ok",
+        "e-view-query": "ok",
+        "e-cmd-snap": "ok",
+        "e-store-snap": "ok",
+        "e-store-replay": "active",
+        "e-replay-view": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-store-replay",
+          "count": 4,
+          "duration": 1100,
+          "label": "position 0부터 리플레이",
+          "color": "accent"
+        },
+        {
+          "edge": "e-replay-view",
+          "count": 1,
+          "duration": 1000,
+          "label": "따라잡으면 원자적 전환",
+          "color": "ok"
+        },
+        {
+          "edge": "e-view-query",
+          "count": 1,
+          "duration": 600,
+          "label": "무중단 조회",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "load": 32,
+        "lag": 90,
+        "conflict": 0,
+        "match": 100
+      },
+      "highlights": [
+        "replay",
+        "view"
+      ],
+      "callouts": [
+        {
+          "node": "replay",
+          "text": "새 테이블 · 부작용 차단",
+          "tone": "accent"
+        },
+        {
+          "node": "view",
+          "text": "전환 후 구 테이블은 롤백용",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    }
+  ]
+}

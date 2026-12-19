@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-18",
+  "updated": "2026-12-20",
   "terms": [
     {
       "term": "DNS",
@@ -7541,6 +7541,410 @@
         {
           "lessonId": "worker-queue-dlq-backoff",
           "step": 7
+        }
+      ]
+    },
+    {
+      "term": "이벤트 소싱 (Event Sourcing)",
+      "aliases": [
+        "event sourcing",
+        "이벤트소싱"
+      ],
+      "shortDef": "현재 상태 대신 이벤트 로그를 원천 데이터로 두고 상태를 다시 계산하는 방식.",
+      "detail": "현재 상태는 저장하는 값이 아니라 이벤트를 version 순서대로 fold(접기)한 파생물이다. 과거 시점 재현·새 읽기 모델 리플레이·감사를 구조적으로 얻는 대신 최종적 일관성·스냅샷·스키마 진화 비용이 생긴다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 1
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "이벤트 저장소 (Event Store)",
+      "aliases": [
+        "event store",
+        "이벤트 스토어"
+      ],
+      "shortDef": "append-only 이벤트 로그를 보관하는 저장소.",
+      "detail": "이벤트는 수정·삭제 없이 append만 하고, 각 행은 global_position·aggregate_id·version·event_type·payload를 갖는다. (aggregate_id, version) UNIQUE 제약이 같은 버전의 두 번째 append를 막는다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 1
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Aggregate",
+      "aliases": [
+        "에그리게이트"
+      ],
+      "shortDef": "한 트랜잭션 안에서 일관성을 지켜야 하는 도메인 객체 묶음.",
+      "detail": "주문 하나가 aggregate라면 이벤트 스트림도 주문 단위로 나뉘고, version도 주문별로 1, 2, 3… 증가한다. 복원은 그 aggregate의 이벤트를 순서대로 접어 상태를 만든다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 1
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "expected_version",
+      "aliases": [
+        "expectedVersion",
+        "기대 버전"
+      ],
+      "shortDef": "append할 때 기대하는 스트림의 마지막 버전.",
+      "detail": "읽은 버전이 42라면 43을 쓰겠다고 expected_version을 보내고, 그 사이 다른 요청이 43을 썼다면 충돌로 거절된다. EventStoreDB는 NoStream -1·Any -2·StreamExists -3 같은 지정값을 받는다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "버전 충돌 (23505·1062)",
+      "aliases": [
+        "unique_violation",
+        "23505",
+        "Duplicate entry"
+      ],
+      "shortDef": "같은 aggregate·version을 두 요청이 쓰려 할 때 나는 중복 오류.",
+      "detail": "(aggregate_id, version) UNIQUE 제약이 PostgreSQL 23505 unique_violation, MySQL 1062 Duplicate entry로 두 번째 INSERT를 막는다. 충돌하면 최신 이벤트부터 다시 읽어 재검증하고 비즈니스 위반이면 409를 돌려준다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "낙관적 동시성 제어",
+      "aliases": [
+        "optimistic concurrency"
+      ],
+      "shortDef": "충돌을 락으로 막지 않고 저장 시점에 검사해 거절하는 방식.",
+      "detail": "이벤트 소싱에서는 (aggregate_id, version) UNIQUE 제약이나 expected_version이 판정자다. INSERT ... ON CONFLICT DO NOTHING RETURNING으로 0행이면 다른 요청이 같은 버전을 먼저 쓴 것이다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "global_position",
+      "aliases": [
+        "글로벌 포지션"
+      ],
+      "shortDef": "이벤트 저장소에서 전체 이벤트에 붙는 증가 번호.",
+      "detail": "IDENTITY·BIGSERIAL은 INSERT 시점에 번호를 배분하므로 INSERT 순서이지 커밋 순서가 아니다. 프로젝터가 이 값을 그대로 체크포인트로 쓰면 커밋 전 트랜잭션의 작은 번호를 건너뛸 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "가시성 빈칸 (Visibility Gap)",
+      "aliases": [
+        "visibility gap",
+        "순서 빈칸"
+      ],
+      "shortDef": "아직 커밋되지 않은 트랜잭션이 번호를 잡아 생기는 순서의 빈칸.",
+      "detail": "tx A가 100을 받고 커밋을 늦게 하면 B의 101이 먼저 보여 프로젝터가 체크포인트를 101로 올리고, 뒤늦게 커밋된 100은 > 101 조건에서 영원히 빠진다. 롤백으로 생기는 실제 빈칸은 무해하다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "low-watermark (pg_snapshot_xmin)",
+      "aliases": [
+        "pg_snapshot_xmin",
+        "low watermark"
+      ],
+      "shortDef": "지금 보이는 행 중 더 이전에 커밋될 수 있는 트랜잭션이 없는 구간까지 읽는 방법.",
+      "detail": "PostgreSQL 13+의 pg_snapshot_xmin(pg_current_snapshot())보다 오래된 xmin의 행만 읽으면 아직 끝나지 않은 트랜잭션을 건너뛰지 않는다. WAL LSN 커서나 단일 작성자 직렬화도 같은 문제를 막는다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "CQRS",
+      "aliases": [
+        "Command Query Responsibility Segregation"
+      ],
+      "shortDef": "쓰기(Command) 모델과 읽기(Query) 모델을 분리하는 설계.",
+      "detail": "Command는 스트림에 append하고 응답에 version·global_position을 싣는다. Query는 프로젝터가 만든 비정규화된 읽기 모델(order_summary 등)을 SELECT하며, 그 사이에 Projection Lag가 생긴다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 4
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 5
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "프로젝션 (Projection)",
+      "aliases": [
+        "projection",
+        "프로젝션"
+      ],
+      "shortDef": "이벤트 스트림을 구독해 읽기 모델을 만들어 내는 것.",
+      "detail": "프로젝터가 이벤트를 순서대로 적용해 조회 전용 테이블을 upsert한다. 읽기 모델은 파생물이라 언제든 이벤트를 리플레이해 다시 만들 수 있고, 스키마가 바뀌면 새 프로젝션을 옆에 구축해 전환한다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 4
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 5
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "읽기 모델 (Read Model)",
+      "aliases": [
+        "read model",
+        "조회 모델"
+      ],
+      "shortDef": "조회 전용으로 미리 계산해 둔 비정규화된 뷰.",
+      "detail": "조회 API는 이벤트를 매번 접지 않고 읽기 모델만 읽는다. 대신 쓰기 직후에는 아직 이전 version이 남아 있어 최종적 일관성과 Read-Your-Own-Writes 문제를 다뤄야 한다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 4
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Projection Lag",
+      "aliases": [
+        "프로젝션 지연",
+        "projection lag"
+      ],
+      "shortDef": "이벤트가 쓰인 시점과 읽기 모델에 반영된 시점의 차이.",
+      "detail": "이벤트 개수로는 latest_position - checkpoint_position, 시간으로는 now() - recorded_at p99로 계측한다. 프로젝터마다 체크포인트가 따로라 어느 프로젝션이 느린지 구분해 볼 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Read-Your-Own-Writes",
+      "aliases": [
+        "read your own writes",
+        "쓰기 후 읽기"
+      ],
+      "shortDef": "내가 쓴 변경을 내 다음 조회에서는 볼 수 있게 보장하는 것.",
+      "detail": "쓰기 응답의 version·global_position을 조회 요청에 실어 읽기 모델이 그 version 이상이 될 때까지 300~500ms 짧게 기다리거나, 낙관적 UI·본인 데이터만 쓰기 모델에서 읽는 폴백을 둔다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "낙관적 UI",
+      "aliases": [
+        "optimistic UI"
+      ],
+      "shortDef": "서버 응답을 기다리지 않고 방금 보낸 변경을 화면에 먼저 보여 주는 방식.",
+      "detail": "프로젝션이 뒤처진 동안 '반영 중' 표시를 붙여 두고, 읽기 모델이 따라오면 확정 상태로 바꾼다. 결제 결과처럼 틀리면 안 되는 화면에는 쓰지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "last_processed_position",
+      "aliases": [
+        "projector_checkpoint",
+        "체크포인트"
+      ],
+      "shortDef": "프로젝터가 마지막으로 처리한 이벤트의 전역 위치.",
+      "detail": "projector_checkpoint(name PK, position)에 저장하고, 읽기 모델 upsert와 같은 트랜잭션에 커밋한다. 재시작하면 position > last_processed_position부터 읽어 이미 처리한 이벤트를 건너뛴다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "버전 가드 upsert",
+      "aliases": [
+        "version guard",
+        "조건부 upsert"
+      ],
+      "shortDef": "읽기 모델에 더 새로운 version일 때만 반영하는 조건부 갱신.",
+      "detail": "ON CONFLICT (id) DO UPDATE SET ... WHERE view.version < EXCLUDED.version으로 뒤늦게 도착한 옛 이벤트를 0행으로 무시한다. 체크포인트와 함께 at-least-once 재전달을 effectively-once로 만든다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "스냅샷 (Snapshot)",
+      "aliases": [
+        "aggregate snapshot",
+        "스냅샷"
+      ],
+      "shortDef": "aggregate의 상태를 특정 version 시점에 저장해 둔 파생 캐시.",
+      "detail": "매 N=50~100 이벤트마다 version·schema_version·state를 aggregate_snapshots에 저장한다. 복원할 때 최근 스냅샷과 그 이후 delta만 재생해 최대 N-1개(평균 N/2)로 복원 비용을 묶는다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "delta 재생",
+      "aliases": [
+        "delta replay",
+        "델타 재생"
+      ],
+      "shortDef": "스냅샷 이후에 쌓인 이벤트만 이어서 적용하는 복원.",
+      "detail": "스냅샷이 version 50이면 WHERE aggregate_id = :id AND version > 50 ORDER BY version으로 51번 이후만 적용한다. 스냅샷이 손상·구버전이면 버리고 이벤트로 처음부터 재구축한다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "schema_version",
+      "aliases": [
+        "스키마 버전"
+      ],
+      "shortDef": "이벤트·스냅샷의 payload 모양이 몇 번째 버전인지 나타내는 값.",
+      "detail": "스냅샷에 schema_version을 저장해 두고 모양이 달라지면 무시하고 이벤트에서 다시 만든다. 이벤트는 고치지 않고 읽을 때 변환(Upcasting)하거나 새 타입을 추가한다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 7
+        },
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Upcasting",
+      "aliases": [
+        "업캐스팅"
+      ],
+      "shortDef": "옛 버전 이벤트를 읽을 때 새 버전 모양으로 변환해 주는 것.",
+      "detail": "OrderPlaced.v1의 amount를 OrderPlaced.v2의 amount{value, currency}로 바꾸는 식으로 읽기 시점에 변환기 체인을 거친다. 저장된 이벤트는 수정하지 않고 새 이벤트는 항상 최신 버전으로 쓴다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Weak Schema (tolerant reader)",
+      "aliases": [
+        "tolerant reader",
+        "약한 스키마"
+      ],
+      "shortDef": "모르는 필드는 무시하고 없는 필드는 기본값으로 채우는 관대한 해석.",
+      "detail": "필드 추가·이름 변경은 흡수하기 쉽지만 의미가 바뀌거나 필수 필드가 생기면 Upcasting이 필요하다. Jackson의 FAIL_ON_UNKNOWN_PROPERTIES=false 같은 설정이 예다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Copy-and-Transform",
+      "aliases": [
+        "copy and transform"
+      ],
+      "shortDef": "기존 이벤트를 새 스트림·새 타입으로 변환해 복사하는 스키마 진화.",
+      "detail": "events-v2처럼 새 스트림에 변환한 이벤트를 복사하고 라우터를 새 스트림으로 전환한다. 원본은 감사·롤백용으로 남기며, 대용량이면 배치·체크포인트로 시간이 든다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "재프로젝션 (Reprojection)",
+      "aliases": [
+        "reprojection",
+        "리플레이"
+      ],
+      "shortDef": "이벤트를 처음부터 다시 적용해 읽기 모델을 재구축하는 것.",
+      "detail": "기존 테이블을 비우지 않고 order_summary_v2를 옆에 만들어 position 0부터 리플레이하고, 따라잡은 뒤 행 수·체크섬 검증 후 원자적으로 전환한다. 리플레이 중 외부 부작용은 replay 플래그·멱등 키로 막는다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Blue-Green 프로젝션 전환",
+      "aliases": [
+        "blue-green projection",
+        "블루그린 프로젝션"
+      ],
+      "shortDef": "새 읽기 모델을 옆에서 다 만든 뒤 조회를 한 번에 바꾸는 것.",
+      "detail": "새 프로젝션과 새 체크포인트를 position 0부터 구축해 실시간 스트림을 따라잡게 한 뒤 읽기 라우터를 원자적으로 바꾼다. 구 테이블은 롤백 창으로 남겨 두고, 리플레이 중 메일·결제 같은 외부 호출은 차단한다.",
+      "lessons": [
+        {
+          "lessonId": "event-sourcing-cqrs",
+          "step": 8
         }
       ]
     }
