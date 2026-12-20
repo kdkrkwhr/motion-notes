@@ -390,7 +390,7 @@
       "callouts": [
         {
           "node": "worker",
-          "text": "select: 1,024개 · O(N) 스캔",
+          "text": "1,024개 한계 · O(N) 스캔",
           "tone": "warn"
         },
         {
@@ -461,7 +461,7 @@
       "callouts": [
         {
           "node": "epoll",
-          "text": "관심 목록 RB-tree · ready list",
+          "text": "관심 목록 → ready list",
           "tone": "accent"
         },
         {
@@ -607,7 +607,7 @@
         },
         {
           "node": "client",
-          "text": "Cannot assign requested address",
+          "text": "EADDRNOTAVAIL",
           "tone": "error"
         }
       ],
@@ -680,12 +680,12 @@
       "callouts": [
         {
           "node": "boss",
-          "text": "Boss 1 thread: accept",
+          "text": "Boss: accept 전용",
           "tone": "accent"
         },
         {
           "node": "worker",
-          "text": "1 thread + Selector · 2×CPU",
+          "text": "Selector 1개 · 2×CPU",
           "tone": "accent"
         }
       ],
@@ -757,12 +757,12 @@
       "callouts": [
         {
           "node": "worker",
-          "text": "EDGE_TRIGGERED · ioRatio 50",
+          "text": "ET · ioRatio 50",
           "tone": "ok"
         },
         {
           "node": "mon",
-          "text": "ss · nstat · TIME_WAIT",
+          "text": "ss · nstat 지표",
           "tone": "ok"
         }
       ],
