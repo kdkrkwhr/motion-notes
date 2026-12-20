@@ -1,8 +1,28 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~38일차",
-  "updated": "2026-12-20",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~39일차",
+  "updated": "2026-12-21",
   "reports": [
+    {
+      "day": 39,
+      "date": "2026-12-21",
+      "title": "리눅스 네트워크와 소켓 튜닝 · SYN/Accept Queue·TIME_WAIT·epoll·Netty 이벤트 루프",
+      "subtitle": "somaxconn 4096(5.4+)·tcp_max_syn_backlog·tcp_abort_on_overflow·tcp_syncookies·ss Recv-Q·TcpExtListenOverflows·TIME_WAIT 60초(TCP_TIMEWAIT_LEN)·ip_local_port_range 32768~60999(28,232)·tcp_tw_reuse·select FD_SETSIZE 1024·epoll_ctl/ready list·EPOLLET/EAGAIN·EPOLLEXCLUSIVE·Netty Boss/Worker·2×CPU·ioRatio 50·Selector 재생성 512·EpollEventLoopGroup·SO_REUSEPORT",
+      "topic": "리눅스 네트워크와 소켓 튜닝(SYN/Accept Queue · TIME_WAIT · Epoll · Netty 이벤트 루프)",
+      "summary": [
+        "TCP 3-way handshake는 커널이 끝내고 두 큐를 씀 — SYN 큐(SYN_RECV, tcp_max_syn_backlog는 메모리 비례 최소 128·최신 커널 상한 4096, SYN_RECV 1개≈304B)와 accept 큐(완성 소켓, 상한 = min(listen(fd, backlog), net.core.somaxconn; Linux 5.4+ 기본 4096·이전 128))를 거쳐 앱 accept()가 fd를 얻음. accept 큐가 가득 차면 tcp_abort_on_overflow 기본 0이라 커널이 마지막 ACK를 버려 클라이언트가 1초·3초 간격으로 재시도해 지연이 되고(1이면 RST), SYN 큐가 가득 차면 tcp_syncookies 기본 1이 상태 없는 쿠키 모드로 전환하며(정상 트래픽 과부하는 backlog 증설로 풀어야 함), 원인은 backlog가 작거나 accept·처리 루프가 느릴 때",
+        "앱 backlog 기본값 — Tomcat acceptCount 100·maxConnections 8192·maxThreads 200(connectionTimeout 기본 60초, 기본 server.xml 20초, keepAliveTimeout은 그 값이라 서버가 놀고 있는 keep-alive를 먼저 닫아 서버에도 TIME_WAIT가 쌓임), Java ServerSocket backlog 0은 50, Netty SO_BACKLOG는 /proc/sys/net/core/somaxconn을 읽은 값(못 읽으면 비윈도우 128), effective backlog = min(앱 값, somaxconn)이라 둘을 같이 봐야 함 / 관측은 ss -lnt(LISTEN Recv-Q=현재 accept 큐·Send-Q=상한)와 nstat -az TcpExtListenOverflows·TcpExtListenDrops",
+        "TIME_WAIT는 FIN을 먼저 보낸 능동 종료자가 2MSL 동안 머무는 상태이고 Linux는 TCP_TIMEWAIT_LEN(60*HZ)=60초 고정(마지막 ACK 재전송·옛 세그먼트 차단), tcp_fin_timeout(기본 60초)은 FIN_WAIT_2 타이머라 무관하고 tcp_tw_recycle은 Linux 4.12에서 제거됨 / ip_local_port_range 기본 32768~60999 = 28,232개를 60초 묶으므로 같은 목적지(IP:port)로 능동 종료 연결을 초당 약 470건(28,232/60) 넘게 만들면 임시 포트가 바닥나 EADDRNOTAVAIL(Cannot assign requested address), tcp_max_tw_buckets는 ehash/2(상한 262,144) / 해법은 커넥션 풀·keep-alive 1순위 → 클라이언트 능동 종료 → tcp_tw_reuse=1(0 비활성·1 전역·2 루프백만이 최신 커널 문서 기본, tcp_timestamps=1 기본 전제, TIME_WAIT 진입 후 약 1초 뒤 재사용, 새로 나가는 연결에만 적용) → 포트 범위 확대(10240~65535), SO_LINGER 0(RST)은 데이터 손실·상대 에러로 피함",
+        "epoll은 select(FD_SETSIZE 1024 제한·매 호출 fd_set 복사와 O(N) 비트 스캔)·poll(상한 없음·매 호출 O(N) 배열 스캔)을 넘어 epoll_ctl로 관심 목록(RB-tree)에 fd를 한 번 등록하고, 소켓 대기 큐 콜백(ep_poll_callback)이 준비된 fd를 ready list에 append해 epoll_wait(maxevents·timeout ms)이 O(ready)로 반환함 — 레벨 트리거(기본)는 남은 데이터가 있으면 계속 알리고 EPOLLET(엣지)은 상태가 바뀔 때만 알리므로 non-blocking fd로 EAGAIN(EWOULDBLOCK)까지 읽는 루프가 필수, EPOLLONESHOT 재무장·EPOLLEXCLUSIVE(Linux 4.5+, 같은 fd를 여러 epoll이 기다릴 때 한 곳만 깨움), fd 상한은 RLIMIT_NOFILE(ulimit -n 소프트 기본 1024, 넘으면 accept가 EMFILE)과 fs.epoll.max_user_watches",
+        "Netty는 Reactor로 EventLoop 1개=스레드 1개+Selector 1개이고, Boss group이 accept → ServerBootstrapAcceptor가 Worker EventLoopGroup의 루프 하나에 채널을 register하면 채널은 그 루프에 고정됨(락 최소) / Worker 기본 스레드는 max(1, CPU×2)(io.netty.eventLoopThreads), 루프는 select → 준비된 키 처리 → task 큐 실행(ioRatio 기본 50), select가 0인데 ready key가 있으면 512회(io.netty.selectorAutoRebuildThreshold)에 Selector 재생성, TCP_NODELAY 기본 true, WRITE_BUFFER_WATER_MARK 32KB/64KB, 핸들러의 JDBC·동기 HTTP·sleep 같은 블로킹 호출은 같은 루프의 모든 채널을 멈추므로 별도 EventExecutorGroup으로 넘김 / NioEventLoopGroup(Java NIO Selector) vs EpollEventLoopGroup(네이티브 epoll·기본 EpollMode.EDGE_TRIGGERED·SO_REUSEPORT(Linux 3.9+)로 같은 포트의 리스너 여러 개에 4-tuple 해시 분산)"
+      ],
+      "questions": [
+        "트래픽이 몰릴 때 연결이 1초·3초씩 늦게 붙거나 간헐적 타임아웃이 납니다. listen backlog와 SYN/accept 큐, somaxconn·tcp_max_syn_backlog·tcp_abort_on_overflow·tcp_syncookies를 어떻게 진단하고 튜닝하시겠습니까?",
+        "클라이언트에서 TIME_WAIT가 수만 개 쌓여 'Cannot assign requested address'가 납니다. 원인과 해결을 설명하고, epoll이 select보다 확장에 유리한 이유와 Netty 이벤트 루프 설계까지 말해 보세요."
+      ],
+      "html": "reports/day-39.html",
+      "lessonId": "linux-socket-epoll-tuning"
+    },
     {
       "day": 38,
       "date": "2026-12-20",

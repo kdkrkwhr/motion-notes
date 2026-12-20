@@ -286,6 +286,16 @@ const storyboards={
   ["cmd store proj view / query","체크포인트와 upsert를 한 트랜잭션에 — 재전달도 한 번만"],
   ["cmd store proj view / snap query","매 50개 스냅샷 — 1,200개 복원이 32개로"],
   ["cmd store proj view snap / replay query","position 0부터 리플레이 → 따라잡으면 원자적으로 전환"]
+ ]},
+ "linux-socket-epoll-tuning":{accent:"#8fd3e8",shots:[
+  ["client synq acceptq boss","SYN → SYN 큐(SYN_RECV) → SYN-ACK·ACK → accept 큐 → accept()"],
+  ["client synq acceptq boss / mon","accept 큐 가득 → ACK 버림 → 1초·3초 재전송"],
+  ["client synq acceptq boss / worker","스레드 1,000개 · select는 1,024개·O(N) 스캔"],
+  ["client synq acceptq boss / epoll worker","epoll_ctl로 한 번 등록, epoll_wait은 준비된 fd만"],
+  ["client synq acceptq boss / epoll worker","EPOLLET: EAGAIN까지 읽어야 연결이 안 굶는다"],
+  ["client / tw","능동 종료는 60초 TIME_WAIT · 임시 포트 28,232개"],
+  ["client synq acceptq boss / epoll worker","Boss는 accept, Worker EventLoop은 selector를 돌린다"],
+  ["client synq acceptq boss / epoll worker mon","SO_REUSEPORT·지표로 accept 큐와 TIME_WAIT를 본다"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1244,11 +1254,84 @@ function artReadModel(c) {
   return s;
 }
 
+/* SYN queue: half-open request sockets waiting for the third ACK */
+function artSynQueue(c) {
+  const w = 32, d = 11, h = 6, y = BASE - d - h;
+  let s = ground(c, 32, 8) + bx(w, d, y, h, { top: "url(#isoDeep)" });
+  for (let i = -3; i <= 3; i++) s += topLine(w, d, y, i * 8.5, "#cfe4ff", .18, 3);
+  s += rim(w, d, y, .4);
+  [[-17, 6, 0], [0, 7, 1], [16, 6, 0]].forEach(function (b) {
+    s += cubeAt(b[0], y, b[1], 4, b[1], { top: b[2] ? "url(#isoGlass)" : "url(#isoPlate)" });
+    s += led(b[0], y - b[1] * 1.5 - 1, b[2] ? c : "#8197b1", 1.3);
+  });
+  s += '<path d="M-32 -42 H-10 M-15 -47 L-9 -42 L-15 -37" ' + sr(c, .85, 2.2) + "/>";
+  s += '<path d="M22 -44 V-26" ' + sr(c, .3, 1.6) + "/>";
+  return s;
+}
+/* accept queue: complete sockets stacked, one being pulled out by accept() */
+function artAcceptQueue(c) {
+  const w = 32, d = 11, h = 6, y = BASE - d - h;
+  let s = ground(c, 32, 8) + bx(w, d, y, h, { top: "url(#isoDeep)" });
+  for (let i = -3; i <= 3; i++) s += topLine(w, d, y, i * 8.5, "#cfe4ff", .18, 3);
+  s += rim(w, d, y, .4);
+  [[-18, 6], [-4, 7], [10, 8]].forEach(function (b, i) {
+    s += cubeAt(b[0], y, b[1], 4, b[1], { top: i === 2 ? "url(#isoGlass)" : "url(#isoTop)" });
+    s += led(b[0], y - b[1] * 1.5 - 1, i === 2 ? c : "#9fb6d0", 1.3);
+  });
+  s += '<path d="M8 -52 H26 M21 -57 L27 -52 L21 -47" ' + sr(c, .9, 2.3) + "/>";
+  s += '<path d="M26 -16 q8 4 3 9" ' + sr(c, .35, 1.5) + "/>";
+  return s;
+}
+/* epoll: interest tree (RB) above the instance, a short ready list below */
+function artEpollSet(c) {
+  let s = ground(c, 32, 10) + bxg(28, 12, 6, BASE);
+  const nodes = [[0, -50], [-13, -38], [13, -38], [-20, -27], [-6, -27], [6, -27], [20, -27]];
+  s += '<path d="M0 -47 V-16" ' + sr("#cfe4ff", .4, 1.4) + "/>";
+  [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6]].forEach(function (e) {
+    const a = nodes[e[0]], b = nodes[e[1]];
+    s += '<path d="M' + a[0] + " " + a[1] + " L" + b[0] + " " + b[1] + '" ' + sr("#cfe4ff", .45, 1.4) + "/>";
+  });
+  nodes.forEach(function (n, i) {
+    s += '<circle cx="' + n[0] + '" cy="' + n[1] + '" r="3.2" fill="' + (i >= 4 ? c : "#8fa9c7") + '" ' + st(AC.edge, .4) + "/>";
+  });
+  for (let i = 0; i < 3; i++) s += led(22, BASE - 10 + i * 3, c, 1.1);
+  return s;
+}
+/* event loop: one thread spinning select -> ready keys -> queued tasks */
+function artEventLoop(c) {
+  let s = ground(c, 26, 9) + bxg(20, 10, 6, BASE);
+  s += '<path d="M0 -14 V-22" ' + sr("#cfe4ff", .35, 1.6) + "/>";
+  s += '<circle cx="0" cy="-38" r="21" fill="none" stroke="#4b6683" stroke-width="7"/>';
+  s += '<circle cx="0" cy="-38" r="24" ' + sr("#cfe4ff", .35, 1.1) + "/>";
+  s += '<path d="M0 -59 A21 21 0 0 1 19 -48" ' + sr(c, .95, 2.6) + "/>";
+  s += '<path d="M19 -48 l-1 -7 M19 -48 l-8 1" ' + sr(c, .95, 2.4) + "/>";
+  s += '<path d="M0 -17 A21 21 0 0 1 -19 -28" ' + sr(c, .55, 2.0) + "/>";
+  s += '<path d="M-19 -28 l1 7 M-19 -28 l8 -1" ' + sr(c, .55, 1.8) + "/>";
+  s += '<circle cx="0" cy="-38" r="5" fill="' + c + '"/>';
+  s += '<circle cx="0" cy="-38" r="11" fill="' + c + '" opacity=".28" filter="url(#isoGlow)"/>';
+  return s;
+}
+/* TIME_WAIT: a 60-second hold on one ephemeral port among the range */
+function artTimeWait(c) {
+  let s = ground(c, 24, 9) + bxg(18, 9, 6, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M0 -12 V-22" ' + sr("#cfe4ff", .35, 1.5) + "/>";
+  s += '<circle cx="0" cy="-42" r="20" fill="url(#isoGlassDark)" ' + st("#d5e8ff", .55, 1.3) + "/>";
+  s += '<circle cx="0" cy="-42" r="15" ' + sr(c, .35, 1) + "/>";
+  s += '<path d="M0 -42 L0 -55" ' + sr("#f2f9ff", .9, 2) + "/>";
+  s += '<path d="M0 -42 L9 -47" ' + sr(c, .95, 2.4) + "/>";
+  s += '<path d="M0 -62 A20 20 0 1 1 -17 -30" ' + sr(c, .75, 2.2) + "/>";
+  s += '<circle cx="0" cy="-42" r="2.2" fill="' + c + '"/>';
+  s += '<circle cx="0" cy="-42" r="7" fill="' + c + '" opacity=".26" filter="url(#isoGlow)"/>';
+  for (let i = 0; i < 6; i++) s += led(-13 + i * 5.2, -8, i < 2 ? c : "#5d7896", 1.1);
+  return s;
+}
+
 const ART = {
   treePages:artTreePages, bloom:artBloom, sortedFiles:artSortedFiles, memory:artMemory,
   gpu:artAccelerator, model:artModel, bucket:artObjectBucket, replica:artReplica, deadLetter:artDeadLetter,
   adapter:artAdapter, calendar:artCalendar, wallet:artWallet,
   eventStore:artEventStore, readModel:artReadModel,
+  synQueue:artSynQueue, acceptQueue:artAcceptQueue, epollSet:artEpollSet, eventLoop:artEventLoop, timeWait:artTimeWait,
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
@@ -1322,7 +1405,8 @@ const ART_OVERRIDE = {
  "spring-transaction-proxy":{"proxy":"gateway","audit":"log"},
  "transfer-transaction-acid":{"api":"document","db":"transaction","log":"log","debit":"wallet","credit":"wallet"},
  "worker-queue-dlq-backoff":{"api":"server","queue":"queue","worker":"worker","db":"database","retry":"refresh","dlq":"deadLetter","mon":"bell"},
- "event-sourcing-cqrs":{"cmd":"server","store":"eventStore","proj":"worker","view":"readModel","query":"gateway","snap":"snapshot","replay":"refresh"}
+ "event-sourcing-cqrs":{"cmd":"server","store":"eventStore","proj":"worker","view":"readModel","query":"gateway","snap":"snapshot","replay":"refresh"},
+ "linux-socket-epoll-tuning":{"client":"user","synq":"synQueue","acceptq":"acceptQueue","boss":"server","epoll":"epollSet","worker":"eventLoop","tw":"timeWait","mon":"monitor"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];
@@ -1534,10 +1618,10 @@ function node3(id, c, icon, custom, lessonId, state) {
 const finishes = [
   ["#8dbbe7","server replica cluster infra container registry monitor console clock"],
   ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel"],
-  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links"],
-  ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter"],
+  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue"],
+  ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter epollSet eventLoop"],
   ["#f1ae8d","lock shield sealed breaker custodian deadLetter"],
-  ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar"]
+  ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar timeWait"]
 ];
 const finishOf = new Map(finishes.flatMap(([, kinds],i)=>kinds.split(" ").map(kind=>[kind,i])));
 function installMapModels(defs) {

@@ -1,0 +1,772 @@
+{
+  "id": "linux-socket-epoll-tuning",
+  "title": "연결이 1초 늦게 붙는 이유 — 소켓 큐와 epoll",
+  "subtitle": "SYN/Accept Queue · TIME_WAIT · epoll ET · Netty EventLoop",
+  "summary": "TCP 연결은 커널의 SYN 큐와 accept 큐를 지나 accept()로 나오고, accept 큐가 넘치면 ACK가 버려져 클라이언트가 1초·3초 간격으로 재시도합니다. 닫는 쪽은 60초 TIME_WAIT와 28,232개 임시 포트를 붙잡고, 동시 연결은 select/poll의 O(N) 스캔 대신 epoll의 관심 목록·ready list와 Netty EventLoop(Boss→Worker)로 확장합니다. 8장면으로 커널 기본값과 운영 지표를 정리합니다.",
+  "level": "advanced",
+  "minutes": 12,
+  "tags": [
+    "linux",
+    "tcp",
+    "socket",
+    "epoll",
+    "netty",
+    "event-loop",
+    "time-wait",
+    "backlog"
+  ],
+  "stage": {
+    "width": 1150,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "sub": "connect() · 임시 포트",
+        "icon": "user",
+        "x": 40,
+        "y": 110
+      },
+      {
+        "id": "synq",
+        "label": "SYN 큐",
+        "sub": "SYN_RECV · max_syn_backlog",
+        "icon": "queue",
+        "x": 270,
+        "y": 110
+      },
+      {
+        "id": "acceptq",
+        "label": "accept 큐",
+        "sub": "min(backlog, somaxconn)",
+        "icon": "tray",
+        "x": 500,
+        "y": 110
+      },
+      {
+        "id": "boss",
+        "label": "Boss 루프",
+        "sub": "accept() → register",
+        "icon": "server",
+        "x": 730,
+        "y": 110
+      },
+      {
+        "id": "tw",
+        "label": "TIME_WAIT",
+        "sub": "60초 · 포트 28,232개",
+        "icon": "lock",
+        "x": 40,
+        "y": 400
+      },
+      {
+        "id": "epoll",
+        "label": "epoll",
+        "sub": "epoll_ctl · ready list",
+        "icon": "chip",
+        "x": 270,
+        "y": 400
+      },
+      {
+        "id": "worker",
+        "label": "Worker EventLoop",
+        "sub": "Selector · 스레드 2×CPU",
+        "icon": "refresh",
+        "x": 500,
+        "y": 400
+      },
+      {
+        "id": "mon",
+        "label": "모니터링",
+        "sub": "ss · Recv-Q · Overflows",
+        "icon": "bell",
+        "x": 730,
+        "y": 400
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-client-synq",
+        "from": "client",
+        "to": "synq",
+        "label": "SYN",
+        "kind": "sync"
+      },
+      {
+        "id": "e-synq-acceptq",
+        "from": "synq",
+        "to": "acceptq",
+        "label": "SYN-ACK · ACK",
+        "kind": "data"
+      },
+      {
+        "id": "e-acceptq-boss",
+        "from": "acceptq",
+        "to": "boss",
+        "label": "accept()",
+        "kind": "sync"
+      },
+      {
+        "id": "e-boss-worker",
+        "from": "boss",
+        "to": "worker",
+        "label": "register(ch)",
+        "kind": "data"
+      },
+      {
+        "id": "e-epoll-worker",
+        "from": "epoll",
+        "to": "worker",
+        "label": "ready fd",
+        "kind": "data"
+      },
+      {
+        "id": "e-client-tw",
+        "from": "client",
+        "to": "tw",
+        "label": "능동 종료 FIN",
+        "kind": "error"
+      },
+      {
+        "id": "e-acceptq-mon",
+        "from": "acceptq",
+        "to": "mon",
+        "label": "Recv-Q · Overflow",
+        "kind": "async"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "latency",
+      "label": "연결 지연",
+      "unit": "ms",
+      "format": "int",
+      "max": 5000,
+      "betterWhen": "lower",
+      "hint": "연결 성립부터 첫 응답까지 걸리는 시간"
+    },
+    {
+      "id": "queued",
+      "label": "accept 큐",
+      "unit": "개",
+      "format": "int",
+      "max": 200,
+      "betterWhen": "lower",
+      "hint": "accept()를 기다리는 완성 연결 수"
+    },
+    {
+      "id": "threads",
+      "label": "스레드",
+      "unit": "개",
+      "format": "int",
+      "max": 1000,
+      "betterWhen": "lower",
+      "hint": "연결·이벤트 루프를 처리하는 스레드 수"
+    },
+    {
+      "id": "cpu",
+      "label": "CPU",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "lower",
+      "hint": "이벤트 처리에 쓰는 CPU 사용률"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "연결은 커널의 두 큐를 지나 accept()로 나온다",
+      "shortTitle": "두 큐와 accept",
+      "subtitle": "SYN 큐 → accept 큐 → accept()",
+      "narrative": "클라이언트의 SYN이 도착하면 커널이 반쪽 연결을 SYN 큐(SYN_RECV)에 넣고 SYN-ACK를 보냅니다. 클라이언트의 ACK가 오면 연결이 완성돼 accept 큐로 옮겨지고, 앱이 accept()로 꺼내면서 비로소 fd를 얻습니다. 가장 단순한 서버는 연결마다 스레드 하나를 붙여 이 fd를 읽습니다.",
+      "keyIdea": "3-way handshake는 커널이 끝내고, 완성된 연결은 accept 큐에서 accept()를 기다린다.",
+      "learn": [
+        "SYN 큐(SYN_RECV)와 accept 큐(완성 소켓)를 구분한다",
+        "accept 큐 상한 = min(listen backlog, net.core.somaxconn — Linux 5.4+ 기본 4096)"
+      ],
+      "nodes": {
+        "client": "active",
+        "synq": "active",
+        "acceptq": "active",
+        "boss": "active",
+        "tw": "idle",
+        "epoll": "idle",
+        "worker": "idle",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-client-synq": "active",
+        "e-synq-acceptq": "active",
+        "e-acceptq-boss": "active",
+        "e-boss-worker": "idle",
+        "e-epoll-worker": "idle",
+        "e-client-tw": "idle",
+        "e-acceptq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-client-synq",
+          "count": 2,
+          "duration": 800,
+          "label": "SYN",
+          "color": "ok"
+        },
+        {
+          "edge": "e-synq-acceptq",
+          "count": 2,
+          "duration": 800,
+          "stagger": 300,
+          "label": "ACK → 완성",
+          "color": "accent"
+        },
+        {
+          "edge": "e-acceptq-boss",
+          "count": 2,
+          "duration": 800,
+          "stagger": 500,
+          "label": "accept() → fd",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 120,
+        "queued": 5,
+        "threads": 200,
+        "cpu": 22
+      },
+      "highlights": [
+        "synq",
+        "acceptq"
+      ],
+      "callouts": [
+        {
+          "node": "synq",
+          "text": "SYN_RECV · 반쪽 연결",
+          "tone": "accent"
+        },
+        {
+          "node": "acceptq",
+          "text": "완성 소켓은 accept() 대기",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "accept 큐가 넘치면 1초·3초를 기다린다",
+      "shortTitle": "accept 큐 넘침",
+      "subtitle": "tcp_abort_on_overflow=0 · ACK를 버림 · 재전송",
+      "narrative": "버스트가 오면 accept 큐가 가득 찹니다. tcp_abort_on_overflow 기본값 0이라 커널은 새 연결의 마지막 ACK를 버리고, 클라이언트는 이미 연결됐다고 생각한 채 1초·3초 간격으로 다시 시도합니다. ss -lnt의 Recv-Q가 Send-Q에 붙고 TcpExtListenOverflows가 올라가면 이 상황입니다.",
+      "keyIdea": "accept 큐 넘침은 거절이 아니라 1~3초 지연으로 나타난다.",
+      "learn": [
+        "accept 큐가 가득 차면 기본값에서는 ACK를 버려 클라이언트가 재시도한다",
+        "ss -lnt의 Recv-Q/Send-Q와 nstat TcpExtListenOverflows로 확인한다"
+      ],
+      "nodes": {
+        "client": "warn",
+        "synq": "warn",
+        "acceptq": "error",
+        "boss": "warn",
+        "tw": "idle",
+        "epoll": "idle",
+        "worker": "idle",
+        "mon": "active"
+      },
+      "edges": {
+        "e-client-synq": "warn",
+        "e-synq-acceptq": "warn",
+        "e-acceptq-boss": "error",
+        "e-boss-worker": "idle",
+        "e-epoll-worker": "idle",
+        "e-client-tw": "idle",
+        "e-acceptq-mon": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-client-synq",
+          "count": 3,
+          "duration": 2600,
+          "label": "1초·3초 재전송",
+          "color": "warn"
+        },
+        {
+          "edge": "e-acceptq-boss",
+          "count": 1,
+          "duration": 600,
+          "label": "accept 못 함",
+          "color": "error"
+        },
+        {
+          "edge": "e-acceptq-mon",
+          "count": 1,
+          "duration": 700,
+          "label": "Recv-Q = Send-Q",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "latency": 3010,
+        "queued": 100,
+        "threads": 200,
+        "cpu": 38
+      },
+      "highlights": [
+        "acceptq",
+        "mon"
+      ],
+      "callouts": [
+        {
+          "node": "acceptq",
+          "text": "가득 참 → ACK 버림",
+          "tone": "error"
+        },
+        {
+          "node": "mon",
+          "text": "ListenOverflows ↑",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 3,
+      "title": "스레드-per-connection은 1,000에서 무너진다",
+      "shortTitle": "스레드의 한계",
+      "subtitle": "select/poll — FD_SETSIZE 1024 · 매 호출 O(N)",
+      "narrative": "동시 연결이 1,000이 되면 스레드도 1,000개가 되어 스택과 컨텍스트 스위칭이 CPU를 먹습니다. 하나의 스레드가 select나 poll로 여러 연결을 감시하는 방식으로 바꿔도 select는 FD_SETSIZE 1,024에 막히고, 매 호출마다 전체 fd를 O(N) 스캔하느라 CPU가 포화됩니다.",
+      "keyIdea": "연결마다 스레드를 붙이는 방식과 전체 fd를 매번 훑는 select/poll은 높은 동시 연결에서 먼저 한계에 닿는다.",
+      "learn": [
+        "select는 FD_SETSIZE 1,024 제한과 매 호출 O(N) 스캔을 갖는다",
+        "poll은 상한이 없지만 여전히 매 호출 전체 fd를 스캔한다"
+      ],
+      "nodes": {
+        "client": "ok",
+        "synq": "ok",
+        "acceptq": "warn",
+        "boss": "ok",
+        "tw": "idle",
+        "epoll": "idle",
+        "worker": "warn",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-client-synq": "ok",
+        "e-synq-acceptq": "ok",
+        "e-acceptq-boss": "ok",
+        "e-boss-worker": "active",
+        "e-epoll-worker": "idle",
+        "e-client-tw": "idle",
+        "e-acceptq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-acceptq-boss",
+          "count": 2,
+          "duration": 600,
+          "label": "accept",
+          "color": "ok"
+        },
+        {
+          "edge": "e-boss-worker",
+          "count": 2,
+          "duration": 1400,
+          "label": "스레드 1,000개",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "latency": 900,
+        "queued": 180,
+        "threads": 1000,
+        "cpu": 100
+      },
+      "highlights": [
+        "worker",
+        "acceptq"
+      ],
+      "callouts": [
+        {
+          "node": "worker",
+          "text": "select: 1,024개 · O(N) 스캔",
+          "tone": "warn"
+        },
+        {
+          "node": "boss",
+          "text": "스레드 1,000개 · 스위칭 비용",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 4,
+      "title": "epoll은 등록은 한 번, 준비된 fd만 돌려준다",
+      "shortTitle": "epoll 등록",
+      "subtitle": "epoll_ctl 관심 목록(RB-tree) + ready list",
+      "narrative": "epoll_ctl로 관심 있는 fd를 커널의 관심 목록(RB-tree)에 한 번 등록합니다. 패킷이 도착하면 소켓의 대기 큐 콜백이 그 fd를 ready list에 넣고, epoll_wait은 준비된 fd만 꺼내 돌려줍니다. 감시 개수가 1만이어도 비용은 실제로 준비된 수에만 비례합니다.",
+      "keyIdea": "epoll이 빠른 이유는 등록을 한 번만 하고, 준비된 fd만 콜백으로 모아 두기 때문이다.",
+      "learn": [
+        "epoll_ctl로 관심 목록에 한 번 등록하면 소켓 콜백이 ready list에 fd를 넣는다",
+        "epoll_wait 비용은 감시 수 N이 아니라 준비된 fd 수에 비례한다"
+      ],
+      "nodes": {
+        "client": "ok",
+        "synq": "ok",
+        "acceptq": "ok",
+        "boss": "ok",
+        "tw": "idle",
+        "epoll": "active",
+        "worker": "active",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-client-synq": "ok",
+        "e-synq-acceptq": "ok",
+        "e-acceptq-boss": "ok",
+        "e-boss-worker": "active",
+        "e-epoll-worker": "active",
+        "e-client-tw": "idle",
+        "e-acceptq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-boss-worker",
+          "count": 2,
+          "duration": 600,
+          "label": "epoll_ctl ADD",
+          "color": "accent"
+        },
+        {
+          "edge": "e-epoll-worker",
+          "count": 2,
+          "duration": 600,
+          "stagger": 250,
+          "label": "ready fd만",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 45,
+        "queued": 3,
+        "threads": 8,
+        "cpu": 35
+      },
+      "highlights": [
+        "epoll",
+        "worker"
+      ],
+      "callouts": [
+        {
+          "node": "epoll",
+          "text": "관심 목록 RB-tree · ready list",
+          "tone": "accent"
+        },
+        {
+          "node": "worker",
+          "text": "O(ready) · 1만 연결",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 5,
+      "title": "엣지 트리거는 EAGAIN까지 읽어야 한다",
+      "shortTitle": "엣지 트리거 ET",
+      "subtitle": "level-triggered vs EPOLLET · EPOLLONESHOT · EPOLLEXCLUSIVE",
+      "narrative": "기본 레벨 트리거는 읽을 데이터가 남아 있으면 epoll_wait이 계속 그 fd를 돌려줍니다. EPOLLET(엣지 트리거)는 상태가 바뀌는 순간에 한 번만 알려 주므로, read()가 EAGAIN을 돌려줄 때까지 루프로 다 읽어야 합니다. 한 번만 읽고 멈추면 남은 데이터가 있어도 연결이 굶어 지연이 됩니다.",
+      "keyIdea": "EPOLLET을 쓰면 non-blocking fd로 EAGAIN까지 읽는 루프가 계약이다.",
+      "learn": [
+        "레벨 트리거는 남은 데이터가 있으면 계속 알리고, 엣지 트리거는 상태 변화 때만 알린다",
+        "EPOLLET에서는 EAGAIN까지 읽어야 하며 EPOLLONESHOT은 한 번 뒤 재무장이 필요하다"
+      ],
+      "nodes": {
+        "client": "warn",
+        "synq": "ok",
+        "acceptq": "ok",
+        "boss": "ok",
+        "tw": "idle",
+        "epoll": "warn",
+        "worker": "active",
+        "mon": "idle"
+      },
+      "edges": {
+        "e-client-synq": "ok",
+        "e-synq-acceptq": "ok",
+        "e-acceptq-boss": "ok",
+        "e-boss-worker": "ok",
+        "e-epoll-worker": "active",
+        "e-client-tw": "idle",
+        "e-acceptq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-epoll-worker",
+          "count": 1,
+          "duration": 1600,
+          "label": "ET: 이벤트 1회",
+          "color": "warn"
+        },
+        {
+          "edge": "e-epoll-worker",
+          "count": 2,
+          "duration": 700,
+          "stagger": 500,
+          "label": "read → EAGAIN까지",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 38,
+        "queued": 2,
+        "threads": 8,
+        "cpu": 26
+      },
+      "highlights": [
+        "epoll",
+        "client"
+      ],
+      "callouts": [
+        {
+          "node": "epoll",
+          "text": "ET: 상태 바뀔 때 한 번",
+          "tone": "warn"
+        },
+        {
+          "node": "client",
+          "text": "덜 읽으면 연결이 굶는다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 6,
+      "title": "닫으면 60초를 붙잡는 TIME_WAIT",
+      "shortTitle": "TIME_WAIT 60초",
+      "subtitle": "2MSL 60초 · 임시 포트 32768~60999 · tcp_tw_reuse",
+      "narrative": "FIN을 먼저 보낸 능동 종료자는 마지막 ACK를 보내고 60초(2MSL) 동안 TIME_WAIT에 머뭅니다. 임시 포트는 32768~60999의 28,232개라 같은 목적지로 초당 약 470건 넘게 새 연결을 열고 닫으면 포트가 바닥나 EADDRNOTAVAIL이 납니다. 커넥션 풀과 keep-alive, tcp_tw_reuse, 포트 범위 확대로 줄입니다.",
+      "keyIdea": "TIME_WAIT는 60초 고정이고, 능동 종료가 많은 쪽의 임시 포트를 소진한다.",
+      "learn": [
+        "Linux TIME_WAIT는 TCP_TIMEWAIT_LEN(60*HZ) = 60초이며 tcp_fin_timeout과 무관하다",
+        "ip_local_port_range 28,232개 / 60초 ≈ 같은 목적지로 초당 470건이 한계다"
+      ],
+      "nodes": {
+        "client": "error",
+        "synq": "ok",
+        "acceptq": "ok",
+        "boss": "ok",
+        "tw": "active",
+        "epoll": "ok",
+        "worker": "ok",
+        "mon": "warn"
+      },
+      "edges": {
+        "e-client-synq": "ok",
+        "e-synq-acceptq": "ok",
+        "e-acceptq-boss": "ok",
+        "e-boss-worker": "ok",
+        "e-epoll-worker": "ok",
+        "e-client-tw": "error",
+        "e-acceptq-mon": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-client-tw",
+          "count": 3,
+          "duration": 2200,
+          "label": "FIN → TIME_WAIT 60s",
+          "color": "error"
+        },
+        {
+          "edge": "e-client-synq",
+          "count": 1,
+          "duration": 900,
+          "label": "EADDRNOTAVAIL",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "latency": 1500,
+        "queued": 1,
+        "threads": 8,
+        "cpu": 18
+      },
+      "highlights": [
+        "tw",
+        "client"
+      ],
+      "callouts": [
+        {
+          "node": "tw",
+          "text": "2MSL 60초 · 4-tuple 고정",
+          "tone": "error"
+        },
+        {
+          "node": "client",
+          "text": "Cannot assign requested address",
+          "tone": "error"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 7,
+      "title": "Netty 이벤트 루프 — Boss는 받고 Worker는 처리한다",
+      "shortTitle": "Boss와 Worker",
+      "subtitle": "EventLoop 1개 = 스레드 1개 + Selector 1개 · 기본 2×CPU",
+      "narrative": "Netty의 Boss group이 accept()로 연결을 받아 Worker group의 EventLoop 하나에 채널을 register합니다. 채널은 그 루프에 고정되고, 루프는 select → 준비된 채널 처리 → task 큐 실행을 반복합니다. 기본 Worker 스레드는 CPU×2이며, 핸들러에서 블로킹 호출을 하면 같은 루프의 모든 채널이 멈춥니다.",
+      "keyIdea": "채널은 하나의 EventLoop에 고정되고, 그 루프 스레드를 막는 순간 루프의 모든 채널이 멈춘다.",
+      "learn": [
+        "Boss는 accept, Worker EventLoop은 Selector로 읽기·쓰기를 맡는다",
+        "Worker 기본 스레드는 CPU×2, ioRatio 기본 50이며 블로킹 작업은 별도 풀로 넘긴다"
+      ],
+      "nodes": {
+        "client": "ok",
+        "synq": "ok",
+        "acceptq": "ok",
+        "boss": "active",
+        "tw": "idle",
+        "epoll": "active",
+        "worker": "active",
+        "mon": "ok"
+      },
+      "edges": {
+        "e-client-synq": "ok",
+        "e-synq-acceptq": "ok",
+        "e-acceptq-boss": "active",
+        "e-boss-worker": "active",
+        "e-epoll-worker": "active",
+        "e-client-tw": "idle",
+        "e-acceptq-mon": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-acceptq-boss",
+          "count": 2,
+          "duration": 600,
+          "label": "Boss accept",
+          "color": "accent"
+        },
+        {
+          "edge": "e-boss-worker",
+          "count": 2,
+          "duration": 600,
+          "stagger": 200,
+          "label": "register(ch)",
+          "color": "accent"
+        },
+        {
+          "edge": "e-epoll-worker",
+          "count": 2,
+          "duration": 600,
+          "label": "Selector ready",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 35,
+        "queued": 1,
+        "threads": 8,
+        "cpu": 30
+      },
+      "highlights": [
+        "boss",
+        "worker"
+      ],
+      "callouts": [
+        {
+          "node": "boss",
+          "text": "Boss 1 thread: accept",
+          "tone": "accent"
+        },
+        {
+          "node": "worker",
+          "text": "1 thread + Selector · 2×CPU",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 8,
+      "title": "루프를 막지 말고 SO_REUSEPORT와 지표로 마무리한다",
+      "shortTitle": "SO_REUSEPORT",
+      "subtitle": "EpollEventLoopGroup ET · SO_REUSEPORT · ss·nstat 관측",
+      "narrative": "EpollEventLoopGroup은 네이티브 epoll을 엣지 트리거로 쓰고, SO_REUSEPORT로 같은 포트의 리스너 여러 개를 각 이벤트 루프에 붙여 커널이 4-tuple 해시로 연결을 나눠 줍니다. 그와 동시에 ss의 Recv-Q, nstat의 ListenOverflows, TIME_WAIT 수를 지표로 걸어 두면 큐 넘침과 포트 고갈을 장애 전에 봅니다.",
+      "keyIdea": "확장은 이벤트 루프를 늘리는 것보다 루프를 막지 않고 큐·포트 지표를 보는 데서 완성된다.",
+      "learn": [
+        "EpollEventLoopGroup은 엣지 트리거 네이티브 epoll이며 SO_REUSEPORT로 리스너를 분산한다",
+        "ss -lnt Recv-Q, nstat TcpExtListenOverflows, TIME_WAIT 수를 운영 지표로 본다"
+      ],
+      "nodes": {
+        "client": "ok",
+        "synq": "ok",
+        "acceptq": "ok",
+        "boss": "ok",
+        "tw": "ok",
+        "epoll": "active",
+        "worker": "active",
+        "mon": "active"
+      },
+      "edges": {
+        "e-client-synq": "ok",
+        "e-synq-acceptq": "ok",
+        "e-acceptq-boss": "ok",
+        "e-boss-worker": "ok",
+        "e-epoll-worker": "active",
+        "e-client-tw": "ok",
+        "e-acceptq-mon": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-epoll-worker",
+          "count": 3,
+          "duration": 600,
+          "label": "SO_REUSEPORT 분산",
+          "color": "accent"
+        },
+        {
+          "edge": "e-acceptq-mon",
+          "count": 1,
+          "duration": 600,
+          "label": "Recv-Q · Overflows",
+          "color": "ok"
+        },
+        {
+          "edge": "e-client-tw",
+          "count": 1,
+          "duration": 800,
+          "label": "pool · tw_reuse",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 28,
+        "queued": 0,
+        "threads": 8,
+        "cpu": 24
+      },
+      "highlights": [
+        "worker",
+        "mon"
+      ],
+      "callouts": [
+        {
+          "node": "worker",
+          "text": "EDGE_TRIGGERED · ioRatio 50",
+          "tone": "ok"
+        },
+        {
+          "node": "mon",
+          "text": "ss · nstat · TIME_WAIT",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    }
+  ]
+}

@@ -190,6 +190,14 @@
           "level": "advanced",
           "minutes": 12,
           "path": "data/lessons/event-sourcing-cqrs.json"
+        },
+        {
+          "id": "linux-socket-epoll-tuning",
+          "title": "연결이 1초 늦게 붙는 이유 — 소켓 큐와 epoll",
+          "subtitle": "SYN/Accept Queue · TIME_WAIT · epoll ET · Netty EventLoop",
+          "level": "advanced",
+          "minutes": 12,
+          "path": "data/lessons/linux-socket-epoll-tuning.json"
         }
       ]
     },

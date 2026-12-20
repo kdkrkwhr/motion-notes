@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/21 (39일차) · 리눅스 네트워크와 소켓 튜닝</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/21 · 39일차 백엔드 핵심 리포트</span>
+    <h1>리눅스 네트워크와 소켓 튜닝 — SYN/Accept Queue · TIME_WAIT · epoll · Netty 이벤트 루프</h1>
+    <p>연결 하나는 커널의 <strong>두 큐(SYN 큐·accept 큐)</strong>를 지나 <code>accept()</code>로 나오고, 닫는 순간에는 <strong>60초 TIME_WAIT</strong>가 남습니다. 높은 동시 연결을 감당하는 쪽은 <strong>epoll의 관심 목록·준비 목록</strong>과 <strong>Netty EventLoop(Boss→Worker)</strong>이고, 장애는 대개 이 경계의 숫자(<code>somaxconn</code>, <code>backlog</code>, <code>28,232</code> 포트, <code>2×CPU</code> 스레드)로 설명됩니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>29일차에 HTTP/2·TLS·L4/L7을 봤다면, 오늘은 그 아래 한 층인 <strong>리눅스 소켓과 커널 큐</strong>입니다. ① 3-way handshake 동안 커널이 관리하는 <strong>SYN 큐와 accept 큐</strong> ② 큐가 넘치면 무슨 일이 나는지(<code>tcp_abort_on_overflow</code>, <code>tcp_syncookies</code>, 1초·3초 재전송) ③ <strong>TIME_WAIT 60초</strong>와 28,232개 임시 포트 ④ <code>select</code>/<code>poll</code>을 넘어선 <strong>epoll</strong>의 관심 목록·ready list, 레벨/엣지 트리거 ⑤ <strong>Netty EventLoop</strong>의 Boss·Worker 구조와 <code>EpollEventLoopGroup</code>·<code>SO_REUSEPORT</code>를 실제 기본값과 짧은 코드로 정리합니다.</p>
+    <div class="callout">
+      <strong>면접에서 왜 나오나:</strong> "트래픽 몰릴 때 연결이 1초씩 늦게 붙는다", "TIME_WAIT가 수만 개 쌓여 포트가 부족하다", "WebSocket 서버를 Netty로 짰는데 이벤트 루프에서 DB를 불러 지연이 튄다" — 이런 장애 질문은 <em>커널 기본값과 구조</em>를 숫자로 말할 수 있느냐로 갈립니다. <code>listen backlog</code>·<code>somaxconn</code>·<code>epoll</code>·EventLoop를 한 줄씩 엮어 설명할 수 있으면 됩니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 연결이 accept()까지 오는 길 — SYN 큐와 accept 큐</h2>
+    <p>TCP 연결을 맺는 3-way handshake는 <strong>애플리케이션이 아니라 커널이 끝냅니다</strong>. 커널은 연결마다 두 개의 큐를 씁니다.</p>
+    <div class="flow">
+      <strong>1)</strong> 클라이언트 <code>connect()</code> → <strong>SYN</strong> 도착<br>
+      커널: 반쪽 연결을 <strong>SYN 큐</strong>(요청 소켓, 상태 <code>SYN_RECV</code>)에 넣고 <strong>SYN-ACK</strong> 회신<br>
+      <strong>2)</strong> 클라이언트 <strong>ACK</strong> 도착 → 연결 완성(<code>ESTABLISHED</code>) → 소켓을 <strong>accept 큐</strong>로 옮김<br>
+      <strong>3)</strong> 앱 <code>accept()</code> → accept 큐에서 꺼내 <strong>fd</strong> 반환 → 이제서야 앱이 이 연결의 주인
+    </div>
+    <table>
+      <thead>
+        <tr><th>축</th><th>SYN 큐 (half-open, 요청 소켓)</th><th>accept 큐 (완성 연결)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>담는 것</strong></td><td>SYN만 받고 ACK 전인 <code>SYN_RECV</code> 연결</td><td>핸드셰이크는 끝났지만 앱이 <code>accept()</code> 안 한 <code>ESTABLISHED</code> 소켓</td></tr>
+        <tr><td><strong>상한</strong></td><td><code>net.ipv4.tcp_max_syn_backlog</code> — 메모리에 비례(최소 <span class="num">128</span>, 최신 커널 상한 <span class="num">4,096</span>, ehash 버킷/128). SYN_RECV 1개 ≈ <span class="num">304B</span></td><td><code>min(listen(fd, backlog), net.core.somaxconn)</code></td></tr>
+        <tr><td><strong>기본값</strong></td><td>커널 5.x 기준 최대 4,096 (메모리 크면 그 값)</td><td><code>somaxconn</code>: Linux <span class="num">5.4+ = 4,096</span>, 그 전 <span class="num">128</span></td></tr>
+        <tr><td><strong>넘치면</strong></td><td><code>tcp_syncookies=1</code>(기본)이면 상태 없는 SYN 쿠키로 전환. 0이면 SYN을 그냥 버림</td><td><code>tcp_abort_on_overflow=0</code>(기본)이면 서버가 ACK를 버림 → 클라이언트 재전송. <code>1</code>이면 RST</td></tr>
+        <tr><td><strong>관측</strong></td><td>같이 <code>ss -lnt</code>, <code>nstat</code>로 확인</td><td><code>ss -lnt</code>의 <code>Recv-Q</code>(현재 길이)와 <code>Send-Q</code>(상한)</td></tr>
+      </tbody>
+    </table>
+
+    <h3>accept 큐가 넘치면 왜 "1초·3초" 지연이 되나</h3>
+    <ul>
+      <li>accept 큐가 가득 차면 커널은 새 연결의 마지막 <strong>ACK를 버립니다</strong>(<code>tcp_abort_on_overflow</code> 기본 0). 클라이언트는 이미 <code>ESTABLISHED</code>로 알고 요청을 보내지만 서버에는 꺼낼 소켓이 없습니다.</li>
+      <li>서버는 SYN-ACK를 다시 보내고(<code>tcp_synack_retries</code> 기본 <span class="num">5</span>), 클라이언트는 <strong>1초 → 3초</strong> 같은 간격으로 다시 시도합니다. 그래서 <em>Connection refused</em>가 아니라 <em>연결이 1~3초 늦게 붙는</em> 장애로 보입니다.</li>
+      <li>큐가 가득 찬 원인은 보통 <strong>backlog가 작거나 앱의 accept 루프가 느릴 때</strong>입니다. accept 후 처리(스레드 풀)가 막혀도 accept 자체는 돌지만, accept를 호출하는 스레드가 다른 일로 바쁘면 큐가 찹니다.</li>
+      <li><code>tcp_abort_on_overflow=1</code>은 RST를 보내 클라이언트에 즉시 에러를 줍니다. 버스트에서 회복할 기회까지 없애므로, 정말 서버가 그 속도로 못 받을 때만 씁니다.</li>
+    </ul>
+
+    <h3>앱에서 backlog를 정하는 값들</h3>
+    <table>
+      <thead><tr><th>스택</th><th>설정</th><th>기본값</th></tr></thead>
+      <tbody>
+        <tr><td>Java <code>ServerSocket</code></td><td><code>new ServerSocket(port, backlog)</code></td><td>backlog 0을 주면 JDK가 <span class="num">50</span>으로 바꿈</td></tr>
+        <tr><td>Tomcat NIO</td><td><code>acceptCount</code> (listen backlog) / <code>maxConnections</code> / <code>maxThreads</code></td><td><span class="num">100</span> / <span class="num">8,192</span> / <span class="num">200</span></td></tr>
+        <tr><td>Netty</td><td><code>ChannelOption.SO_BACKLOG</code></td><td>Netty가 <code>/proc/sys/net/core/somaxconn</code>을 읽어 그 값(리눅스 5.4+면 4,096). 못 읽으면 비윈도우 128</td></tr>
+        <tr><td>리눅스 커널</td><td><code>net.core.somaxconn</code></td><td>5.4+ <span class="num">4,096</span> / 이전 <span class="num">128</span></td></tr>
+      </tbody>
+    </table>
+    <p>effective backlog는 <code>min(앱이 준 backlog, somaxconn)</code>이라, 앱에서 <code>acceptCount</code>를 1,024로 올려도 커널 <code>somaxconn</code>이 128이면 128에서 막힙니다. 둘을 같이 봐야 합니다.</p>
+
+    <pre><code># 지금 상태 확인
+ss -lnt                        # LISTEN 소켓: Recv-Q(현재 accept 큐) / Send-Q(상한=backlog)
+sysctl net.core.somaxconn net.ipv4.tcp_max_syn_backlog \
+       net.ipv4.tcp_abort_on_overflow net.ipv4.tcp_syncookies
+nstat -az TcpExtListenOverflows TcpExtListenDrops   # 큐 넘침 카운터
+# TIME_WAIT·소켓 상태 요약
+ss -s ; ss -tan state time-wait | wc -l</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> <code>ss -lnt</code>에서 LISTEN의 <code>Recv-Q</code>가 <code>Send-Q</code>에 붙어 있으면 accept 큐가 꽉 찬 것입니다. <code>nstat</code>의 <code>TcpExtListenOverflows</code>가 계속 올라가면 backlog를 올리고(<code>somaxconn</code> + 앱 <code>SO_BACKLOG</code>/<code>acceptCount</code>), 앱의 accept·처리 속도를 같이 봅니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. TIME_WAIT — 60초와 28,232개 임시 포트</h2>
+    <p>연결을 닫을 때 <strong>FIN을 먼저 보낸 쪽(능동 종료자)</strong>이 마지막 ACK를 보내고 <strong>TIME_WAIT</strong>로 들어갑니다. 반대쪽은 <code>CLOSE_WAIT → LAST_ACK → CLOSED</code>로 끝나 TIME_WAIT가 남지 않습니다.</p>
+    <div class="flow">
+      <strong>능동 종료(먼저 닫는 쪽):</strong> <code>ESTABLISHED → FIN_WAIT_1 → FIN_WAIT_2 → TIME_WAIT (2MSL) → CLOSED</code><br>
+      <strong>수동 종료(나중에 닫는 쪽):</strong> <code>ESTABLISHED → CLOSE_WAIT → LAST_ACK → CLOSED</code><br>
+      Linux의 TIME_WAIT는 <code>include/net/tcp.h</code>의 <code>TCP_TIMEWAIT_LEN (60*HZ)</code>, 즉 <strong>60초 고정</strong>입니다. sysctl로 줄이는 값이 아닙니다.
+    </div>
+    <ul>
+      <li><strong>왜 60초를 붙잡나:</strong> ① 마지막 ACK가 유실되면 상대가 FIN을 다시 보내는데, 그때 다시 ACK를 보낼 수 있어야 합니다. ② 같은 4-tuple(src IP:port, dst IP:port)로 새 연결이 열렸을 때, 옛 연결의 늦은 중복 세그먼트가 새 연결에 섞이지 않게 합니다.</li>
+      <li><strong>자주 틀리는 것:</strong> <code>net.ipv4.tcp_fin_timeout</code>(기본 <span class="num">60</span>초)은 <code>FIN_WAIT_2</code> 타이머라 TIME_WAIT와 무관합니다. <code>tcp_tw_recycle</code>은 Linux <span class="num">4.12</span>에서 제거됐습니다(NAT 뒤 클라이언트와 충돌).</li>
+    </ul>
+
+    <h3>임시 포트 계산 — 초당 약 470건이 같은 목적지의 한계</h3>
+    <table>
+      <thead><tr><th>항목</th><th>값</th></tr></thead>
+      <tbody>
+        <tr><td><code>net.ipv4.ip_local_port_range</code></td><td>기본 <span class="num">32768–60999</span> = <span class="num">28,232</span>개</td></tr>
+        <tr><td>TIME_WAIT 유지 시간</td><td><span class="num">60초</span> (2MSL)</td></tr>
+        <tr><td>같은 목적지(IP:port)로 활성 종료 연결 한계</td><td>28,232 ÷ 60 ≈ <span class="num">470건/초</span></td></tr>
+        <tr><td>바닥나면 나는 에러</td><td><code>EADDRNOTAVAIL</code> — Java에선 "Cannot assign requested address"</td></tr>
+        <tr><td>시스템 전체 TIME_WAIT 상한</td><td><code>tcp_max_tw_buckets</code> — TCP ehash 버킷/2 (ehash 상한 524,288이면 <span class="num">262,144</span>). 넘으면 경고와 함께 즉시 파괴</td></tr>
+      </tbody>
+    </table>
+    <p>같은 목적지로 <strong>매번 새 연결을 열고 능동 종료</strong>하면(예: 커넥션 풀 없이 외부 API 호출) 초당 약 470건을 넘는 순간 임시 포트가 바닥납니다. 목적지 IP:port가 다르면 4-tuple이 달라 같은 소스 포트를 쓸 수 있으므로, 한계는 <em>목적지별</em>로 계산합니다.</p>
+
+    <h3>서버 쪽 TIME_WAIT도 생긴다</h3>
+    <p>어느 쪽이 먼저 닫느냐가 TIME_WAIT의 주인을 정합니다. Tomcat은 <code>keepAliveTimeout</code> 기본이 <code>connectionTimeout</code>과 같은 값(기본 <span class="num">60</span>초, 배포 기본 <code>server.xml</code>은 <span class="num">20,000ms</span>)이라, 놀고 있는 keep-alive 연결을 <strong>서버가 먼저 닫습니다</strong>. 브라우저·클라이언트가 연결을 재사용하지 않고 자주 끊기면 서버에도 TIME_WAIT가 쌓입니다. (서버 입장에선 <code>tcp_tw_reuse</code>도 도움이 안 됩니다 — 그 옵션은 <em>새로 나가는 연결</em>에만 적용됩니다.)</p>
+
+    <div class="two">
+      <div class="bad">
+        <b>하지 말아야 할 것</b>
+        <code>SO_LINGER 0</code>으로 보내는 RST는 TIME_WAIT를 건너뛰지만, 아직 안 보낸 데이터가 버려지고 상대는 정상 종료 대신 에러를 봅니다. <code>tcp_tw_recycle</code>은 커널에서 사라진 옵션입니다. TIME_WAIT를 없애려고 커널을 패치하는 것도 위험합니다.
+      </div>
+      <div class="good">
+        <b>순서대로 할 것</b>
+        ① <strong>연결 풀·keep-alive</strong>로 새 연결과 능동 종료를 줄인다(1순위). ② 클라이언트가 능동 종료하는 구조로 바꾼다. ③ <code>net.ipv4.tcp_tw_reuse = 1</code>(전역 허용, <code>tcp_timestamps=1</code> 기본값이 전제, TIME_WAIT 진입 후 약 <span class="num">1초</span> 뒤 재사용). ④ <code>ip_local_port_range</code>를 넓힌다(예: <code>10240 65535</code> → 55,296개).
+      </div>
+    </div>
+    <p><code>tcp_tw_reuse</code>의 기본값은 최신 커널 문서 기준 <span class="num">2</span>(루프백만 허용)이고, <span class="num">0</span> 비활성, <span class="num">1</span> 전역 허용입니다. 서버 간 통신(사설 IP까지 포함)에서 TIME_WAIT 재사용이 필요하면 <code>1</code>로 올리되, 타임스탬프가 꺼져 있으면(<code>tcp_timestamps=0</code>) 아무 효과가 없다는 점을 같이 확인합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>4. epoll — 관심 목록과 준비 목록</h2>
+    <p>동시 연결이 수천이 되면 "연결당 스레드 1개"가 먼저 무너집니다(스레드 스택·컨텍스트 스위칭). 하나의 스레드가 많은 소켓을 감시하는 I/O 멀티플렉싱으로 가면 <code>select</code> → <code>poll</code> → <code>epoll</code> 순서로 비용 구조가 달라집니다.</p>
+    <table>
+      <thead><tr><th>축</th><th><code>select</code></th><th><code>poll</code></th><th><code>epoll</code></th></tr></thead>
+      <tbody>
+        <tr><td><strong>fd 상한</strong></td><td><code>FD_SETSIZE</code> <span class="num">1,024</span> (제한)</td><td>고정 상한 없음(배열)</td><td>사실상 없음 — <code>RLIMIT_NOFILE</code>(<code>ulimit -n</code>)과 <code>/proc/sys/fs/epoll/max_user_watches</code>가 상한</td></tr>
+        <tr><td><strong>등록</strong></td><td>매 호출마다 <code>fd_set</code> 복사</td><td>매 호출마다 <code>pollfd</code> 배열 전체 전달</td><td><code>epoll_ctl(ADD)</code>로 커널에 <strong>한 번</strong> 등록(RB-tree)</td></tr>
+        <tr><td><strong>대기 비용</strong></td><td>매 호출 O(N) 비트 스캔</td><td>매 호출 O(N) 전체 스캔</td><td>O(준비된 fd 수) — <strong>ready list</strong>만 가져옴</td></tr>
+        <tr><td><strong>알림 방식</strong></td><td>level</td><td>level</td><td>level(기본) / edge(<code>EPOLLET</code>)</td></tr>
+        <tr><td><strong>API</strong></td><td><code>select</code></td><td><code>poll</code>, <code>ppoll</code></td><td><code>epoll_create1</code>, <code>epoll_ctl</code>, <code>epoll_wait</code></td></tr>
+      </tbody>
+    </table>
+
+    <h3>커널 안에서 무슨 일이 일어나나</h3>
+    <ol>
+      <li><strong>관심 목록(interest list):</strong> <code>epoll_ctl(ADD)</code>는 fd마다 항목을 만들어 epoll 인스턴스의 RB-tree에 넣습니다. 각 항목은 그 소켓의 대기 큐에 콜백(<code>ep_poll_callback</code>)을 등록합니다.</li>
+      <li><strong>준비 목록(ready list):</strong> 패킷이 도착해 NIC 인터럽트 → 소켓 수신 큐가 깨어나면, 대기 큐의 콜백이 그 fd를 준비 목록(연결 리스트)에 append합니다. 이 시점엔 <em>전체 fd를 스캔하지 않습니다</em>.</li>
+      <li><strong><code>epoll_wait(epfd, events, maxevents, timeout)</code>:</strong> 준비 목록에서 <code>maxevents</code>개까지 복사해 반환합니다. <code>timeout</code>은 ms(-1 무한 대기, 0 즉시 반환). 비용은 감시 개수 N이 아니라 <strong>실제로 준비된 수</strong>에 비례합니다.</li>
+      <li><strong>fd 예산:</strong> 연결 하나 = fd 하나입니다. 컨테이너·셸의 <code>ulimit -n</code> 소프트 기본값 <span class="num">1,024</span>에서 막히면 <code>accept()</code>가 <code>EMFILE</code>(Too many open files)로 실패합니다. systemd 서비스라면 <code>LimitNOFILE</code>도 같이 올립니다.</li>
+    </ol>
+
+    <h3>레벨 트리거(LT) vs 엣지 트리거(ET)</h3>
+    <table>
+      <thead><tr><th></th><th>Level-triggered (기본)</th><th>Edge-triggered (<code>EPOLLET</code>)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>언제 알리나</strong></td><td>읽을 데이터가 <em>남아 있는 동안</em> <code>epoll_wait</code>이 계속 반환</td><td>상태가 <em>바뀌는 순간</em> 한 번만 반환</td></tr>
+        <tr><td><strong>읽는 법</strong></td><td>한 번 읽고 남겨도 다음 호출에서 다시 알려 줌</td><td><code>read()</code>가 <code>EAGAIN</code>을 돌려줄 때까지 <strong>루프로 다 읽어야</strong> 함. 덜 읽으면 남은 데이터는 다음 이벤트가 올 때까지 굶는다</td></tr>
+        <tr><td><strong>전제·조합</strong></td><td>간단하지만 바쁜 fd가 준비 목록을 반복 점유</td><td>non-blocking fd 필수. <code>EPOLLONESHOT</code>(한 번 뒤 재무장), <code>EPOLLEXCLUSIVE</code>(Linux <span class="num">4.5+</span>, 같은 fd를 여러 epoll이 기다릴 때 한 곳만 깨움)</td></tr>
+      </tbody>
+    </table>
+
+    <pre><code>int ep = epoll_create1(EPOLL_CLOEXEC);            // Linux 2.6.27+
+struct epoll_event ev = { .events = EPOLLIN | EPOLLET, .data.fd = fd };
+epoll_ctl(ep, EPOLL_CTL_ADD, fd, &ev);           // 관심 목록에 한 번 등록
+
+for (;;) {
+  int n = epoll_wait(ep, events, 64, -1);        // 준비된 fd만 돌려옴
+  for (int i = 0; i &lt; n; i++) {
+    int fd = events[i].data.fd;                  // non-blocking 소켓
+    for (;;) {                                   // ET: EAGAIN까지 읽는다
+      ssize_t r = read(fd, buf, sizeof buf);
+      if (r &gt; 0) { handle(fd, buf, r); continue; }
+      if (r == 0) { close(fd); break; }
+      if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+      close(fd); break;                          // 진짜 에러
+    }
+  }
+}</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> epoll이 빠른 이유는 "fd를 안 훑어서"가 아니라 <strong>등록을 한 번만 하고(<code>epoll_ctl</code>), 준비된 것만 콜백으로 모아 두기 때문</strong>입니다. <code>EPOLLET</code>을 쓰면 <strong>EAGAIN까지 읽는 루프</strong>가 계약입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. Netty 이벤트 루프 — Boss는 받고 Worker는 처리한다</h2>
+    <p>Netty는 Reactor 패턴 구현입니다. <code>EventLoopGroup</code>은 여러 <code>EventLoop</code>를 갖고, <code>EventLoop</code> 하나는 <strong>스레드 1개 + Selector 1개</strong>(NIO) 또는 <strong>epoll 인스턴스 1개</strong>(native)를 가집니다. <code>Channel</code>은 등록될 때 <strong>하나의 EventLoop에 고정</strong>되어 남으므로, 파이프라인 핸들러는 대부분의 경우 락 없이 동작합니다.</p>
+    <div class="flow">
+      <strong>Boss group</strong> (보통 포트당 스레드 1개): <code>accept()</code>로 새 연결을 받아 <code>Channel</code>을 만듦<br>
+      → <strong>ServerBootstrapAcceptor</strong>가 그 채널을 <strong>Worker group</strong>의 <code>EventLoop</code> 하나에 <code>register</code><br>
+      → <strong>Worker EventLoop</strong>: <code>select()</code> → 준비된 채널의 <code>read</code>/<code>write</code> → 큐에 쌓인 task 실행 (루프 반복)
+    </div>
+    <table>
+      <thead><tr><th>항목</th><th>Netty 기본값·동작</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Worker 스레드 수</strong></td><td><code>NioEventLoopGroup()</code> 기본 = <code>max(1, CPU × 2)</code> (<code>-Dio.netty.eventLoopThreads</code>로 변경). 4코어면 8개</td></tr>
+        <tr><td><strong>ioRatio</strong></td><td>기본 <span class="num">50</span> — EventLoop가 I/O와 task 큐에 쓰는 시간 비율. <span class="num">100</span>이면 비율 조절을 끔</td></tr>
+        <tr><td><strong>task 실행</strong></td><td>다른 스레드에서 <code>channel.eventLoop().execute(task)</code>로 넣으면 루프 스레드가 꺼내 순서대로 실행</td></tr>
+        <tr><td><strong>Selector 재생성</strong></td><td>JDK epoll 버그로 <code>select()</code>가 0인데 ready key가 있는 일이 반복되면 Selector를 새로 만듦 — 임계 기본 <span class="num">512</span>회 (<code>-Dio.netty.selectorAutoRebuildThreshold</code>)</td></tr>
+        <tr><td><strong>SO_BACKLOG</strong></td><td>기본은 <code>NetUtil.SOMAXCONN</code> — <code>/proc/sys/net/core/somaxconn</code>을 읽은 값(리눅스 5.4+면 4,096)</td></tr>
+        <tr><td><strong>TCP_NODELAY</strong></td><td>Netty는 TCP 채널에서 기본 <span class="num">true</span> (Java 소켓 기본은 Nagle 켜짐)</td></tr>
+        <tr><td><strong>쓰기 버퍼 워터마크</strong></td><td>기본 <span class="num">32KB(low) / 64KB(high)</span>. 초과하면 <code>channel.isWritable()</code>가 false — 백프레셔 신호</td></tr>
+        <tr><td><strong>이벤트 루프 금지</strong></td><td>핸들러에서 JDBC·동기 HTTP·<code>Thread.sleep</code> 같은 <strong>블로킹 호출 = 그 루프에 묶인 모든 채널 정지</strong>. 별도 <code>EventExecutorGroup</code>/비즈니스 스레드 풀로 넘김</td></tr>
+      </tbody>
+    </table>
+
+    <h3>NIO 전송 vs Native Epoll 전송</h3>
+    <ul>
+      <li><code>NioEventLoopGroup</code>: Java NIO <code>Selector</code> 사용. 리눅스에서 내부적으로 epoll을 쓰지만 <strong>레벨 트리거</strong> 성격이고 JDK 선택자 구현을 거칩니다.</li>
+      <li><code>EpollEventLoopGroup</code>: Netty native epoll(<code>netty-transport-native-epoll</code>, 리눅스 classifier 필요) 사용. 기본이 <strong>엣지 트리거(<code>EpollMode.EDGE_TRIGGERED</code>)</strong>라 EAGAIN까지 읽는 처리를 Netty가 내부에서 합니다. <code>EpollChannelOption.SO_REUSEPORT</code>(Linux <span class="num">3.9+</span>)로 같은 포트에 리스너 소켓 여러 개를 바인딩하면 커널이 4-tuple 해시로 연결을 나눠 줘, 여러 EventLoop가 accept를 분담하고 accept 락 경합을 줄일 수 있습니다.</li>
+      <li><code>ChannelOption.SO_BACKLOG</code>·<code>SO_REUSEADDR</code>·<code>SO_REUSEPORT</code>·<code>TCP_NODELAY</code>·<code>WRITE_BUFFER_WATER_MARK</code>는 서버 소켓(<code>.option</code>)과 자식 소켓(<code>.childOption</code>)에 어느 쪽에 걸지 구분해서 씁니다.</li>
+    </ul>
+    <pre><code>EventLoopGroup boss = new NioEventLoopGroup(1);              // accept 전용
+EventLoopGroup worker = new NioEventLoopGroup();             // 기본 2 × CPU
+ServerBootstrap b = new ServerBootstrap()
+    .group(boss, worker)
+    .channel(NioServerSocketChannel.class)
+    .option(ChannelOption.SO_BACKLOG, 4096)                  // somaxconn 이하로
+    .childOption(ChannelOption.TCP_NODELAY, true)
+    .childOption(ChannelOption.SO_KEEPALIVE, true)
+    .childOption(ChannelOption.WRITE_BUFFER_WATER_MARK,
+                 new WriteBufferWaterMark(32 * 1024, 64 * 1024))
+    .childHandler(new ChannelInitializer&lt;SocketChannel&gt;() {
+      protected void initChannel(SocketChannel ch) {
+        ch.pipeline().addLast(new MyHandler());
+      }
+    });
+b.bind(8080).sync();</code></pre>
+
+    <h3>Tomcat NIO와 나란히 보기</h3>
+    <p>Tomcat NIO도 같은 구조입니다. <strong>Acceptor</strong> 스레드가 <code>accept()</code>로 연결을 받고, <strong>Poller</strong>(Selector)가 읽기 준비를 감지해, <strong>스레드 풀</strong>(<code>maxThreads</code> 200)에 요청 처리를 넘깁니다. <code>acceptCount</code>(100)는 accept 큐, <code>maxConnections</code>(8,192)는 서버가 동시에 잡는 연결 상한, <code>connectionTimeout</code>(기본 60초, 기본 <code>server.xml</code>은 20초)은 연결 후 첫 요청 줄을 기다리는 시간입니다. Netty와 Tomcat 모두 <strong>루프를 막지 않는 것</strong>과 <strong>backlog를 커널 값과 맞추는 것</strong>이 공통 운영 포인트입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>6. 운영에서 보는 숫자 — 진단과 튜닝 순서</h2>
+    <table>
+      <thead><tr><th>증상</th><th>먼저 보는 값</th><th>조치</th></tr></thead>
+      <tbody>
+        <tr><td>연결이 1~3초 늦게 붙는다, 간헐적 타임아웃</td><td><code>ss -lnt</code>의 <code>Recv-Q ≈ Send-Q</code>, <code>nstat -az TcpExtListenOverflows</code></td><td>accept 큐 넘침. <code>somaxconn</code>·앱 <code>SO_BACKLOG</code>/<code>acceptCount</code> 상향, accept·처리 루프 병목 확인</td></tr>
+        <tr><td>SYN 폭주, SYN_RECV 적체</td><td><code>tcp_max_syn_backlog</code>, <code>tcp_syncookies</code>, <code>TcpExtTCPSynRetrans</code></td><td>정상 트래픽 버스트면 syn backlog 상향. <code>tcp_syncookies=1</code>은 마지막 안전망이고 정상 트래픽 대응책은 아님</td></tr>
+        <tr><td>"Cannot assign requested address", 외부 호출 실패</td><td><code>ss -s</code>, <code>ss -tan state time-wait | wc -l</code>, <code>ip_local_port_range</code></td><td>능동 종료가 많음 → 커넥션 풀/keep-alive. <code>tcp_tw_reuse=1</code>, 임시 포트 범위 확대</td></tr>
+        <tr><td>동시 연결 1만에서 CPU 100%, fd 부족</td><td><code>ulimit -n</code>, <code>/proc/&lt;pid&gt;/limits</code>, <code>fs.epoll.max_user_watches</code></td><td><code>RLIMIT_NOFILE</code>(<code>LimitNOFILE</code>) 상향, epoll 기반 루프·Netty로 전환</td></tr>
+        <tr><td>Netty 서버에서 특정 요청이 느리면 같은 루프 전체가 밀림</td><td>EventLoop 스레드 스택, 핸들러의 블로킹 호출, <code>ioRatio</code></td><td>블로킹 작업을 별도 Executor로 분리, <code>WRITE_BUFFER_WATER_MARK</code>로 백프레셔</td></tr>
+        <tr><td>한 포트에 여러 이벤트 루프를 붙이고 싶다</td><td>Netty <code>SO_REUSEPORT</code>, <code>EpollEventLoopGroup</code></td><td>네이티브 epoll + <code>SO_REUSEPORT</code>로 4-tuple 해시 분산, 리스너별 EventLoop 배치</td></tr>
+      </tbody>
+    </table>
+    <div class="callout green">
+      <strong>체크 순서:</strong> 증상이 "지연"이면 ① accept 큐(<code>Recv-Q</code>·<code>ListenOverflows</code>) ② 앱 스레드 풀·이벤트 루프 ③ 커널 backlog·<code>somaxconn</code> 순으로 봅니다. 증상이 "연결 실패/포트 부족"이면 ① TIME_WAIT 수 ② <code>ip_local_port_range</code> ③ 커넥션 풀 여부 순으로 봅니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>7. 면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>Q1. 트래픽이 몰릴 때 연결이 1초·3초씩 늦게 붙거나 간헐적 타임아웃이 납니다. listen backlog와 SYN/accept 큐, <code>somaxconn</code>·<code>tcp_max_syn_backlog</code>·<code>tcp_abort_on_overflow</code>·<code>tcp_syncookies</code>를 어떻게 진단하고 튜닝하시겠습니까?</summary>
+      <p><strong>① 두 큐의 구분:</strong> 3-way handshake는 커널이 끝냅니다. SYN이 오면 <strong>SYN 큐</strong>(<code>SYN_RECV</code>, <code>tcp_max_syn_backlog</code> — 메모리 비례 최소 128, 최신 커널 상한 4,096)에 넣고 SYN-ACK를 보냅니다. ACK가 오면 완성된 소켓을 <strong>accept 큐</strong>(<code>min(listen backlog, somaxconn)</code>)로 옮기고, 앱이 <code>accept()</code>로 꺼냅니다. <code>somaxconn</code>은 Linux 5.4부터 기본 4,096(이전 128)이고, <code>listen()</code> backlog·Tomcat <code>acceptCount</code>(100)·Netty <code>SO_BACKLOG</code>(기본 somaxconn) 중 작은 값이 상한이 됩니다.</p>
+      <p><strong>② accept 큐가 넘치면:</strong> <code>tcp_abort_on_overflow</code>가 기본 0이라 커널은 마지막 ACK를 버립니다. 클라이언트는 이미 ESTABLISHED로 알고 요청을 보내지만 서버엔 꺼낼 소켓이 없어, SYN-ACK 재전송(<code>tcp_synack_retries</code> 5)과 함께 1초·3초 지연이 생깁니다. 1로 두면 RST를 보내 즉시 에러가 나지만, 버스트 회복 기회가 없어집니다.</p>
+      <p><strong>③ SYN 큐가 넘치면:</strong> <code>tcp_syncookies</code>가 기본 1이라 SYN 쿠키(무상태)로 넘어가고, 0이면 SYN을 버립니다. SYN 쿠키는 SYN 플러드 방어용 안전망이지, 정상 트래픽 과부하의 해법으로 쓰면 TCP 옵션(확장) 손실 등 부작용이 있습니다. <code>tcp_max_syn_backlog</code>를 같이 올립니다.</p>
+      <p><strong>④ 진단:</strong> <code>ss -lnt</code>에서 LISTEN의 <code>Recv-Q</code>(현재 accept 큐)가 <code>Send-Q</code>(상한)에 붙어 있는지 보고, <code>nstat -az TcpExtListenOverflows TcpExtListenDrops</code>가 증가하는지 확인합니다. <code>sysctl net.core.somaxconn</code>과 앱 설정을 함께 봅니다.</p>
+      <p><strong>⑤ 튜닝:</strong> <code>somaxconn</code>과 앱 backlog를 같이 올리고(예: 4,096), accept를 오래 붙잡는 처리(스레드 풀 포화·블로킹)를 분리하고, accept 전용 스레드·이벤트 루프를 확인합니다. Tomcat은 <code>acceptCount</code>·<code>maxConnections</code>(8,192)·<code>maxThreads</code>(200), Netty는 <code>SO_BACKLOG</code>와 boss/worker 구조를 봅니다.</p>
+    </details>
+
+    <details>
+      <summary>Q2. 클라이언트에서 TIME_WAIT가 수만 개 쌓여 "Cannot assign requested address"가 납니다. 원인과 해결을 설명하고, epoll이 select보다 확장에 유리한 이유와 Netty 이벤트 루프 설계까지 말해 보세요.</summary>
+      <p><strong>① TIME_WAIT의 정체:</strong> FIN을 먼저 보낸 <strong>능동 종료자</strong>가 마지막 ACK를 보내고 TIME_WAIT에 들어갑니다. Linux는 <code>TCP_TIMEWAIT_LEN (60*HZ)</code>로 <span class="num">60초</span> 고정이며, <code>tcp_fin_timeout</code>(기본 60초)은 <code>FIN_WAIT_2</code> 타이머라 TIME_WAIT와 무관합니다. 마지막 ACK 재전송과 옛 세그먼트 차단이 목적입니다.</p>
+      <p><strong>② 포트 고갈 계산:</strong> <code>ip_local_port_range</code> 기본 32768–60999 = 28,232개이고 60초 동안 묶이므로, 같은 목적지(IP:port)로 능동 종료 연결을 초당 약 470건(28,232÷60) 넘게 만들면 임시 포트가 바닥나 <code>EADDRNOTAVAIL</code>이 납니다. 목적지가 다르면 4-tuple이 달라 카운트가 목적지별로 나뉩니다.</p>
+      <p><strong>③ 해결:</strong> 1순위는 <strong>커넥션 풀·keep-alive</strong>로 새 연결과 능동 종료를 줄이는 것. 그다음 <code>tcp_tw_reuse=1</code>(<code>tcp_timestamps=1</code> 기본, TIME_WAIT 진입 후 약 1초 뒤 재사용; 최신 커널 기본값은 2=루프백만), <code>ip_local_port_range</code> 확대(예: 10240–65535). <code>SO_LINGER 0</code>(RST)는 데이터 손실·상대 에러 때문에 피하고, <code>tcp_tw_recycle</code>은 4.12에서 제거됐습니다. 서버 쪽은 keep-alive 타임아웃으로 서버가 먼저 닫지 않게(<code>keepAliveTimeout</code>) 조정합니다.</p>
+      <p><strong>④ epoll이 유리한 이유:</strong> <code>select</code>는 <code>FD_SETSIZE</code> 1,024 제한에 매 호출 O(N) 스캔, <code>poll</code>은 상한이 없어도 O(N) 스캔입니다. <code>epoll</code>은 <code>epoll_ctl</code>로 관심 목록(RB-tree)에 한 번 등록하고, 소켓 콜백이 준비된 fd를 ready list에 모아 <code>epoll_wait</code>는 준비된 수만큼만 반환합니다 — 비용이 O(ready)입니다. 레벨 트리거(기본)는 남은 데이터가 있으면 계속 알리고, 엣지 트리거(<code>EPOLLET</code>)는 상태가 바뀔 때만 알리므로 <code>EAGAIN</code>까지 읽는 루프가 필수입니다. <code>EPOLLONESHOT</code>·<code>EPOLLEXCLUSIVE</code>(4.5+)로 멀티 스레드 경합을 다룹니다.</p>
+      <p><strong>⑤ Netty 이벤트 루프:</strong> Boss group(accept)이 채널을 받아 Worker group의 <code>EventLoop</code> 하나에 register하고, 채널은 그 루프에 고정됩니다(스레드 친화, 락 최소). 기본 Worker 스레드는 <code>CPU×2</code>(<code>io.netty.eventLoopThreads</code>), <code>ioRatio</code> 기본 50으로 I/O와 task를 나눕니다. 핸들러에서 블로킹 호출을 하면 그 루프의 모든 채널이 멈추므로 별도 스레드 풀로 넘깁니다. <code>EpollEventLoopGroup</code>은 엣지 트리거 네이티브 epoll이고, <code>SO_REUSEPORT</code>(3.9+)로 여러 리스너·이벤트 루프에 연결을 해시 분산할 수 있습니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>8. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/20) — 이벤트 소싱과 CQRS.</strong> 상태 기반 CRUD + CDC는 현재 상태 행이 진실이고 CDC 이벤트는 컬럼의 before/after지만, 이벤트 소싱은 append-only 이벤트 로그가 진실이라 현재 상태 = 이벤트를 version 순으로 fold한 파생물입니다. 동시성은 <code>(aggregate_id, version)</code> UNIQUE 제약(PostgreSQL <code>23505</code>·MySQL <code>1062</code>)과 <code>expected_version</code>으로 막고, <code>global_position</code>은 INSERT 순서지 커밋 순서가 아니어서 커밋 전 트랜잭션이 작은 번호를 잡으면 프로젝터 체크포인트가 그 이벤트를 영원히 건너뜁니다(해법은 WAL LSN·<code>pg_snapshot_xmin</code> low-watermark·단일 작성자). CQRS에선 프로젝터가 읽기 모델을 upsert하므로 Projection Lag가 생기고, Read-Your-Own-Writes는 기대 version 대기·낙관적 UI·폴백으로 처리하며, 프로젝터는 체크포인트 갱신과 업무 upsert를 한 트랜잭션에 묶어 멱등하게 만듭니다. 스냅샷은 매 N=50~100 이벤트(최대 N−1개 delta 재생), 스키마 진화는 Upcasting·Weak Schema·Copy-and-Transform, 재구축은 Blue-Green 리플레이로 합니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> 이벤트 저장소에서 <code>global_position</code>을 <code>BIGSERIAL</code>로 뽑으면 왜 커밋 순서와 달라질 수 있고, 프로젝터가 이벤트를 누락하지 않게 하려면 어떤 커서·필터를 쓰는지 한 문장으로 말해 보세요.
+    </div>
+  </div>
+</div>
+</body>
+</html>
