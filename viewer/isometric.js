@@ -296,6 +296,16 @@ const storyboards={
   ["client / tw","능동 종료는 60초 TIME_WAIT · 임시 포트 28,232개"],
   ["client synq acceptq boss / epoll worker","Boss는 accept, Worker EventLoop은 selector를 돌린다"],
   ["client synq acceptq boss / epoll worker mon","SO_REUSEPORT·지표로 accept 큐와 TIME_WAIT를 본다"]
+ ]},
+ "postgres-vacuum-bloat-wraparound":{accent:"#9cc8ff",shots:[
+  ["heap dead","UPDATE는 옛 버전을 남긴다 — dead tuple과 line pointer"],
+  ["heap dead","인덱스 컬럼을 바꾸면 비HOT — fillfactor 100 → 90"],
+  ["heap dead vacuum vm","VACUUM이 회수하고 Visibility Map(all-visible)을 세운다"],
+  ["autovac vacuum / bloat","50 + 0.2 × 행 — 1,000만 행이면 2,000,050 dead"],
+  ["autovac vacuum / bloat","테이블별 0.02·1,000 — 201,000개로 10배 일찍"],
+  ["cost autovac vacuum / bloat","비용 200마다 2ms — 조이면 vacuum이 밀린다"],
+  ["vacuum bloat","VACUUM FULL은 ACCESS EXCLUSIVE, pg_repack은 온라인"],
+  ["vacuum wrap / bloat","freeze를 놓치면 21억에서 쓰기가 멈춘다"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1326,12 +1336,81 @@ function artTimeWait(c) {
   return s;
 }
 
+/* PostgreSQL heap pages: 8KB page plate, live tuples and one greyed dead tuple */
+function artPgHeap(c) {
+  const w = 32, d = 12, h = 7, y = BASE - d - h;
+  let s = ground(c, 32, 8) + bx(w, d, y, h, { top: "url(#isoDeep)" });
+  for (let i = -3; i <= 3; i++) s += topLine(w, d, y, i * 8.5, "#cfe4ff", .18, 3);
+  [[-18, 5], [-6, 5], [6, 5], [18, 5]].forEach(function (b, i) {
+    s += cubeAt(b[0], y, b[1], 4, b[1], { top: i === 1 ? "url(#isoPlate)" : "url(#isoTop)" });
+    s += led(b[0], y - b[1] * 1.5 - 1, i === 1 ? "#8197b1" : c, 1.2);
+  });
+  s += '<path d="M-30 -40 H-12 M-17 -45 L-11 -40 L-17 -35" ' + sr(c, .85, 2.2) + "/>";
+  return s;
+}
+/* dead tuple: dark cube with an x mark and a stack of line pointers */
+function artPgDead(c) {
+  let s = ground(c, 24, 8) + bxg(17, 9, 6, BASE, { top: "url(#isoDeep)" });
+  s += cubeAt(0, BASE - 9 - 6, 9, 4, 6, { top: "url(#isoPlate)" });
+  s += '<path d="M-9 -30 L9 -12 M9 -30 L-9 -12" ' + sr(c, .9, 2.2) + "/>";
+  for (let i = 0; i < 4; i++) s += led(-12 + i * 8, -8, i < 3 ? "#8197b1" : c, 1.2);
+  return s;
+}
+/* visibility map: a thin plate with a grid of all-visible / all-frozen bits */
+function artPgVisMap(c) {
+  let s = ground(c, 30, 9) + bxg(26, 11, 5, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M0 -12 V-24" ' + sr("#cfe4ff", .35, 1.4) + "/>";
+  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) {
+    const on = (r === 0) || (i % 2 === 0);
+    s += '<rect x="' + (-22 + i * 7.4) + '" y="' + (-46 + r * 10) + '" width="5" height="5" rx="1" fill="' + (on ? c : "#41587a") + '" opacity="' + (on ? .9 : .6) + '"/>';
+  }
+  s += led(-22, -46, c, 1.1);
+  return s;
+}
+/* cost gauge: a dial for the 200-cost budget with a pause bar */
+function artPgCost(c) {
+  let s = ground(c, 24, 9) + bxg(18, 9, 6, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M0 -12 V-24" ' + sr("#cfe4ff", .35, 1.5) + "/>";
+  s += '<circle cx="0" cy="-44" r="20" fill="url(#isoGlassDark)" ' + st("#d5e8ff", .55, 1.3) + "/>";
+  s += '<path d="M-14 -36 A20 20 0 0 1 14 -36" ' + sr(c, .8, 2.2) + "/>";
+  s += '<path d="M0 -44 L10 -54" ' + sr(c, .95, 2.4) + "/>";
+  s += '<circle cx="0" cy="-44" r="2.4" fill="' + c + '"/>';
+  s += '<circle cx="0" cy="-44" r="8" fill="' + c + '" opacity=".24" filter="url(#isoGlow)"/>';
+  s += '<rect x="19" y="-58" width="4" height="10" rx="1" fill="' + c + '" opacity=".85"/>';
+  s += '<rect x="25" y="-58" width="4" height="10" rx="1" fill="' + c + '" opacity=".55"/>';
+  return s;
+}
+/* bloat: a table pushing out at the sides as dead space accumulates */
+function artPgBloat(c) {
+  let s = ground(c, 30, 9) + bxg(24, 11, 6, BASE, { top: "url(#isoDeep)" });
+  [[-14, 5], [0, 5], [14, 5]].forEach(function (b) {
+    s += cubeAt(b[0], -14, b[1], 4, 4, { top: "url(#isoPlate)" });
+  });
+  s += '<path d="M-31 -34 H-19 M-24 -39 L-18 -34 L-24 -29" ' + sr(c, .85, 2.1) + "/>";
+  s += '<path d="M31 -34 H19 M24 -39 L18 -34 L24 -29" ' + sr(c, .85, 2.1) + "/>";
+  s += '<path d="M0 -30 V-18" ' + sr(c, .6, 1.8) + "/>";
+  return s;
+}
+/* XID wraparound: a ring ticking toward the 2^31 limit */
+function artPgWrap(c) {
+  let s = ground(c, 24, 9) + bxg(18, 9, 6, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M0 -12 V-24" ' + sr("#cfe4ff", .35, 1.5) + "/>";
+  s += '<circle cx="0" cy="-46" r="20" fill="url(#isoGlassDark)" ' + st("#d5e8ff", .55, 1.3) + "/>";
+  s += '<path d="M0 -66 A20 20 0 1 1 -19 -52" ' + sr(c, .9, 2.6) + "/>";
+  s += '<path d="M-19 -52 l1 -7 M-19 -52 l8 -1" ' + sr(c, .9, 2.4) + "/>";
+  s += '<circle cx="0" cy="-46" r="3" fill="' + c + '"/>';
+  s += '<circle cx="0" cy="-46" r="9" fill="' + c + '" opacity=".26" filter="url(#isoGlow)"/>';
+  s += '<path d="M-6 -40 h12 M-6 -36 h12" ' + sr(c, .7, 1.4) + "/>";
+  return s;
+}
+
 const ART = {
   treePages:artTreePages, bloom:artBloom, sortedFiles:artSortedFiles, memory:artMemory,
   gpu:artAccelerator, model:artModel, bucket:artObjectBucket, replica:artReplica, deadLetter:artDeadLetter,
   adapter:artAdapter, calendar:artCalendar, wallet:artWallet,
   eventStore:artEventStore, readModel:artReadModel,
   synQueue:artSynQueue, acceptQueue:artAcceptQueue, epollSet:artEpollSet, eventLoop:artEventLoop, timeWait:artTimeWait,
+  pgHeap:artPgHeap, pgDead:artPgDead, pgVisMap:artPgVisMap, pgCost:artPgCost, pgBloat:artPgBloat, pgWrap:artPgWrap,
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
@@ -1406,7 +1485,8 @@ const ART_OVERRIDE = {
  "transfer-transaction-acid":{"api":"document","db":"transaction","log":"log","debit":"wallet","credit":"wallet"},
  "worker-queue-dlq-backoff":{"api":"server","queue":"queue","worker":"worker","db":"database","retry":"refresh","dlq":"deadLetter","mon":"bell"},
  "event-sourcing-cqrs":{"cmd":"server","store":"eventStore","proj":"worker","view":"readModel","query":"gateway","snap":"snapshot","replay":"refresh"},
- "linux-socket-epoll-tuning":{"client":"user","synq":"synQueue","acceptq":"acceptQueue","boss":"server","epoll":"epollSet","worker":"eventLoop","tw":"timeWait","mon":"monitor"}
+ "linux-socket-epoll-tuning":{"client":"user","synq":"synQueue","acceptq":"acceptQueue","boss":"server","epoll":"epollSet","worker":"eventLoop","tw":"timeWait","mon":"monitor"},
+ "postgres-vacuum-bloat-wraparound":{"heap":"pgHeap","dead":"pgDead","vm":"pgVisMap","vacuum":"refresh","autovac":"bell","cost":"pgCost","bloat":"pgBloat","wrap":"pgWrap"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];
@@ -1617,10 +1697,10 @@ function node3(id, c, icon, custom, lessonId, state) {
 // Object materials describe roles. The platform and packets carry the live step state.
 const finishes = [
   ["#8dbbe7","server replica cluster infra container registry monitor console clock"],
-  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel"],
-  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue"],
-  ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter epollSet eventLoop"],
-  ["#f1ae8d","lock shield sealed breaker custodian deadLetter"],
+  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel pgHeap pgDead pgVisMap"],
+  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue pgBloat"],
+  ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter epollSet eventLoop pgCost"],
+  ["#f1ae8d","lock shield sealed breaker custodian deadLetter pgWrap"],
   ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar timeWait"]
 ];
 const finishOf = new Map(finishes.flatMap(([, kinds],i)=>kinds.split(" ").map(kind=>[kind,i])));

@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/22 (40일차) · PostgreSQL VACUUM·Autovacuum과 블로트·Wraparound</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/22 · 40일차 백엔드 핵심 리포트</span>
+    <h1>PostgreSQL VACUUM·Autovacuum — 테이블 블로트와 Transaction ID Wraparound</h1>
+    <p>PostgreSQL의 UPDATE·DELETE는 옛 버전을 <strong>dead tuple</strong>로 남기고, <strong>autovacuum</strong>이 ① 잔량 20% 같은 임계치를 넘을 때 ② 비용 제한(<code>200 cost · 2ms</code>) 안에서 회수합니다. <strong>VACUUM은 공간을 재사용 가능으로만</strong> 하고, <strong>freeze</strong>가 늦으면 <strong>32비트 XID의 21억</strong>에서 쓰기가 멈춥니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>11/15 MVCC에서 PostgreSQL은 UPDATE마다 새 버전을 쌓고, 그래서 VACUUM이 필수라고 봤습니다. 오늘은 그 후속 작업을 숫자로 봅니다. ① UPDATE·DELETE가 남기는 <strong>dead tuple</strong>과 <strong>HOT update</strong>(fillfactor·인덱스 항목) ② VACUUM이 회수하는 <strong>공간 재사용</strong>과 <strong>Visibility Map</strong> ③ autovacuum 임계치 공식(<code>50 + 0.2 × reltuples</code>)과 <strong>비용 기반 지연</strong> ④ <strong>블로트</strong>와 <code>VACUUM FULL</code>·<code>pg_repack</code> ⑤ 32비트 XID의 <strong>21억 한도</strong>와 freeze를 실제 기본값(PostgreSQL 17 문서 기준)으로 정리합니다.</p>
+    <div class="callout">
+      <strong>면접에서 왜 나오나:</strong> "UPDATE만 많은 테이블이 3배로 커졌다", "autovacuum이 도는데 테이블이 안 줄어든다", "<code>age(datfrozenxid)</code>가 크다며 wraparound 경고가 떴다" — 이런 질문은 <em>threshold 공식·비용 제한·freeze 기본값</em>을 숫자로 말할 수 있느냐로 갈립니다. MVCC → dead tuple → VACUUM → autovacuum → wraparound를 한 줄씩 엮어 설명할 수 있으면 됩니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. UPDATE는 새 버전을 남긴다 — dead tuple과 HOT update</h2>
+    <p>PostgreSQL의 행은 heap 페이지(기본 <span class="num">8KB</span>) 안에 tuple로 저장됩니다. UPDATE는 제자리 수정이 아니라 <strong>새 tuple을 쓰고</strong>(새 버전의 <code>xmin</code> = 현재 XID, 옛 버전의 <code>xmax</code> = 현재 XID) 옛 tuple을 남깁니다. DELETE는 옛 tuple의 <code>xmax</code>만 찍습니다. 커밋 뒤에도 그 옛 버전을 볼 수 있는 스냅샷이 하나라도 있으면 지울 수 없고, 아무도 볼 수 없게 된 tuple이 <strong>dead tuple</strong>입니다. dead tuple과 그 <strong>line pointer</strong>는 VACUUM이 회수할 때까지 페이지 공간을 차지합니다.</p>
+    <div class="flow">
+      <strong>UPDATE</strong> → 새 tuple 추가(<code>xmin</code> = 내 XID) + 옛 tuple에 <code>xmax</code> 표시<br>
+      <strong>DELETE</strong> → 옛 tuple에 <code>xmax</code>만 표시<br>
+      <strong>아무 스냅샷도 못 볼 때</strong> = dead tuple → VACUUM이 공간을 <strong>재사용 가능</strong>으로 표시<br>
+      <strong>스냅샷이 하나라도 볼 수 있으면</strong> = 아직 dead가 아님 → VACUUM도 못 지움(긴 트랜잭션·replication slot이 회수를 막는 이유)
+    </div>
+
+    <h3>HOT update — 인덱스 항목을 안 만드는 update</h3>
+    <p>아래 두 조건을 모두 만족하면 PostgreSQL은 옛 tuple과 <strong>같은 페이지</strong>에 새 버전을 넣는 <strong>HOT(Heap-Only Tuple)</strong> update를 합니다. ① 인덱스가 참조하는 컬럼을 하나도 바꾸지 않음(요약 인덱스 BRIN 등은 예외) ② 옛 tuple이 있는 그 페이지에 빈 공간이 있음.</p>
+    <table>
+      <thead><tr><th>축</th><th>일반(비HOT) update</th><th>HOT update</th></tr></thead>
+      <tbody>
+        <tr><td><strong>새 버전 위치</strong></td><td>다른 페이지(또는 새 페이지)</td><td>옛 tuple과 <strong>같은 페이지</strong></td></tr>
+        <tr><td><strong>인덱스 항목</strong></td><td><strong>모든 인덱스</strong>에 새 항목 추가 → 인덱스 bloat</td><td>추가 안 함</td></tr>
+        <tr><td><strong>중간 버전 정리</strong></td><td>VACUUM을 기다림</td><td>아무도 못 보는 중간 버전은 <strong>SELECT 중에도</strong> 제거(pruning)</td></tr>
+        <tr><td><strong>조건</strong></td><td>—</td><td>인덱스 컬럼 불변 + 같은 페이지에 여유 공간</td></tr>
+        <tr><td><strong>관찰</strong></td><td><code>n_tup_upd</code></td><td><code>n_tup_hot_upd</code> / <code>n_tup_upd</code></td></tr>
+      </tbody>
+    </table>
+    <p>테이블의 <code>fillfactor</code> 기본값은 <span class="num">100</span>입니다. 페이지를 가득 채우게 되어 새 버전이 다른 페이지로 가면 HOT가 줄고 인덱스 항목이 늘어납니다. UPDATE가 많은 테이블은 <code>fillfactor</code>를 <span class="num">80~90</span>으로 낮춰 페이지에 여유를 남기면 HOT 비율이 올라가고 인덱스 bloat와 후속 vacuum 비용이 함께 줄어듭니다.</p>
+    <pre><code>-- HOT 비율 보기
+SELECT relname, n_tup_upd, n_tup_hot_upd,
+       round(100.0 * n_tup_hot_upd / NULLIF(n_tup_upd, 0), 1) AS hot_pct
+FROM pg_stat_user_tables
+ORDER BY n_tup_upd DESC
+LIMIT 10;
+
+-- UPDATE가 많은 테이블에 페이지 여유 남기기 (기본 100 -> 90)
+ALTER TABLE orders SET (fillfactor = 90);</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> UPDATE가 인덱스 컬럼을 건드리거나 페이지가 꽉 차 있으면 HOT가 아닙니다. HOT 비율이 낮으면 <code>fillfactor</code>를 낮춰 보고, 그래도 낮으면 UPDATE하는 컬럼이 인덱스에 걸려 있는지 확인합니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. VACUUM이 하는 일 네 가지와 Visibility Map</h2>
+    <p>문서가 말하는 VACUUM의 목적은 네 가지입니다. ① updated·deleted 행이 차지한 공간을 <strong>회수·재사용</strong> ② 옵티마이저가 쓰는 <strong>통계 갱신</strong>(ANALYZE) ③ <strong>Visibility Map 갱신</strong>으로 index-only scan 가속 ④ XID·multixact <strong>wraparound 방지</strong>(freeze).</p>
+    <table>
+      <thead><tr><th>축</th><th>일반 <code>VACUUM</code></th><th><code>VACUUM FULL</code></th></tr></thead>
+      <tbody>
+        <tr><td><strong>잠금</strong></td><td><code>SHARE UPDATE EXCLUSIVE</code> — SELECT·INSERT·UPDATE·DELETE와 양립. <code>ALTER TABLE</code>·다른 VACUUM과 충돌</td><td><code>ACCESS EXCLUSIVE</code> — SELECT까지 전부 대기</td></tr>
+        <tr><td><strong>하는 일</strong></td><td>dead tuple 공간을 <strong>재사용 가능</strong>으로 표시</td><td>테이블 전체를 새 파일로 <strong>재작성</strong>, 인덱스도 새로 만듦</td></tr>
+        <tr><td><strong>OS에 공간 반환</strong></td><td>기본은 안 함(끝의 페이지가 완전히 빌 때 예외)</td><td>함</td></tr>
+        <tr><td><strong>추가 디스크</strong></td><td>없음</td><td>테이블 크기만큼 필요(완료까지 옛 사본 유지)</td></tr>
+        <tr><td><strong>autovacuum이 하나</strong></td><td>함</td><td>절대 안 함</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Visibility Map — 페이지당 2비트</h3>
+    <p>모든 heap 관계에는 <code>&lt;filenode&gt;_vm</code>이라는 별도 fork가 있습니다. <strong>heap 페이지마다 2비트</strong>를 씁니다.</p>
+    <ul>
+      <li><strong>all-visible</strong>: 그 페이지의 모든 tuple이 모든 현재·미래 트랜잭션에 보입니다. → VACUUM이 다음에 그 페이지를 건너뛰고, <strong>index-only scan</strong>이 heap을 읽지 않습니다.</li>
+      <li><strong>all-frozen</strong>: 그 페이지의 모든 tuple이 frozen입니다. → anti-wraparound VACUUM도 그 페이지를 다시 보지 않습니다.</li>
+      <li>비트는 <strong>VACUUM만 세우고</strong>, 페이지에 쓰기(INSERT·UPDATE·DELETE)가 일어나면 <strong>지워집니다</strong>. 비트가 없다고 해서 조건이 거짓인 것은 아니지만, 서 있으면 조건이 참이라고 보장합니다(conservative).</li>
+      <li>크기: VM 페이지 하나(8KB)가 <span class="num">2비트 × 32,000여 페이지</span>를 대표하므로 대략 heap의 <span class="num">1/32,000</span>입니다. heap이 아무리 커도 캐시에 쉽게 들어갑니다.</li>
+    </ul>
+    <pre><code>-- VACUUM이 실제로 얼마나 지웠는지 본다
+VACUUM (VERBOSE, ANALYZE) orders;
+
+-- index-only scan이 heap을 읽었는지: Heap Fetches가 0이어야 VM이 일하고 있다
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT count(*) FROM orders WHERE status = 'PAID';   -- status에 인덱스가 있을 때
+
+-- VM 확인(확장 설치 필요): 페이지별 all_visible / all_frozen 비트
+CREATE EXTENSION IF NOT EXISTS pg_visibility;
+SELECT count(*) FILTER (WHERE all_visible) AS visible_pages,
+       count(*) FILTER (WHERE all_frozen)  AS frozen_pages,
+       count(*)                            AS total_pages
+FROM pg_visibility_map('orders');</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> index-only scan이 기대보다 느리면 <code>EXPLAIN</code>의 <code>Heap Fetches</code>부터 봅니다. VM의 all-visible 비트가 안 서 있으면 VACUUM이 최근에 그 페이지를 안 봤다는 뜻입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. Autovacuum은 언제 깨어나나 — 임계치 공식과 기본값</h2>
+    <p>autovacuum launcher는 <code>autovacuum_naptime</code>마다 깨어나 데이터베이스마다 worker를 하나씩 띄웁니다(DB가 N개면 <code>naptime / N</code> 간격). 동시에 도는 worker는 <code>autovacuum_max_workers</code>개까지입니다. worker는 그 DB의 테이블을 돌며 아래 조건이면 VACUUM·ANALYZE를 실행합니다.</p>
+    <div class="flow">
+      <strong>vacuum threshold</strong> = <code>autovacuum_vacuum_threshold</code> + <code>autovacuum_vacuum_scale_factor</code> × <code>reltuples</code><br>
+      &nbsp;&nbsp;기본값: <span class="num">50</span> + <span class="num">0.2</span> × 행 수<br>
+      <strong>insert threshold</strong> = <code>autovacuum_vacuum_insert_threshold</code> + <code>autovacuum_vacuum_insert_scale_factor</code> × <code>reltuples</code><br>
+      &nbsp;&nbsp;기본값(PG 13+): <span class="num">1,000</span> + <span class="num">0.2</span> × 행 수<br>
+      <strong>analyze threshold</strong> = <code>autovacuum_analyze_threshold</code> + <code>autovacuum_analyze_scale_factor</code> × <code>reltuples</code><br>
+      &nbsp;&nbsp;기본값: <span class="num">50</span> + <span class="num">0.1</span> × 행 수<br>
+      <strong>freeze 강제</strong>: <code>age(relfrozenxid) &gt; autovacuum_freeze_max_age</code>(<span class="num">200,000,000</span>) → 무조건 VACUUM<br>
+      <strong>aggressive VACUUM</strong>: <code>age(relfrozenxid) &gt; vacuum_freeze_table_age</code>(<span class="num">150,000,000</span>) → all-frozen이 아닌 모든 페이지 스캔
+    </div>
+    <table>
+      <thead><tr><th>설정</th><th>기본값</th><th>의미</th></tr></thead>
+      <tbody>
+        <tr><td><code>autovacuum_vacuum_threshold</code></td><td><span class="num">50</span> tuple</td><td>vacuum 트리거의 최소 dead tuple 수</td></tr>
+        <tr><td><code>autovacuum_vacuum_scale_factor</code></td><td><span class="num">0.2</span></td><td>행 수(reltuples)의 20%를 트리거에 더함</td></tr>
+        <tr><td><code>autovacuum_vacuum_insert_threshold</code></td><td><span class="num">1,000</span> tuple</td><td>insert만으로도 VACUUM을 부르는 기준(PG 13+, <code>-1</code>이면 끔)</td></tr>
+        <tr><td><code>autovacuum_vacuum_insert_scale_factor</code></td><td><span class="num">0.2</span></td><td>insert 트리거에 더하는 행 비율</td></tr>
+        <tr><td><code>autovacuum_analyze_threshold</code></td><td><span class="num">50</span> tuple</td><td>ANALYZE 트리거의 최소 변경 tuple 수</td></tr>
+        <tr><td><code>autovacuum_analyze_scale_factor</code></td><td><span class="num">0.1</span></td><td>ANALYZE 트리거에 더하는 행 비율(10%)</td></tr>
+        <tr><td><code>autovacuum_naptime</code></td><td><span class="num">1min</span>(60초)</td><td>launcher가 깨어나는 최소 간격</td></tr>
+        <tr><td><code>autovacuum_max_workers</code></td><td><span class="num">3</span></td><td>동시에 도는 autovacuum worker 수(launcher 제외, 서버 시작 시만 변경)</td></tr>
+        <tr><td><code>autovacuum_freeze_max_age</code></td><td><span class="num">200,000,000</span></td><td>이 나이를 넘으면 anti-wraparound VACUUM 강제(최대 20억, 서버 시작 시만; 테이블별로 낮추기 가능)</td></tr>
+        <tr><td><code>vacuum_freeze_min_age</code></td><td><span class="num">50,000,000</span></td><td>이보다 오래된 XID의 tuple을 VACUUM이 스캔할 때 freeze</td></tr>
+        <tr><td><code>vacuum_freeze_table_age</code></td><td><span class="num">150,000,000</span></td><td>이 나이를 넘으면 aggressive VACUUM(유효 상한 0.95 × freeze_max_age = <span class="num">190,000,000</span>)</td></tr>
+      </tbody>
+    </table>
+
+    <h3>큰 테이블에서 20%가 얼마나 큰 숫자인가</h3>
+    <table>
+      <thead><tr><th>테이블 행 수</th><th>autovacuum VACUUM 트리거 (50 + 0.2 × 행)</th><th>autoanalyze 트리거 (50 + 0.1 × 행)</th></tr></thead>
+      <tbody>
+        <tr><td>1,000,000</td><td>50 + 200,000 = <span class="num">200,050</span></td><td>50 + 100,000 = <span class="num">100,050</span></td></tr>
+        <tr><td>10,000,000</td><td>50 + 2,000,000 = <span class="num">2,000,050</span></td><td>50 + 1,000,000 = <span class="num">1,000,050</span></td></tr>
+        <tr><td>100,000,000</td><td>50 + 20,000,000 = <span class="num">20,000,050</span></td><td>50 + 10,000,000 = <span class="num">10,000,050</span></td></tr>
+      </tbody>
+    </table>
+    <p>1,000만 행 테이블은 dead tuple이 <strong>200만 개</strong> 쌓여야 autovacuum이 처음 돕니다. 그 사이 테이블은 그만큼 커지고, 인덱스도 비HOT update마다 항목이 쌓입니다. 그래서 큰 테이블은 테이블별 저장 파라미터로 임계치를 직접 낮춥니다.</p>
+    <pre><code>-- 1,000만 행 주문 테이블: 0.2/50 대신 0.02/1,000 -> 1,000 + 0.02×10,000,000 = 201,000개
+ALTER TABLE orders SET (
+  autovacuum_vacuum_scale_factor = 0.02,
+  autovacuum_vacuum_threshold    = 1000,
+  autovacuum_analyze_scale_factor = 0.02
+);
+
+-- 테이블별 설정과 실제 동작 확인
+SELECT relname, reloptions FROM pg_class WHERE relname = 'orders';
+SELECT relname, n_live_tup, n_dead_tup, last_autovacuum, last_autoanalyze
+FROM pg_stat_user_tables WHERE relname = 'orders';</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> autovacuum은 "dead tuple 개수 &gt; 50 + 0.2 × 행 수"일 때 깨어납니다. 큰 테이블일수록 20%는 너무 늦으므로 <code>scale_factor</code>를 0.01~0.02로 낮추고 <code>threshold</code>를 1,000~5,000으로 잡습니다. 파티션 부모 테이블은 autovacuum이 ANALYZE하지 않으므로(파티션은 함) 부모 통계는 수동으로 ANALYZE합니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. 비용 기반 지연(Cost-based Vacuum Delay) — autovacuum이 느린 진짜 이유</h2>
+    <p>VACUUM은 페이지를 읽고 더럽히는 작업마다 <strong>비용</strong>을 적립하다가, 누적 비용이 <code>vacuum_cost_limit</code>에 닿을 때마다 <code>vacuum_cost_delay</code>만큼 잠듭니다. 그리고 누적을 0으로 되돌립니다. 이 제한이 있어 다른 쿼리의 I/O를 덜 방해하지만, 너무 조이면 큰 테이블의 VACUUM이 끝나기 전에 다시 dirty가 쌓입니다.</p>
+    <table>
+      <thead><tr><th>설정</th><th>기본값</th><th>비고</th></tr></thead>
+      <tbody>
+        <tr><td><code>vacuum_cost_page_hit</code></td><td><span class="num">1</span></td><td>shared buffers에서 찾은 페이지</td></tr>
+        <tr><td><code>vacuum_cost_page_miss</code></td><td><span class="num">2</span></td><td>디스크에서 읽어야 한 페이지</td></tr>
+        <tr><td><code>vacuum_cost_page_dirty</code></td><td><span class="num">20</span></td><td>VACUUM이 페이지를 더럽힐 때 추가</td></tr>
+        <tr><td><code>vacuum_cost_limit</code></td><td><span class="num">200</span></td><td>수동 VACUUM이 이 비용에 닿으면 잠</td></tr>
+        <tr><td><code>vacuum_cost_delay</code> (수동)</td><td><span class="num">0</span></td><td>0 = 비용 기반 지연 비활성(수동 VACUUM은 기본으로 안 조임)</td></tr>
+        <tr><td><code>autovacuum_vacuum_cost_limit</code></td><td><span class="num">-1</span></td><td><code>-1</code>이면 <code>vacuum_cost_limit</code> 값(<span class="num">200</span>)을 사용</td></tr>
+        <tr><td><code>autovacuum_vacuum_cost_delay</code></td><td><span class="num">2ms</span></td><td>PG 12+ 기본. 이전 버전 기본은 <span class="num">20ms</span></td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>worker 여러 개의 제한은 나뉩니다.</strong> <code>autovacuum_vacuum_cost_limit</code>은 도는 worker 수만큼 비례 분배되어 <strong>합계가 그 값을 넘지 않습니다</strong>. <code>max_workers</code>를 3에서 6으로 올려도 전체 I/O 예산은 그대로입니다.</li>
+      <li><strong>테이블별로 <code>autovacuum_vacuum_cost_limit</code>·<code>cost_delay</code>를 지정한 worker</strong>는 이 분배에서 제외되므로, 정말 급한 테이블만 따로 빠르게 돌릴 수 있습니다.</li>
+      <li><strong>대략 계산:</strong> dirty page만 만난다고 단순화하면 200 ÷ 20 = <span class="num">10페이지</span>마다 2ms 잠 → 초당 5,000페이지 × 8KB ≈ <span class="num">40MB/s</span> 상한입니다. <code>cost_delay</code>를 20ms로 크게 잡으면 같은 조건에서 초당 500페이지 ≈ <span class="num">4MB/s</span>로 떨어집니다. (실제로는 hit/miss 비율과 누적 보정으로 달라지는 어림값입니다.)</li>
+      <li><strong>관찰:</strong> <code>log_autovacuum_min_duration</code> 기본은 <span class="num">-1</span>(로그 없음)입니다. <span class="num">0</span>이나 <span class="num">250ms</span>로 두면 오래 도는 autovacuum과 그 통계가 로그에 남습니다.</li>
+    </ul>
+    <pre><code>-- 오래 도는 autovacuum을 로그로 본다 (기본 -1 = 끔)
+ALTER SYSTEM SET log_autovacuum_min_duration = '250ms';
+SELECT pg_reload_conf();
+
+-- 이 테이블만 조금 더 빠르게 (분배 대상에서 빠지고 1,000 cost마다 2ms)
+ALTER TABLE orders SET (
+  autovacuum_vacuum_cost_limit = 1000,
+  autovacuum_vacuum_cost_delay = 2
+);
+
+-- 지금 도는 autovacuum과 단계
+SELECT pid, phase, heap_blks_total, heap_blks_scanned, heap_blks_vacuumed
+FROM pg_stat_progress_vacuum;</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> autovacuum이 느리면 <code>autovacuum_vacuum_cost_delay</code>를 먼저 의심합니다. 기본은 2ms(200 cost마다)이고, 20ms로 키운 시스템에서는 같은 비용 한도로 10배 느려집니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>6. 블로트(Bloat) — 왜 VACUUM을 돌려도 파일이 안 줄어드나</h2>
+    <p>블로트는 살아 있는 데이터보다 <strong>테이블·인덱스 파일이 커진 상태</strong>입니다. dead tuple, 아직 재사용되지 못한 페이지 조각, line pointer, 비HOT update가 만든 인덱스 항목이 섞여 생깁니다. 일반 VACUUM은 공간을 <strong>재사용 가능</strong>으로 바꾸지만 파일을 OS에 돌려주지 않으므로(끝 페이지 예외), "autovacuum이 잘 도는데 테이블 크기는 그대로"는 정상일 수 있습니다. 문제는 재사용 가능한 공간보다 예약 공간이 더 필요할 만큼 dead가 쌓이는 경우입니다.</p>
+    <ul>
+      <li><strong>임계치가 너무 높다:</strong> 기본 <code>0.2</code>는 큰 테이블에서 너무 늦게 돈다(섹션 4).</li>
+      <li><strong>오래된 스냅샷이 막는다:</strong> 긴 트랜잭션, <code>PREPARE TRANSACTION</code>으로 남은 prepared transaction, replication slot의 <code>xmin</code>·<code>catalog_xmin</code>이 있으면 그 뒤의 dead tuple은 지울 수 없습니다.</li>
+      <li><strong>충돌하는 DDL이 autovacuum을 중단시킨다:</strong> autovacuum은 <code>SHARE UPDATE EXCLUSIVE</code>를 잡는데, 이와 충돌하는 잠금을 기다리게 되면 중단됩니다(anti-wraparound VACUUM은 예외).</li>
+      <li><strong>비용 제한·worker 수:</strong> <code>cost_delay</code>가 크거나 <code>max_workers</code> 3개가 큰 테이블에 묶이면 다른 테이블이 굶습니다.</li>
+      <li><strong>꺼져 있다:</strong> <code>autovacuum=off</code> 또는 <code>track_counts=off</code>면 계수 자체가 없습니다.</li>
+    </ul>
+    <pre><code>-- dead tuple과 마지막 autovacuum 시각
+SELECT relname, n_live_tup, n_dead_tup,
+       to_char(last_autovacuum, 'MM-DD HH24:MI') AS last_av,
+       to_char(last_autoanalyze, 'MM-DD HH24:MI') AS last_aa
+FROM pg_stat_user_tables
+ORDER BY n_dead_tup DESC
+LIMIT 10;
+
+-- 실제 크기와 dead/free 비율 (pgstattuple 확장)
+SELECT pg_size_pretty(pg_total_relation_size('orders')) AS total_size;
+CREATE EXTENSION IF NOT EXISTS pgstattuple;
+SELECT tuple_percent, dead_tuple_percent, free_percent
+FROM pgstattuple('orders');</code></pre>
+
+    <h3>줄이는 방법 비교 — VACUUM / VACUUM FULL / pg_repack / CLUSTER</h3>
+    <table>
+      <thead><tr><th>방법</th><th>잠금</th><th>공간 · 디스크</th><th>제약</th></tr></thead>
+      <tbody>
+        <tr><td><code>VACUUM</code></td><td><code>SHARE UPDATE EXCLUSIVE</code> (DML OK)</td><td>재사용 표시만, OS 반환은 기본 X · 추가 디스크 없음</td><td>파일 크기는 거의 그대로</td></tr>
+        <tr><td><code>VACUUM FULL</code></td><td><code>ACCESS EXCLUSIVE</code> (SELECT 포함 전부 대기)</td><td>전체 재작성, OS에 반환 · 추가 디스크 ≈ 테이블 크기(인덱스 포함)</td><td>오래 걸림, autovacuum은 하지 않음</td></tr>
+        <tr><td><code>pg_repack</code></td><td>시작·끝만 짧게 <code>ACCESS EXCLUSIVE</code>, 그 사이 <code>SHARE UPDATE EXCLUSIVE</code>(DML OK, DDL 불가)</td><td>로그 테이블+트리거로 변경을 추적해 복사·적용 후 스왑 · 여유 디스크 테이블+인덱스의 약 2배</td><td><code>PRIMARY KEY</code> 또는 <code>NOT NULL UNIQUE</code> 인덱스 필수, WAL·I/O 부하</td></tr>
+        <tr><td><code>CLUSTER</code></td><td><code>ACCESS EXCLUSIVE</code></td><td>지정 인덱스 순서로 물리 재정렬(전체 재작성)</td><td>테이블 전체 잠금, 정렬 기준 인덱스 필요</td></tr>
+      </tbody>
+    </table>
+    <p>인덱스만 부풀었다면 <code>REINDEX CONCURRENTLY</code>로 온라인 재구성이 가능합니다. 순서는 <strong>원인(늙은 스냅샷·느린 autovacuum)을 먼저 없애고</strong> 그다음에 재작성입니다. 원인을 그대로 두고 정기적으로 <code>VACUUM FULL</code>만 돌리면 테이블은 다시 커집니다.</p>
+    <div class="callout red">
+      <strong>주의:</strong> <code>VACUUM FULL</code>은 작업 내내 <code>ACCESS EXCLUSIVE</code>를 잡아 그 테이블의 SELECT까지 막고, 완료까지 옛 사본과 새 사본이 함께 있어 디스크가 테이블 크기만큼 더 필요합니다. 서비스 중이라면 잠금 시간이 짧은 <code>pg_repack</code>이나 시간 창을 잡고 <code>VACUUM FULL</code>을 선택합니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>7. Transaction ID Wraparound — 21억에서 멈추는 이유와 freeze</h2>
+    <p>XID는 <strong>32비트</strong> 카운터라 2<sup>32</sup> ≈ 42.9억 개의 값을 돕니다. 비교는 modulo 2<sup>32</sup>이라서 어떤 XID든 <strong>약 20억 개는 더 오래되고 20억 개는 더 새</strong> 쪽이 됩니다. 한 tuple이 20억 트랜잭션보다 오래 남으면 어느 순간 그 XID가 "미래"로 보여 다른 트랜잭션에 <strong>보이지 않게</strong> 됩니다. 데이터는 디스크에 있지만 읽지 못하는 사실상의 데이터 손실입니다. 그래서 모든 DB의 모든 테이블은 <strong>20억 트랜잭션마다 적어도 한 번 freeze</strong>돼야 합니다.</p>
+    <div class="flow">
+      <strong>freeze</strong>: VACUUM이 오래된 tuple을 <code>FrozenTransactionId</code>로 취급하도록 표시(최신 버전은 원래 <code>xmin</code>을 남기고 flag bit를 세움). frozen tuple은 wraparound와 무관하게 항상 과거로 봅니다.<br>
+      <strong>age(relfrozenxid)</strong> = 그 테이블의 가장 오래된 unfrozen XID부터 현재까지 지난 트랜잭션 수. <code>pg_database.datfrozenxid</code>는 DB 안 테이블 <code>relfrozenxid</code>의 최솟값입니다.
+    </div>
+    <table>
+      <thead><tr><th>기준 (기본값)</th><th>무슨 일이 일어나나</th></tr></thead>
+      <tbody>
+        <tr><td><code>vacuum_freeze_min_age</code> = <span class="num">50,000,000</span></td><td>스캔한 tuple의 XID가 이보다 오래되면 freeze. 최대 10억까지 설정 가능하지만 유효값은 <code>autovacuum_freeze_max_age</code>의 절반(1억)으로 조용히 제한됩니다.</td></tr>
+        <tr><td><code>vacuum_freeze_table_age</code> = <span class="num">150,000,000</span></td><td><code>age(relfrozenxid)</code>가 넘으면 <strong>aggressive VACUUM</strong>: 수정된 페이지뿐 아니라 all-frozen이 아닌 모든 페이지를 스캔해 freeze하고 <code>relfrozenxid</code>를 전진시킵니다. 유효 상한은 0.95 × freeze_max_age = <span class="num">190,000,000</span>.</td></tr>
+        <tr><td><code>autovacuum_freeze_max_age</code> = <span class="num">200,000,000</span></td><td>넘으면 <strong>anti-wraparound VACUUM 강제</strong>. <code>autovacuum=off</code>여도 뜨고, <code>pg_stat_activity.query</code>가 <code>(to prevent wraparound)</code>로 끝나며, 충돌 잠금 때문에 자동 중단되지 않습니다. 최대 20억, 서버 시작 시만 변경, 테이블별로는 낮추기만 가능.</td></tr>
+        <tr><td>남은 트랜잭션 <span class="num">40,000,000</span></td><td>WARNING <code>database "mydb" must be vacuumed within 39985967 transactions</code></td></tr>
+        <tr><td>남은 트랜잭션 <span class="num">3,000,000</span></td><td>ERROR <code>database is not accepting commands that assign new transaction IDs to avoid wraparound data loss</code>. 새 쓰기 트랜잭션은 거부되고 읽기 전용만 시작할 수 있지만 VACUUM은 정상적으로 돕니다.</td></tr>
+      </tbody>
+    </table>
+    <pre><code>-- DB별 가장 오래된 unfrozen XID의 나이와 남은 트랜잭션 (2^31-1 = 2,147,483,647 기준 어림)
+SELECT datname, age(datfrozenxid) AS xid_age,
+       2147483647 - age(datfrozenxid) AS remaining
+FROM pg_database
+ORDER BY xid_age DESC;
+
+-- 테이블별 (TOAST 포함)
+SELECT c.oid::regclass AS table_name,
+       greatest(age(c.relfrozenxid), age(t.relfrozenxid)) AS age
+FROM pg_class c LEFT JOIN pg_class t ON c.reltoastrelid = t.oid
+WHERE c.relkind IN ('r', 'm')
+ORDER BY age DESC
+LIMIT 10;</code></pre>
+
+    <h3>relfrozenxid가 전진하지 않을 때 — 막는 쪽을 찾는다</h3>
+    <p>VACUUM은 <strong>가장 오래된 스냅샷(xmin horizon)보다 뒤의 tuple만</strong> 자유롭게 정리·freeze할 수 있습니다. 그래서 <code>age(datfrozenxid)</code>가 줄지 않으면 먼저 오래된 <code>xmin</code>을 잡고 있는 세션을 찾습니다.</p>
+    <pre><code>-- 1) 긴 트랜잭션: backend_xmin / backend_xid가 오래된 세션
+SELECT pid, state, age(backend_xid) AS xid_age, age(backend_xmin) AS xmin_age,
+       left(query, 60) AS query
+FROM pg_stat_activity
+WHERE backend_xmin IS NOT NULL
+ORDER BY xmin_age DESC
+LIMIT 10;
+
+-- 2) prepared transaction (max_prepared_transactions 기본 0 = 기능 꺼짐)
+SELECT gid, age(transactionid) FROM pg_prepared_xacts ORDER BY age(transactionid) DESC;
+
+-- 3) 오래된 replication slot: xmin / catalog_xmin이 VACUUM을 막는다
+SELECT slot_name, active, age(xmin) AS xmin_age, age(catalog_xmin) AS catalog_age
+FROM pg_replication_slots
+ORDER BY xmin_age DESC NULLS LAST;</code></pre>
+    <p><strong>복구 순서</strong>(문서 24.1.5): ① 오래된 prepared transaction을 커밋·롤백 ② 긴 트랜잭션을 커밋·롤백하거나 <code>pg_terminate_backend</code>로 종료 ③ 오래된 replication slot을 drop(그 슬롯을 쓰는 복제본은 재구축 필요) ④ 대상 DB에서 <code>VACUUM</code> 실행 — <code>VACUUM FULL</code>은 XID를 소비하고, <code>VACUUM FREEZE</code>는 필요한 것보다 많이 하므로 피합니다 ⑤ 정상화 후 autovacuum 설정 점검. postmaster를 멈추고 single-user 모드로 들어갈 필요는 없습니다.</p>
+    <ul>
+      <li><strong>저장 비용:</strong> <code>pg_xact</code>는 트랜잭션당 2비트입니다. 기본 2억이면 약 <span class="num">50MB</span>, 최대 20억이면 약 <span class="num">0.5GB</span>입니다(<code>pg_commit_ts</code>는 <code>track_commit_timestamp</code>를 켠 경우 각각 약 2GB/20GB).</li>
+      <li><strong>multixact도 같은 구조:</strong> 32비트 카운터이고 <code>autovacuum_multixact_freeze_max_age</code> 기본값은 <span class="num">400,000,000</span>입니다. 40M/3M 경고·중단은 같지만, 멈추는 건 multixact가 필요한 <strong>일부 쓰기(행 잠금)</strong>뿐입니다.</li>
+    </ul>
+    <div class="callout red">
+      <strong>가장 흔한 원인:</strong> 긴 <code>idle in transaction</code> 세션, 잊힌 replication slot(37일차 CDC), prepared transaction 세 가지입니다. 이들이 오래된 <code>xmin</code>을 붙잡고 있으면 anti-wraparound VACUUM이 돌아도 <code>relfrozenxid</code>가 전진하지 못합니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>8. 운영에서 보는 숫자 — 증상별로 먼저 볼 것</h2>
+    <table>
+      <thead><tr><th>증상</th><th>먼저 보는 값</th><th>조치</th></tr></thead>
+      <tbody>
+        <tr><td>테이블·인덱스가 계속 커진다</td><td><code>n_dead_tup</code>, <code>last_autovacuum</code>, <code>pgstattuple</code>의 <code>dead_tuple_percent</code>·<code>free_percent</code>, <code>n_tup_hot_upd</code></td><td>테이블별 <code>scale_factor</code> 낮추기, <code>fillfactor</code>로 HOT 늘리기, 필요하면 <code>VACUUM FULL</code>·<code>pg_repack</code></td></tr>
+        <tr><td>autovacuum이 오래 도는데 안 끝난다</td><td><code>pg_stat_progress_vacuum</code>, <code>log_autovacuum_min_duration</code>, <code>cost_delay</code>·<code>cost_limit</code>, <code>max_workers</code></td><td>비용 제한 완화(테이블별), 충돌하는 DDL 회피, worker·<code>naptime</code> 조정</td></tr>
+        <tr><td><code>age(datfrozenxid)</code>가 크다</td><td><code>pg_database</code>, <code>pg_stat_activity.backend_xmin</code>, <code>pg_prepared_xacts</code>, <code>pg_replication_slots</code></td><td>막는 세션·슬롯·prepared 정리 후 <code>VACUUM</code>, <code>freeze_max_age</code>·모니터링 점검</td></tr>
+        <tr><td>index-only scan이 heap을 계속 읽는다</td><td><code>EXPLAIN (ANALYZE)</code>의 <code>Heap Fetches</code>, <code>pg_visibility_map</code></td><td>VACUUM으로 VM의 all-visible 비트 세우기, 페이지 수정이 잦은지 확인</td></tr>
+        <tr><td>어느 날 갑자기 SELECT가 멈췄다</td><td><code>pg_locks</code>, <code>pg_stat_activity.wait_event</code></td><td><code>VACUUM FULL</code>·<code>CLUSTER</code>·<code>REINDEX</code>(비CONCURRENTLY)의 <code>ACCESS EXCLUSIVE</code> 확인</td></tr>
+      </tbody>
+    </table>
+    <div class="callout green">
+      <strong>체크 순서:</strong> "커졌다" → ① dead tuple 비율 ② 마지막 autovacuum 시각 ③ 임계치(행 수 × 0.2) ④ <code>fillfactor</code>·HOT 비율. "안 줄어든다" → ① 오래된 <code>xmin</code>(트랜잭션·slot·prepared) ② 충돌하는 DDL ③ cost delay. "wraparound 경고" → ① <code>age(datfrozenxid)</code> ② 막는 <code>backend_xmin</code> ③ 정리 후 수동 <code>VACUUM</code>.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>9. 면접 예상 질문과 답변 뼈대</h2>
+
+    <details open>
+      <summary>Q1. PostgreSQL에서 UPDATE·DELETE가 많은 테이블이 점점 커지고 조회도 느려집니다. dead tuple, HOT update, VACUUM과 Visibility Map, autovacuum 임계치, 그리고 VACUUM FULL과 pg_repack의 차이까지 설명해 보세요.</summary>
+      <p><strong>① dead tuple:</strong> PostgreSQL은 MVCC라 UPDATE 시 제자리 수정 대신 새 tuple을 쓰고 옛 tuple에 <code>xmax</code>를 남깁니다. DELETE도 <code>xmax</code>만 찍습니다. 아무 스냅샷도 옛 버전을 볼 수 없게 되면 그게 dead tuple이고, VACUUM이 공간을 재사용 가능으로 표시할 때까지 페이지를 차지합니다.</p>
+      <p><strong>② HOT update:</strong> 인덱스 컬럼을 안 바꾸고 같은 페이지에 빈 공간이 있으면 <code>HOT</code> update로 처리해 인덱스 항목을 새로 만들지 않습니다. 중간 버전은 SELECT 중에도 pruning됩니다. <code>fillfactor</code> 기본은 100이라 페이지가 금방 차고, UPDATE가 많은 테이블은 80~90으로 낮춰 HOT 비율(<code>n_tup_hot_upd / n_tup_upd</code>)을 높입니다. 비HOT update는 모든 인덱스에 항목을 추가해 인덱스 bloat도 키웁니다.</p>
+      <p><strong>③ VACUUM과 Visibility Map:</strong> 일반 VACUUM은 <code>SHARE UPDATE EXCLUSIVE</code>만 잡아 DML과 양립하고, 공간을 <strong>재사용 가능</strong>으로 표시할 뿐 OS에 돌려주지 않습니다(끝 페이지 예외). 페이지마다 2비트인 Visibility Map(all-visible·all-frozen)을 세워 index-only scan이 heap을 건너뛰게 하고, VACUUM이 볼 페이지도 줄입니다. VM 비트는 VACUUM만 세우고 페이지가 수정되면 지워집니다.</p>
+      <p><strong>④ autovacuum 임계치·비용 제한:</strong> <code>vacuum threshold = 50 + 0.2 × reltuples</code>, analyze는 <code>50 + 0.1 × reltuples</code>, insert는 PG 13+ <code>1,000 + 0.2 × reltuples</code>입니다. 1,000만 행이면 dead tuple이 200만 개나 쌓여야 돕니다. launcher는 <code>autovacuum_naptime</code> 1분마다 깨어나고 worker는 기본 3개이며, <code>autovacuum_vacuum_cost_limit</code>(−1 → <code>vacuum_cost_limit</code> 200)과 <code>autovacuum_vacuum_cost_delay</code> 2ms로 I/O를 조입니다(비용: hit 1, miss 2, dirty 20). 큰 테이블은 테이블별로 <code>scale_factor = 0.02</code>, <code>threshold = 1000</code>처럼 낮춥니다.</p>
+      <p><strong>⑤ 블로트 해소:</strong> 원인(늙은 스냅샷·충돌 DDL·느린 비용 제한)을 먼저 없앱니다. <code>VACUUM FULL</code>은 <code>ACCESS EXCLUSIVE</code>로 SELECT까지 막고 전체를 새 파일로 재작성하며 추가 디스크가 테이블 크기만큼 듭니다. <code>pg_repack</code>은 로그 테이블과 트리거로 변경을 추적해 복사·적용 후 스왑하며 시작·끝만 짧게 <code>ACCESS EXCLUSIVE</code>를 잡습니다. 대신 PK 또는 <code>NOT NULL UNIQUE</code> 인덱스가 필요하고 여유 디스크가 테이블+인덱스의 약 2배 필요합니다. 인덱스만이면 <code>REINDEX CONCURRENTLY</code>를 씁니다.</p>
+    </details>
+
+    <details>
+      <summary>Q2. PostgreSQL에서 age(datfrozenxid)가 크다며 wraparound 경고가 났고, anti-wraparound autovacuum이 돌아도 relfrozenxid가 전진하지 않습니다. 원인과 복구 절차를 설명해 보세요.</summary>
+      <p><strong>① 원리:</strong> XID는 32비트라 modulo 2<sup>32</sup>로 비교하고, 약 20억 개는 과거·20억 개는 미래로 해석됩니다. tuple이 20억 트랜잭션을 넘기면 과거 XID가 갑자기 미래처럼 보여 안 보입니다. 그래서 VACUUM이 오래된 tuple을 <code>FrozenTransactionId</code>로 표시(freeze)해 항상 과거로 취급하게 합니다.</p>
+      <p><strong>② 기본값과 경고:</strong> <code>vacuum_freeze_min_age</code> 5,000만, <code>vacuum_freeze_table_age</code> 1억 5,000만(aggressive VACUUM, 유효 상한 0.95 × freeze_max_age = 1억 9,000만), <code>autovacuum_freeze_max_age</code> 2억입니다. 2억을 넘으면 <code>autovacuum=off</code>여도 anti-wraparound VACUUM이 강제로 뜨고(<code>pg_stat_activity.query</code>에 <code>(to prevent wraparound)</code>, 충돌 잠금으로 자동 중단되지 않음), 남은 트랜잭션이 4,000만이면 WARNING, 300만이면 ERROR로 새 XID 할당(=새 쓰기)을 거부합니다. 읽기 전용 트랜잭션과 VACUUM은 계속 돕니다.</p>
+      <p><strong>③ 전진하지 않는 원인:</strong> VACUUM은 가장 오래된 스냅샷(<code>xmin</code> horizon) 뒤의 tuple만 freeze할 수 있습니다. ⑴ 긴 트랜잭션·<code>idle in transaction</code>이 <code>backend_xmin</code>을 붙잡음 ⑵ prepared transaction이 <code>pg_prepared_xacts</code>에 남음 ⑶ replication slot의 <code>xmin</code>·<code>catalog_xmin</code>이 남음(<code>pg_replication_slots</code>) ⑷ 충돌하는 DDL이 계속 autovacuum을 중단시킴 — 이 넷을 먼저 봅니다.</p>
+      <p><strong>④ 복구:</strong> prepared transaction을 정리하고, 긴 트랜잭션을 커밋·롤백하거나 <code>pg_terminate_backend</code>로 끊고, 오래된 slot은 drop한 뒤 대상 DB에서 수동 <code>VACUUM</code>을 돌립니다. <code>VACUUM FULL</code>은 XID를 소비해 위험을 키우고 <code>VACUUM FREEZE</code>는 일이 많아 피합니다. single-user 모드 재시작은 필요 없습니다.</p>
+      <p><strong>⑤ 재발 방지:</strong> <code>age(datfrozenxid)</code>와 남은 트랜잭션(<code>2,147,483,647 − age</code>)을 모니터링·경보로 두고, <code>log_autovacuum_min_duration</code>으로 anti-wraparound VACUUM을 로그로 확인하며, 테이블별 <code>autovacuum_vacuum_cost_limit</code>·<code>max_workers</code>를 점검합니다. multixact도 별도 32비트 카운터라 <code>autovacuum_multixact_freeze_max_age</code>(기본 4억)를 같이 봅니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>10. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/21) — 리눅스 네트워크와 소켓 튜닝.</strong> TCP 3-way handshake는 커널이 끝내고 두 큐를 씁니다 — SYN 큐(<code>SYN_RECV</code>, <code>tcp_max_syn_backlog</code>)와 accept 큐(<code>min(backlog, somaxconn)</code>, Linux 5.4+ <code>somaxconn</code> 4,096). accept 큐가 넘치면 <code>tcp_abort_on_overflow=0</code>이라 커널이 ACK를 버려 클라이언트가 1초·3초 간격으로 재시도하고, SYN 큐가 넘치면 <code>tcp_syncookies=1</code>이 쿠키 모드로 전환합니다. FIN을 먼저 보낸 쪽은 <code>TCP_TIMEWAIT_LEN</code> 60초 고정 TIME_WAIT에 머물고, <code>ip_local_port_range</code> 기본 32768~60999(28,232개) ÷ 60초 ≈ 같은 목적지로 초당 470건이 한계입니다. <code>epoll</code>은 <code>epoll_ctl</code>로 관심 목록(RB-tree)에 한 번 등록하고 ready list에서 준비된 fd만 O(ready)로 반환하며(<code>EPOLLET</code>은 <code>EAGAIN</code>까지 읽는 루프 필수), Netty는 Boss가 accept해 Worker EventLoop(스레드 1개+Selector 1개, 기본 2×CPU, <code>ioRatio</code> 50)에 채널을 고정합니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> accept 큐가 가득 찼을 때 커널이 마지막 ACK를 버리는 이유와(<code>tcp_abort_on_overflow</code> 기본값), Linux의 TIME_WAIT가 60초 동안 유지되는 두 가지 이유를 한 문장씩 말해 보세요.
+    </div>
+  </div>
+</div>
+</body>
+</html>

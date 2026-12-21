@@ -1,8 +1,29 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~39일차",
-  "updated": "2026-12-21",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~40일차",
+  "updated": "2026-12-22",
   "reports": [
+    {
+      "day": 40,
+      "date": "2026-12-22",
+      "title": "PostgreSQL VACUUM·Autovacuum과 테이블 블로트 · dead tuple·HOT·Visibility Map·freeze·Wraparound",
+      "subtitle": "autovacuum_vacuum_threshold 50·scale_factor 0.2·analyze 50/0.1·insert 1000/0.2·naptime 60s·max_workers 3·cost_limit 200·cost_delay 2ms·freeze_max_age 200,000,000·vacuum_freeze_min_age 50,000,000·vacuum_freeze_table_age 150,000,000·HOT fillfactor 100·Visibility Map 2bit/page·SHARE UPDATE EXCLUSIVE·VACUUM FULL ACCESS EXCLUSIVE·pg_repack·40M WARNING·3M ERROR·21억",
+      "topic": "PostgreSQL VACUUM·Autovacuum과 테이블 블로트(Bloat)·Transaction ID Wraparound",
+      "summary": [
+        "PostgreSQL은 MVCC라 UPDATE가 제자리 수정이 아니라 새 tuple(xmin=현재 XID, 옛 tuple xmax=현재 XID)을 쓰고 DELETE는 xmax만 찍음 — 아무 스냅샷도 옛 버전을 못 보면 dead tuple이고 line pointer까지 VACUUM이 회수할 때까지 페이지를 차지함 / 인덱스가 참조하는 컬럼을 안 바꾸고 같은 페이지에 빈 공간이 있으면 HOT update로 인덱스 항목을 안 만들고 중간 버전은 SELECT 중에도 pruning됨, fillfactor 기본 100을 80~90으로 낮춰 HOT 비율을 올리고 pg_stat_user_tables.n_tup_hot_upd/n_tup_upd로 확인하며 비HOT update는 모든 인덱스에 항목을 추가해 인덱스 bloat를 키움",
+        "일반 VACUUM은 SHARE UPDATE EXCLUSIVE만 잡아(SELECT·INSERT·UPDATE·DELETE와 양립, ALTER TABLE·다른 VACUUM과 충돌) dead tuple 공간을 재사용 가능으로 표시만 하고 OS에 돌려주지 않으며(끝 페이지가 완전히 빌 때 예외, 추가 디스크 없음), VACUUM FULL은 ACCESS EXCLUSIVE로 SELECT까지 막고 전체를 새 파일로 재작성(추가 디스크 ≈ 테이블 크기)하며 autovacuum은 FULL을 절대 안 함 / Visibility Map은 <filenode>_vm fork에 heap 페이지당 2비트(all-visible이면 index-only scan이 heap fetch를 생략해 EXPLAIN Heap Fetches 0·VACUUM도 페이지 스킵, all-frozen이면 anti-wraparound VACUUM도 스킵, VACUUM만 세우고 페이지 쓰기 시 지워짐, 8KB VM 페이지 하나가 약 3.2만 heap 페이지 ≈ heap의 1/32,000), pg_visibility_map 확장으로 확인",
+        "autovacuum launcher는 autovacuum_naptime 1분(60초)마다 깨어나 DB마다 worker 하나(DB N개면 naptime/N)를 띄우고 autovacuum_max_workers 기본 3(launcher 제외, 서버 시작 시만) — vacuum threshold = autovacuum_vacuum_threshold 50 + autovacuum_vacuum_scale_factor 0.2 × reltuples, insert threshold = autovacuum_vacuum_insert_threshold 1,000(PG13+) + autovacuum_vacuum_insert_scale_factor 0.2 × reltuples, analyze threshold = autovacuum_analyze_threshold 50 + autovacuum_analyze_scale_factor 0.1 × reltuples라 1,000만 행이면 dead 2,000,050개(20%)·analyze 1,000,050개여야 돌고, 큰 테이블은 ALTER TABLE ... SET (autovacuum_vacuum_scale_factor=0.02, autovacuum_vacuum_threshold=1000)으로 낮춤(10M→201,000) / 파티션 부모는 autovacuum이 ANALYZE하지 않음",
+        "비용 기반 지연은 vacuum_cost_page_hit 1·page_miss 2·page_dirty 20을 적립해 vacuum_cost_limit 200에 닿으면 vacuum_cost_delay만큼 잠(수동 vacuum_cost_delay 기본 0=비활성), autovacuum_vacuum_cost_limit 기본 -1이면 vacuum_cost_limit(200) 사용, autovacuum_vacuum_cost_delay 기본 2ms(PG12+ 기본·이전 20ms)이며 여러 worker에 비례 분배돼 합계 상한은 같고 테이블별로 지정한 worker는 분배에서 빠짐 — dirty page 기준 200/20=10페이지마다 2ms → 초당 5,000페이지 ≈ 40MB/s(20ms면 500페이지 ≈ 4MB/s) 어림, log_autovacuum_min_duration 기본 -1(끔) → 250ms 등으로 켜고 pg_stat_progress_vacuum로 단계 확인",
+        "블로트는 dead tuple·재사용 못 한 페이지 조각·line pointer·비HOT 인덱스 항목이 만든 과대 크기 — n_dead_tup·last_autovacuum·n_tup_hot_upd·pgstattuple(dead_tuple_percent·free_percent)로 보고, 막는 원인은 큰 테이블의 0.2 임계치·오래된 스냅샷(긴 트랜잭션·idle in transaction, prepared transaction, replication slot의 xmin·catalog_xmin)·SHARE UPDATE EXCLUSIVE와 충돌하는 DDL의 autovacuum 중단·큰 cost delay와 max_workers 3·autovacuum/track_counts 꺼짐 / pg_repack은 시작·끝만 짧게 ACCESS EXCLUSIVE, 그 사이 SHARE UPDATE EXCLUSIVE(DML 가능·DDL 불가)로 로그 테이블+트리거→새 테이블 복사→인덱스→로그 적용→스왑, PK 또는 NOT NULL UNIQUE 인덱스 필수, 여유 디스크 테이블+인덱스의 약 2배, 인덱스만이면 REINDEX CONCURRENTLY",
+        "XID는 32비트 modulo 2^32라 약 20억은 과거·20억은 미래로 해석돼 모든 테이블이 20억 트랜잭션마다 한 번 freeze돼야 함(VACUUM이 FrozenTransactionId 취급, 최신 버전은 flag bit로 원래 xmin 보존) — vacuum_freeze_min_age 50,000,000, vacuum_freeze_table_age 150,000,000(넘으면 aggressive VACUUM, 유효 상한 0.95 × autovacuum_freeze_max_age = 190,000,000), autovacuum_freeze_max_age 200,000,000(넘으면 autovacuum=off여도 anti-wraparound VACUUM 강제, pg_stat_activity query가 (to prevent wraparound), 충돌 잠금으로 자동 중단 안 됨, 최대 20억·서버 시작 시만·테이블별로는 낮추기만) / 남은 트랜잭션(2,147,483,647 − age(datfrozenxid)) 4,000만이면 WARNING \"must be vacuumed within N transactions\", 300만이면 ERROR로 새 쓰기만 거부(읽기 전용·VACUUM 가능) / 막는 쪽은 pg_stat_activity.backend_xmin·pg_prepared_xacts·pg_replication_slots.xmin/catalog_xmin이고 prepared 정리→긴 트랜잭션 종료→오래된 slot drop→수동 VACUUM(VACUUM FULL·FREEZE 금지)→autovacuum 점검, pg_xact 2bit/xid(2억≈50MB·20억≈0.5GB), multixact는 autovacuum_multixact_freeze_max_age 400,000,000"
+      ],
+      "questions": [
+        "PostgreSQL에서 UPDATE·DELETE가 많은 테이블이 점점 커지고 조회도 느려집니다. dead tuple, HOT update, VACUUM과 Visibility Map, autovacuum 임계치, 그리고 VACUUM FULL과 pg_repack의 차이까지 설명해 보세요.",
+        "PostgreSQL에서 age(datfrozenxid)가 크다며 wraparound 경고가 났고, anti-wraparound autovacuum이 돌아도 relfrozenxid가 전진하지 않습니다. 원인과 복구 절차를 설명해 보세요."
+      ],
+      "html": "reports/day-40.html",
+      "lessonId": "postgres-vacuum-bloat-wraparound"
+    },
     {
       "day": 39,
       "date": "2026-12-21",

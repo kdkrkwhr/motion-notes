@@ -1,0 +1,744 @@
+{
+  "id": "postgres-vacuum-bloat-wraparound",
+  "title": "PostgreSQL VACUUM과 블로트 · XID Wraparound",
+  "subtitle": "dead tuple은 쌓이고, autovacuum은 20%에서 깨어나고, XID는 21억에서 멈춘다",
+  "summary": "UPDATE가 남긴 dead tuple을 VACUUM이 재사용 가능으로 바꾸고 Visibility Map을 세우는 장면부터, autovacuum의 50 + 0.2 × 행 공식과 비용 제한, 블로트를 줄이는 VACUUM FULL·pg_repack, 32비트 XID를 freeze하지 못할 때의 wraparound까지 8장면으로 따라갑니다.",
+  "level": "advanced",
+  "minutes": 13,
+  "tags": [
+    "postgresql",
+    "vacuum",
+    "autovacuum",
+    "bloat",
+    "mvcc",
+    "wraparound"
+  ],
+  "stage": {
+    "width": 1150,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "heap",
+        "label": "힙 테이블",
+        "sub": "8KB 페이지 · xmin/xmax",
+        "icon": "database",
+        "x": 40,
+        "y": 100
+      },
+      {
+        "id": "dead",
+        "label": "dead tuple",
+        "sub": "line pointer · 재사용 대기",
+        "icon": "tray",
+        "x": 270,
+        "y": 100
+      },
+      {
+        "id": "vm",
+        "label": "Visibility Map",
+        "sub": "2bit/페이지 · all-visible",
+        "icon": "table",
+        "x": 500,
+        "y": 100
+      },
+      {
+        "id": "vacuum",
+        "label": "VACUUM",
+        "sub": "SHARE UPDATE EXCLUSIVE",
+        "icon": "refresh",
+        "x": 730,
+        "y": 100
+      },
+      {
+        "id": "autovac",
+        "label": "Autovacuum",
+        "sub": "50 + 0.2 × reltuples",
+        "icon": "bell",
+        "x": 40,
+        "y": 400
+      },
+      {
+        "id": "cost",
+        "label": "Cost Delay",
+        "sub": "limit 200 · 2ms",
+        "icon": "chip",
+        "x": 270,
+        "y": 400
+      },
+      {
+        "id": "bloat",
+        "label": "블로트",
+        "sub": "재사용만 · OS 반환 X",
+        "icon": "cloud",
+        "x": 500,
+        "y": 400
+      },
+      {
+        "id": "wrap",
+        "label": "XID Wraparound",
+        "sub": "age(relfrozenxid) · 21억",
+        "icon": "lock",
+        "x": 730,
+        "y": 400
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-heap-dead",
+        "from": "heap",
+        "to": "dead",
+        "label": "UPDATE 새 버전",
+        "kind": "data"
+      },
+      {
+        "id": "e-dead-vacuum",
+        "from": "dead",
+        "to": "vacuum",
+        "label": "VACUUM 회수",
+        "kind": "sync"
+      },
+      {
+        "id": "e-vacuum-vm",
+        "from": "vacuum",
+        "to": "vm",
+        "label": "all-visible 세트",
+        "kind": "data"
+      },
+      {
+        "id": "e-autovac-vacuum",
+        "from": "autovac",
+        "to": "vacuum",
+        "label": "임계치 초과",
+        "kind": "sync"
+      },
+      {
+        "id": "e-autovac-cost",
+        "from": "autovac",
+        "to": "cost",
+        "label": "비용 200 · 2ms",
+        "kind": "async"
+      },
+      {
+        "id": "e-vacuum-bloat",
+        "from": "vacuum",
+        "to": "bloat",
+        "label": "재사용만 · 안 줄임",
+        "kind": "async"
+      },
+      {
+        "id": "e-vacuum-wrap",
+        "from": "vacuum",
+        "to": "wrap",
+        "label": "freeze",
+        "kind": "data",
+        "curve": {
+          "c1": [
+            690,
+            250
+          ],
+          "c2": [
+            690,
+            320
+          ]
+        }
+      },
+      {
+        "id": "e-wrap-vacuum",
+        "from": "wrap",
+        "to": "vacuum",
+        "label": "강제 VACUUM",
+        "kind": "error",
+        "curve": {
+          "c1": [
+            940,
+            320
+          ],
+          "c2": [
+            940,
+            250
+          ]
+        }
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "dead-pct",
+      "label": "dead tuple",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "lower",
+      "hint": "테이블에서 dead tuple이 차지하는 비율"
+    },
+    {
+      "id": "bloat",
+      "label": "블로트",
+      "unit": "x",
+      "format": "float1",
+      "max": 5,
+      "betterWhen": "lower",
+      "hint": "살아 있는 데이터 대비 파일 크기 배수"
+    },
+    {
+      "id": "xid-age",
+      "label": "XID age",
+      "unit": "M",
+      "format": "int",
+      "max": 2147,
+      "betterWhen": "lower",
+      "hint": "age(relfrozenxid), 백만 트랜잭션 단위 · 2,147에서 중단"
+    },
+    {
+      "id": "latency",
+      "label": "조회 지연",
+      "unit": "ms",
+      "format": "int",
+      "max": 120,
+      "betterWhen": "lower",
+      "hint": "같은 쿼리의 응답 시간"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "UPDATE는 옛 버전을 dead tuple로 남긴다",
+      "shortTitle": "dead tuple",
+      "subtitle": "MVCC · xmin/xmax · 커밋 뒤에도 남는 옛 버전",
+      "narrative": "UPDATE는 제자리 수정이 아니라 새 tuple을 쓰고 옛 tuple의 xmax를 표시합니다. 커밋 뒤에도 그 옛 버전을 볼 수 있는 스냅샷이 하나라도 있으면 지울 수 없고, 아무도 못 보게 된 tuple이 dead tuple로 페이지 공간을 차지합니다.",
+      "keyIdea": "PostgreSQL의 UPDATE는 새 버전을 추가하는 일이고, 옛 버전은 VACUUM이 회수할 때까지 남는다.",
+      "learn": [
+        "UPDATE는 새 tuple(xmin=내 XID)을 쓰고 옛 tuple에 xmax를 남긴다",
+        "dead tuple은 아무 스냅샷도 못 볼 때만 VACUUM이 회수한다"
+      ],
+      "nodes": {
+        "heap": "active",
+        "dead": "active",
+        "vm": "idle",
+        "vacuum": "idle",
+        "autovac": "idle",
+        "cost": "idle",
+        "bloat": "idle",
+        "wrap": "idle"
+      },
+      "edges": {
+        "e-heap-dead": "active",
+        "e-dead-vacuum": "idle",
+        "e-vacuum-vm": "idle",
+        "e-autovac-vacuum": "idle",
+        "e-autovac-cost": "idle",
+        "e-vacuum-bloat": "idle",
+        "e-vacuum-wrap": "idle",
+        "e-wrap-vacuum": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-heap-dead",
+          "count": 3,
+          "duration": 1000,
+          "label": "UPDATE 새 버전",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 2,
+        "bloat": 1.0,
+        "xid-age": 10,
+        "latency": 5
+      },
+      "highlights": [
+        "heap",
+        "dead"
+      ],
+      "callouts": [
+        {
+          "node": "heap",
+          "text": "xmin·xmax · 8KB 페이지",
+          "tone": "accent"
+        },
+        {
+          "node": "dead",
+          "text": "아무도 못 보면 dead",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "인덱스 컬럼을 바꾸면 HOT가 아니라 인덱스가 늘어난다",
+      "shortTitle": "HOT과 fillfactor",
+      "subtitle": "HOT = 같은 페이지 + 인덱스 컬럼 불변 · fillfactor 100",
+      "narrative": "인덱스가 참조하는 컬럼을 바꾸거나 페이지에 빈 공간이 없으면 새 버전은 다른 페이지로 가고 모든 인덱스에 새 항목이 생깁니다. HOT update만 인덱스 항목을 아예 만들지 않아서 인덱스 bloat와 후속 vacuum 비용이 함께 줄어듭니다.",
+      "keyIdea": "HOT update는 같은 페이지에 빈 공간이 있고 인덱스 컬럼을 안 바꿀 때만 일어나고, fillfactor 100은 그 여유를 남기지 않는다.",
+      "learn": [
+        "HOT 조건: 인덱스 컬럼 불변 + 같은 페이지 여유 공간",
+        "fillfactor 기본 100 → 80~90이면 HOT 비율↑, n_tup_hot_upd로 확인"
+      ],
+      "nodes": {
+        "heap": "warn",
+        "dead": "warn",
+        "vm": "idle",
+        "vacuum": "idle",
+        "autovac": "idle",
+        "cost": "idle",
+        "bloat": "idle",
+        "wrap": "idle"
+      },
+      "edges": {
+        "e-heap-dead": "warn",
+        "e-dead-vacuum": "idle",
+        "e-vacuum-vm": "idle",
+        "e-autovac-vacuum": "idle",
+        "e-autovac-cost": "idle",
+        "e-vacuum-bloat": "idle",
+        "e-vacuum-wrap": "idle",
+        "e-wrap-vacuum": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-heap-dead",
+          "count": 5,
+          "duration": 700,
+          "label": "비HOT → 인덱스 추가",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 18,
+        "bloat": 1.4,
+        "xid-age": 18,
+        "latency": 8
+      },
+      "highlights": [
+        "heap",
+        "dead"
+      ],
+      "callouts": [
+        {
+          "node": "dead",
+          "text": "line pointer가 쌓인다",
+          "tone": "warn"
+        },
+        {
+          "node": "heap",
+          "text": "fillfactor 100 → 90",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "title": "VACUUM이 회수하고 Visibility Map을 세운다",
+      "shortTitle": "VACUUM · VM",
+      "subtitle": "SHARE UPDATE EXCLUSIVE · 페이지당 2비트 all-visible",
+      "narrative": "VACUUM은 dead tuple의 공간을 재사용 가능으로 표시하고, tuple이 모두 보이는 페이지에 all-visible 비트를 세웁니다. 이 비트가 서면 index-only scan이 heap을 읽지 않고 다음 VACUUM도 그 페이지를 건너뜁니다. 일반 VACUUM은 파일을 OS에 돌려주지 않습니다.",
+      "keyIdea": "VACUUM은 공간을 '재사용 가능'으로 바꾸고 Visibility Map을 세우는 일이지, 파일을 줄이는 일이 아니다.",
+      "learn": [
+        "일반 VACUUM = SHARE UPDATE EXCLUSIVE, DML과 양립, 파일 크기는 그대로",
+        "Visibility Map은 페이지당 2비트(all-visible·all-frozen), VACUUM만 세운다"
+      ],
+      "nodes": {
+        "heap": "ok",
+        "dead": "ok",
+        "vm": "active",
+        "vacuum": "active",
+        "autovac": "idle",
+        "cost": "idle",
+        "bloat": "idle",
+        "wrap": "idle"
+      },
+      "edges": {
+        "e-heap-dead": "ok",
+        "e-dead-vacuum": "active",
+        "e-vacuum-vm": "active",
+        "e-autovac-vacuum": "idle",
+        "e-autovac-cost": "idle",
+        "e-vacuum-bloat": "idle",
+        "e-vacuum-wrap": "idle",
+        "e-wrap-vacuum": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-dead-vacuum",
+          "count": 3,
+          "duration": 900,
+          "label": "VACUUM 회수",
+          "color": "ok"
+        },
+        {
+          "edge": "e-vacuum-vm",
+          "count": 2,
+          "duration": 900,
+          "label": "all-visible 세트",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 4,
+        "bloat": 1.2,
+        "xid-age": 25,
+        "latency": 6
+      },
+      "highlights": [
+        "vacuum",
+        "vm"
+      ],
+      "callouts": [
+        {
+          "node": "vacuum",
+          "text": "재사용 표시만 · 파일 그대로",
+          "tone": "accent"
+        },
+        {
+          "node": "vm",
+          "text": "all-visible → index-only",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 4,
+      "title": "Autovacuum은 50 + 0.2 × 행 수에서 깨어난다",
+      "shortTitle": "20% 임계치",
+      "subtitle": "10,000,000행 → 2,000,050 dead tuple",
+      "narrative": "autovacuum은 dead tuple 수가 autovacuum_vacuum_threshold + 0.2 × reltuples를 넘을 때 VACUUM을 시작합니다. 1,000만 행 테이블이면 dead tuple이 200만 개가 되어야 처음 도는 셈이라, 그 사이 테이블은 그만큼 커지고 조회도 느려집니다.",
+      "keyIdea": "autovacuum 트리거는 50 + 0.2 × 행 수다. 큰 테이블에서 20%는 매우 늦다.",
+      "learn": [
+        "vacuum threshold = 50 + 0.2 × reltuples (analyze는 50 + 0.1 ×)",
+        "naptime 1분 · max_workers 3, DB N개면 naptime/N"
+      ],
+      "nodes": {
+        "heap": "ok",
+        "dead": "warn",
+        "vm": "ok",
+        "vacuum": "warn",
+        "autovac": "active",
+        "cost": "idle",
+        "bloat": "warn",
+        "wrap": "idle"
+      },
+      "edges": {
+        "e-heap-dead": "ok",
+        "e-dead-vacuum": "warn",
+        "e-vacuum-vm": "ok",
+        "e-autovac-vacuum": "active",
+        "e-autovac-cost": "idle",
+        "e-vacuum-bloat": "warn",
+        "e-vacuum-wrap": "idle",
+        "e-wrap-vacuum": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-autovac-vacuum",
+          "count": 2,
+          "duration": 900,
+          "label": "임계치 2,000,050",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 22,
+        "bloat": 2.2,
+        "xid-age": 40,
+        "latency": 12
+      },
+      "highlights": [
+        "autovac",
+        "bloat"
+      ],
+      "callouts": [
+        {
+          "node": "autovac",
+          "text": "50 + 0.2 × reltuples",
+          "tone": "warn"
+        },
+        {
+          "node": "bloat",
+          "text": "200만 dead를 기다린다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 5,
+      "title": "큰 테이블은 테이블별 2% 임계치로 낮춘다",
+      "shortTitle": "테이블별 임계치",
+      "subtitle": "autovacuum_vacuum_scale_factor = 0.02",
+      "narrative": "큰 테이블은 저장 파라미터로 scale_factor와 threshold를 직접 낮춥니다. 0.02·1,000이면 1,000만 행에서 201,000개로 약 10배 일찍 깨어나고, dead tuple이 쌓이기 전에 회수해 블로트가 줄어듭니다.",
+      "keyIdea": "큰 테이블은 ALTER TABLE ... SET으로 임계치를 직접 잡는다. 기본 0.2에 맡기면 늦다.",
+      "learn": [
+        "ALTER TABLE orders SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 1000)",
+        "1,000만 행: 200만 → 201,000개로 임계치가 내려간다"
+      ],
+      "nodes": {
+        "heap": "ok",
+        "dead": "ok",
+        "vm": "ok",
+        "vacuum": "active",
+        "autovac": "active",
+        "cost": "idle",
+        "bloat": "ok",
+        "wrap": "idle"
+      },
+      "edges": {
+        "e-heap-dead": "ok",
+        "e-dead-vacuum": "ok",
+        "e-vacuum-vm": "ok",
+        "e-autovac-vacuum": "active",
+        "e-autovac-cost": "idle",
+        "e-vacuum-bloat": "ok",
+        "e-vacuum-wrap": "idle",
+        "e-wrap-vacuum": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-autovac-vacuum",
+          "count": 2,
+          "duration": 700,
+          "label": "0.02 × 행",
+          "color": "ok"
+        },
+        {
+          "edge": "e-vacuum-bloat",
+          "count": 1,
+          "duration": 1100,
+          "label": "재사용 공간 확보",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 9,
+        "bloat": 1.5,
+        "xid-age": 48,
+        "latency": 9
+      },
+      "highlights": [
+        "autovac",
+        "vacuum"
+      ],
+      "callouts": [
+        {
+          "node": "autovac",
+          "text": "0.02 · threshold 1000",
+          "tone": "accent"
+        },
+        {
+          "node": "bloat",
+          "text": "2.2x → 1.5x",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "비용 한도 200·2ms가 I/O를 조절한다",
+      "shortTitle": "Cost Delay",
+      "subtitle": "dirty page 20 · 200 cost마다 2ms",
+      "narrative": "autovacuum은 페이지 비용(hit 1·miss 2·dirty 20)을 적립해 200에 닿을 때마다 2ms 잠듭니다. 이 한도가 줄어들면 큰 테이블의 VACUUM이 끝나기 전에 다시 dirty가 쌓이고, 오래된 XID를 freeze할 시간도 밀립니다.",
+      "keyIdea": "autovacuum_vacuum_cost_limit 200·cost_delay 2ms가 I/O 예산이다. worker가 늘어도 합계 예산은 그대로다.",
+      "learn": [
+        "비용: page_hit 1, page_miss 2, page_dirty 20 — limit 200에 닿으면 delay만큼 sleep",
+        "autovacuum_vacuum_cost_limit -1 → vacuum_cost_limit 200, cost_delay 2ms (PG12+)"
+      ],
+      "nodes": {
+        "heap": "ok",
+        "dead": "warn",
+        "vm": "ok",
+        "vacuum": "warn",
+        "autovac": "warn",
+        "cost": "active",
+        "bloat": "warn",
+        "wrap": "idle"
+      },
+      "edges": {
+        "e-heap-dead": "ok",
+        "e-dead-vacuum": "warn",
+        "e-vacuum-vm": "ok",
+        "e-autovac-vacuum": "warn",
+        "e-autovac-cost": "active",
+        "e-vacuum-bloat": "warn",
+        "e-vacuum-wrap": "idle",
+        "e-wrap-vacuum": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-autovac-cost",
+          "count": 4,
+          "duration": 900,
+          "label": "200 cost → 2ms",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 16,
+        "bloat": 2.4,
+        "xid-age": 220,
+        "latency": 18
+      },
+      "highlights": [
+        "cost",
+        "vacuum"
+      ],
+      "callouts": [
+        {
+          "node": "cost",
+          "text": "200 cost마다 2ms",
+          "tone": "warn"
+        },
+        {
+          "node": "vacuum",
+          "text": "밀리면 dead가 다시 쌓인다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 7,
+      "title": "VACUUM은 줄이지 않는다 — VACUUM FULL과 pg_repack",
+      "shortTitle": "블로트 해소",
+      "subtitle": "VACUUM FULL = ACCESS EXCLUSIVE · pg_repack = 온라인",
+      "narrative": "파일을 줄이려면 재작성이 필요합니다. VACUUM FULL은 ACCESS EXCLUSIVE로 SELECT까지 막고 테이블 크기만큼 디스크를 더 씁니다. pg_repack은 로그 테이블과 트리거로 변경을 추적해 복사·적용한 뒤 스왑하므로 시작과 끝만 짧게 잠그고, 대신 PK와 2배의 여유 디스크가 필요합니다.",
+      "keyIdea": "블로트 해소는 재작성이다. VACUUM FULL은 전체 잠금, pg_repack은 PK·2배 디스크를 대가로 온라인.",
+      "learn": [
+        "VACUUM FULL: ACCESS EXCLUSIVE, SELECT까지 대기, 추가 디스크 ≈ 테이블 크기",
+        "pg_repack: 시작·끝만 ACCESS EXCLUSIVE, PK 또는 NOT NULL UNIQUE, 여유 디스크 약 2배"
+      ],
+      "nodes": {
+        "heap": "warn",
+        "dead": "warn",
+        "vm": "ok",
+        "vacuum": "ok",
+        "autovac": "ok",
+        "cost": "ok",
+        "bloat": "active",
+        "wrap": "idle"
+      },
+      "edges": {
+        "e-heap-dead": "warn",
+        "e-dead-vacuum": "ok",
+        "e-vacuum-vm": "ok",
+        "e-autovac-vacuum": "ok",
+        "e-autovac-cost": "idle",
+        "e-vacuum-bloat": "active",
+        "e-vacuum-wrap": "idle",
+        "e-wrap-vacuum": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-vacuum-bloat",
+          "count": 2,
+          "duration": 1000,
+          "label": "재작성 · OS 반환",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 28,
+        "bloat": 3.2,
+        "xid-age": 480,
+        "latency": 30
+      },
+      "highlights": [
+        "bloat",
+        "vacuum"
+      ],
+      "callouts": [
+        {
+          "node": "bloat",
+          "text": "FULL은 SELECT까지 막는다",
+          "tone": "warn"
+        },
+        {
+          "node": "vacuum",
+          "text": "pg_repack: PK + 2배 디스크",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 8,
+      "title": "freeze를 놓치면 21억에서 쓰기가 멈춘다",
+      "shortTitle": "XID Wraparound",
+      "subtitle": "age(relfrozenxid) > 200M → anti-wraparound 강제 VACUUM",
+      "narrative": "XID는 32비트라 20억 트랜잭션을 넘기면 과거 XID가 미래처럼 보입니다. age(relfrozenxid)가 2억을 넘으면 anti-wraparound VACUUM이 강제로 돌지만, 긴 트랜잭션·prepared transaction·replication slot이 오래된 xmin을 잡고 있으면 relfrozenxid가 전진하지 못합니다. 남은 트랜잭션이 4,000만이면 경고, 300만이면 새 쓰기가 거부됩니다.",
+      "keyIdea": "20억 트랜잭션마다 모든 테이블을 freeze해야 한다. xmin을 붙잡는 세션·슬롯이 있으면 VACUUM도 막힌다.",
+      "learn": [
+        "vacuum_freeze_min_age 50M · vacuum_freeze_table_age 150M · autovacuum_freeze_max_age 200M",
+        "남은 트랜잭션 40M이면 WARNING, 3M이면 ERROR — backend_xmin·prepared·slot을 먼저 없앤다"
+      ],
+      "nodes": {
+        "heap": "warn",
+        "dead": "warn",
+        "vm": "ok",
+        "vacuum": "active",
+        "autovac": "active",
+        "cost": "ok",
+        "bloat": "warn",
+        "wrap": "error"
+      },
+      "edges": {
+        "e-heap-dead": "warn",
+        "e-dead-vacuum": "active",
+        "e-vacuum-vm": "ok",
+        "e-autovac-vacuum": "active",
+        "e-autovac-cost": "ok",
+        "e-vacuum-bloat": "warn",
+        "e-vacuum-wrap": "active",
+        "e-wrap-vacuum": "error"
+      },
+      "packets": [
+        {
+          "edge": "e-vacuum-wrap",
+          "count": 2,
+          "duration": 900,
+          "label": "freeze",
+          "color": "ok"
+        },
+        {
+          "edge": "e-wrap-vacuum",
+          "count": 2,
+          "duration": 900,
+          "label": "강제 VACUUM",
+          "color": "error"
+        },
+        {
+          "edge": "e-autovac-vacuum",
+          "count": 1,
+          "duration": 700,
+          "label": "to prevent wraparound",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "dead-pct": 35,
+        "bloat": 3.8,
+        "xid-age": 2100,
+        "latency": 60
+      },
+      "highlights": [
+        "wrap",
+        "vacuum"
+      ],
+      "callouts": [
+        {
+          "node": "wrap",
+          "text": "age(relfrozenxid) 21억",
+          "tone": "error"
+        },
+        {
+          "node": "vacuum",
+          "text": "xmin 붙잡으면 전진 못 함",
+          "tone": "error"
+        }
+      ],
+      "dwell": 10000
+    }
+  ]
+}

@@ -198,6 +198,14 @@
           "level": "advanced",
           "minutes": 12,
           "path": "data/lessons/linux-socket-epoll-tuning.json"
+        },
+        {
+          "id": "postgres-vacuum-bloat-wraparound",
+          "title": "테이블이 3배로 커지는 이유 — VACUUM과 21억의 한도",
+          "subtitle": "dead tuple · HOT · Visibility Map · autovacuum 20% · Cost Delay · pg_repack · XID Wraparound",
+          "level": "advanced",
+          "minutes": 13,
+          "path": "data/lessons/postgres-vacuum-bloat-wraparound.json"
         }
       ]
     },

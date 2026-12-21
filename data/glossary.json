@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-21",
+  "updated": "2026-12-22",
   "terms": [
     {
       "term": "DNS",
@@ -8505,6 +8505,643 @@
         {
           "lessonId": "linux-socket-epoll-tuning",
           "step": 7
+        }
+      ]
+    },
+    {
+      "term": "dead tuple",
+      "aliases": [
+        "dead row",
+        "데드 튜플"
+      ],
+      "shortDef": "아무 스냅샷도 볼 수 없게 되어 VACUUM을 기다리는 옛 행 버전.",
+      "detail": "PostgreSQL의 UPDATE는 새 tuple(xmin=현재 XID)을 쓰고 옛 tuple에 xmax를 남기며 DELETE는 xmax만 찍는다. 커밋 뒤에도 옛 버전을 볼 스냅샷이 하나라도 있으면 지울 수 없고, 아무도 못 보게 된 tuple이 dead tuple이다. 공간은 VACUUM이 재사용 가능으로 표시할 때까지 페이지를 차지한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 1
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 2
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "HOT update",
+      "aliases": [
+        "HOT",
+        "heap-only tuple",
+        "HOT 업데이트"
+      ],
+      "shortDef": "인덱스 컬럼을 안 바꾸고 같은 페이지에 빈 공간이 있을 때 인덱스 항목 없이 새 버전을 넣는 UPDATE.",
+      "detail": "조건은 ① 인덱스가 참조하는 컬럼 불변(요약 인덱스 BRIN 예외) ② 옛 tuple이 있는 페이지에 여유 공간. 새 인덱스 항목이 필요 없고 아무도 못 보는 중간 버전은 SELECT 중에도 pruning된다. fillfactor 기본 100을 80~90으로 낮춰 HOT 비율을 올리고 pg_stat_user_tables.n_tup_hot_upd / n_tup_upd로 본다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 2
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "fillfactor",
+      "aliases": [
+        "fillfactor 100"
+      ],
+      "shortDef": "페이지를 채우는 비율. 기본 100이라 UPDATE가 많은 테이블은 새 버전이 다른 페이지로 간다.",
+      "detail": "heap 테이블 저장 파라미터이며 기본 100이다. UPDATE가 많은 테이블은 80~90으로 낮춰 같은 페이지에 여유를 남기면 HOT update 비율이 올라가고 인덱스 bloat와 vacuum 비용이 줄어든다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "일반 VACUUM",
+      "aliases": [
+        "vacuum",
+        "plain vacuum",
+        "플레인 vacuum"
+      ],
+      "shortDef": "dead tuple 공간을 재사용 가능으로 표시하고 Visibility Map을 세우는 유지보수. 파일을 OS에 돌려주지 않는다.",
+      "detail": "SHARE UPDATE EXCLUSIVE만 잡아 SELECT·INSERT·UPDATE·DELETE와 양립하고 ALTER TABLE·다른 VACUUM과 충돌한다. 공간은 재사용 가능으로 표시만 하며(끝 페이지가 완전히 빌 때 예외) 파일 크기는 거의 그대로다. 목적 4가지는 공간 회수·통계(ANALYZE)·Visibility Map 갱신·wraparound 방지(freeze)다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Visibility Map (VM)",
+      "aliases": [
+        "VM",
+        "visibility map",
+        "가시성 맵",
+        "pg_visibility"
+      ],
+      "shortDef": "heap 페이지당 2비트(all-visible·all-frozen)로 보이는 페이지와 frozen 페이지를 표시하는 fork.",
+      "detail": "<filenode>_vm 별도 fork에 heap 페이지마다 2비트를 둔다. all-visible이면 index-only scan이 heap을 읽지 않고 VACUUM이 그 페이지를 건너뛴다. all-frozen이면 anti-wraparound VACUUM도 스킵한다. 비트는 VACUUM만 세우고 페이지 쓰기 시 지워지며, 8KB VM 페이지 하나가 약 3.2만 heap 페이지(대략 heap의 1/32,000)를 대표한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "all-visible",
+      "aliases": [
+        "all visible",
+        "ALL_VISIBLE"
+      ],
+      "shortDef": "Visibility Map의 첫 비트. 그 페이지 tuple이 모든 트랜잭션에 보인다는 뜻.",
+      "detail": "이 비트가 서면 index-only scan이 heap fetch를 생략한다(EXPLAIN의 Heap Fetches 0). VACUUM도 그 페이지를 다음에 건너뛴다. VACUUM만 세우고 페이지에 쓰기가 일어나면 지워진다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "all-frozen",
+      "aliases": [
+        "all frozen",
+        "ALL_FROZEN"
+      ],
+      "shortDef": "Visibility Map의 둘째 비트. 그 페이지 tuple이 모두 frozen이라는 뜻.",
+      "detail": "이 비트가 서면 anti-wraparound VACUUM도 그 페이지를 다시 보지 않는다. all-visible 위에서만 세워진다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "index-only scan",
+      "aliases": [
+        "index only scan"
+      ],
+      "shortDef": "인덱스만으로 응답하고 Visibility Map의 all-visible 비트가 서 있으면 heap을 읽지 않는 스캔.",
+      "detail": "PostgreSQL 인덱스에는 tuple 가시성 정보가 없어 보통은 heap tuple을 확인한다. VM에서 페이지가 all-visible이면 heap fetch를 생략하고 EXPLAIN (ANALYZE)의 Heap Fetches로 확인한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "SHARE UPDATE EXCLUSIVE",
+      "aliases": [
+        "ShareUpdateExclusiveLock",
+        "SHARE UPDATE EXCLUSIVE 잠금"
+      ],
+      "shortDef": "일반 VACUUM·ANALYZE·CREATE INDEX CONCURRENTLY가 잡는 테이블 잠금. DML과 양립한다.",
+      "detail": "SHARE UPDATE EXCLUSIVE·SHARE·SHARE ROW EXCLUSIVE·EXCLUSIVE·ACCESS EXCLUSIVE와 충돌해 다른 DDL·다른 VACUUM을 막지만 SELECT·INSERT·UPDATE·DELETE는 막지 않는다. 이 잠금과 충돌하는 잠금을 기다리게 되면 autovacuum이 중단된다(anti-wraparound VACUUM 예외).",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "autovacuum",
+      "aliases": [
+        "auto vacuum",
+        "오토베큠"
+      ],
+      "shortDef": "VACUUM과 ANALYZE를 자동으로 실행하는 launcher와 worker 프로세스.",
+      "detail": "launcher는 autovacuum_naptime(기본 1분)마다 깨어나 DB마다 worker를 띄우고 동시 worker는 autovacuum_max_workers(기본 3)다. vacuum threshold = 50 + 0.2 × reltuples를 넘거나 age(relfrozenxid) > autovacuum_freeze_max_age면 실행한다. wraparound 방지 VACUUM은 autovacuum=off여도 강제로 뜬다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 5
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "autovacuum 임계치 공식",
+      "aliases": [
+        "autovacuum threshold",
+        "vacuum threshold",
+        "autovacuum 트리거"
+      ],
+      "shortDef": "vacuum threshold = 50 + 0.2 × reltuples. 큰 테이블은 scale_factor를 낮춘다.",
+      "detail": "1,000만 행이면 50 + 0.2×10,000,000 = 2,000,050개 dead tuple이 쌓여야 돈다. analyze는 50 + 0.1 × reltuples(1,000만 행 1,000,050), insert는 PG13+ 1,000 + 0.2 × reltuples다. 계수는 cumulative statistics system의 최종 일관 값이라 track_counts가 켜져 있어야 한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_vacuum_scale_factor",
+      "aliases": [
+        "vacuum_scale_factor",
+        "scale factor"
+      ],
+      "shortDef": "vacuum 트리거에 더하는 행 수(reltuples) 비율. 기본 0.2.",
+      "detail": "기본 0.2(20%)라 큰 테이블에서는 너무 늦게 돈다. ALTER TABLE ... SET (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 1000)처럼 테이블별로 낮추면 1,000만 행에서 201,000개로 약 10배 일찍 깨어난다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_vacuum_threshold",
+      "aliases": [
+        "vacuum_threshold"
+      ],
+      "shortDef": "vacuum 트리거의 최소 dead tuple 수. 기본 50.",
+      "detail": "vacuum threshold = autovacuum_vacuum_threshold + autovacuum_vacuum_scale_factor × reltuples다. 테이블별 저장 파라미터로 덮어쓸 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_analyze_threshold / scale_factor",
+      "aliases": [
+        "autovacuum_analyze_scale_factor",
+        "autovacuum_analyze_threshold",
+        "autoanalyze"
+      ],
+      "shortDef": "ANALYZE 트리거. 기본 50 + 0.1 × reltuples.",
+      "detail": "마지막 ANALYZE 뒤 inserted·updated·deleted tuple 수가 50 + 0.1 × reltuples를 넘으면 ANALYZE한다. 파티션 부모 테이블은 autovacuum이 ANALYZE하지 않으므로 수동으로 ANALYZE한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_vacuum_insert_threshold",
+      "aliases": [
+        "vacuum_insert_threshold",
+        "autovacuum_vacuum_insert_scale_factor"
+      ],
+      "shortDef": "insert만으로 VACUUM을 부르는 기준. PG13+ 기본 1,000.",
+      "detail": "insert threshold = autovacuum_vacuum_insert_threshold + autovacuum_vacuum_insert_scale_factor(기본 0.2) × reltuples다. -1이면 insert 기준으로는 VACUUM하지 않는다. insert만 있는 테이블도 페이지를 all-visible·frozen으로 만들어 후속 vacuum을 줄일 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_naptime",
+      "aliases": [
+        "naptime"
+      ],
+      "shortDef": "autovacuum launcher가 깨어나는 최소 간격. 기본 1분(60초).",
+      "detail": "매 라운드에 데이터베이스를 돌며 필요한 VACUUM·ANALYZE를 지시한다. DB가 N개면 worker가 대략 naptime/N마다 하나씩 뜬다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_max_workers",
+      "aliases": [
+        "max_workers"
+      ],
+      "shortDef": "동시에 도는 autovacuum worker의 최대 수. 기본 3.",
+      "detail": "launcher는 따로 있고 이 수에 포함되지 않는다. 서버 시작 시에만 바꿀 수 있고 max_connections 제한에도 들어가지 않는다. 큰 테이블 여럿이 동시에 걸리면 worker가 묶여 다른 테이블이 굶는다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "비용 기반 지연 (Cost-based Vacuum Delay)",
+      "aliases": [
+        "cost-based vacuum delay",
+        "vacuum cost delay"
+      ],
+      "shortDef": "VACUUM이 페이지 비용을 적립해 한도에 닿을 때마다 잠깐 쉬어 I/O를 조절하는 기능.",
+      "detail": "page_hit 1·page_miss 2·page_dirty 20을 적립하고 vacuum_cost_limit 200에 닿을 때마다 vacuum_cost_delay만큼 잠든다. 수동 VACUUM의 vacuum_cost_delay 기본은 0(비활성)이고 autovacuum은 autovacuum_vacuum_cost_delay 2ms(PG12+ 기본, 이전 20ms)다. 실제 지연은 누적 보정으로 delay의 최대 4배까지 늘어난다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_vacuum_cost_limit / vacuum_cost_limit",
+      "aliases": [
+        "vacuum_cost_limit",
+        "autovacuum_vacuum_cost_limit",
+        "cost limit"
+      ],
+      "shortDef": "VACUUM이 잠들기 전까지 적립하는 비용 한도. 기본 200.",
+      "detail": "autovacuum_vacuum_cost_limit 기본 -1이면 vacuum_cost_limit(200)을 사용한다. 여러 worker가 돌면 한도가 비례 분배되어 합계가 이 값을 넘지 않는다. 테이블별로 지정한 worker는 분배에서 제외된다. dirty page 기준 200/20 = 10페이지마다 2ms 쉬므로 초당 약 5,000페이지(8KB → 약 40MB/s) 상한이 된다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_vacuum_cost_delay",
+      "aliases": [
+        "vacuum_cost_delay",
+        "cost delay"
+      ],
+      "shortDef": "autovacuum이 비용 한도에 닿았을 때 쉬는 시간. 기본 2ms.",
+      "detail": "PG12부터 기본이 20ms에서 2ms로 줄었다. 이 값을 20ms로 키우면 같은 한도에서 10배 느려져 큰 테이블의 VACUUM이 밀린다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "log_autovacuum_min_duration",
+      "aliases": [
+        "log_autovacuum"
+      ],
+      "shortDef": "이보다 오래 걸린 autovacuum을 로그로 남기는 기준. 기본 -1(끔).",
+      "detail": "0이나 250ms처럼 설정하면 오래 도는 autovacuum과 통계(relfrozenxid 전진, 새로 freeze한 페이지)가 서버 로그에 남는다. ALTER SYSTEM SET 후 pg_reload_conf()로 반영한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "pg_stat_progress_vacuum",
+      "aliases": [
+        "progress vacuum"
+      ],
+      "shortDef": "지금 도는 VACUUM·autovacuum의 단계와 처리한 페이지를 보여 주는 뷰.",
+      "detail": "phase, heap_blks_total, heap_blks_scanned, heap_blks_vacuumed 등을 본다. autovacuum이 오래 도는데 끝나지 않을 때 어느 단계인지 확인한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "블로트 (Bloat)",
+      "aliases": [
+        "bloat",
+        "테이블 블로트"
+      ],
+      "shortDef": "살아 있는 데이터보다 테이블·인덱스 파일이 커진 상태.",
+      "detail": "dead tuple·재사용하지 못한 페이지 조각·line pointer·비HOT update가 만든 인덱스 항목이 섞여 생긴다. n_dead_tup·last_autovacuum·pgstattuple로 보고, 원인은 큰 테이블의 0.2 임계치·오래된 스냅샷·충돌 DDL의 autovacuum 중단·큰 cost delay·max_workers 3·autovacuum/track_counts 꺼짐이다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 6
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "pgstattuple",
+      "aliases": [
+        "pgstattuple_approx"
+      ],
+      "shortDef": "테이블의 실제 tuple·dead tuple·free 공간 비율을 알려 주는 확장.",
+      "detail": "pgstattuple(regclass)가 tuple_percent, dead_tuple_percent, free_percent를 돌려준다. pgstattuple_approx는 Visibility Map을 이용해 더 빠르게 어림한다. pg_total_relation_size와 함께 본다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "VACUUM FULL",
+      "aliases": [
+        "vacuum full"
+      ],
+      "shortDef": "테이블 전체를 새 파일로 재작성해 공간을 OS에 돌려주는 VACUUM. ACCESS EXCLUSIVE로 SELECT까지 막는다.",
+      "detail": "작업 내내 ACCESS EXCLUSIVE 잠금을 잡고, 완료까지 옛 사본과 새 사본이 함께 있어 테이블 크기만큼 추가 디스크가 든다. 인덱스도 새로 만든다. autovacuum은 절대 VACUUM FULL을 하지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "pg_repack",
+      "aliases": [
+        "repack",
+        "pg_repack --table"
+      ],
+      "shortDef": "짧은 잠금만으로 테이블을 온라인 재작성하는 PostgreSQL 확장.",
+      "detail": "로그 테이블과 트리거로 INSERT·UPDATE·DELETE를 기록하고 새 테이블 복사·인덱스 생성·로그 적용 뒤 카탈로그에서 스왑한다. 시작·끝만 짧게 ACCESS EXCLUSIVE를 잡고 그 사이는 SHARE UPDATE EXCLUSIVE라 DML은 되고 DDL은 안 된다. PK 또는 NOT NULL UNIQUE 인덱스가 필요하고 여유 디스크가 테이블+인덱스의 약 2배 든다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "CLUSTER",
+      "aliases": [
+        "cluster"
+      ],
+      "shortDef": "지정한 인덱스 순서대로 테이블을 물리 재정렬하는 명령. ACCESS EXCLUSIVE 잠금.",
+      "detail": "VACUUM FULL처럼 테이블 전체를 다시 쓴다. 테이블 전체 잠금이 들고 정렬 기준 인덱스가 필요하다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "REINDEX CONCURRENTLY",
+      "aliases": [
+        "reindex concurrently"
+      ],
+      "shortDef": "인덱스를 테이블 잠금 없이 온라인으로 다시 만드는 명령.",
+      "detail": "인덱스 bloat만 부풀었을 때 쓴다. 일반 REINDEX는 ACCESS EXCLUSIVE를 잡는다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Transaction ID Wraparound",
+      "aliases": [
+        "wraparound",
+        "XID wraparound",
+        "트랜잭션 ID 랩어라운드"
+      ],
+      "shortDef": "32비트 XID가 한 바퀴 돌아 과거 XID가 미래처럼 보여 데이터가 안 보이게 되는 현상.",
+      "detail": "XID는 modulo 2^32로 비교해 약 20억은 과거·20억은 미래로 해석된다. tuple이 20억 트랜잭션을 넘기면 그 XID가 미래처럼 보여 안 보이므로 모든 테이블이 20억 트랜잭션마다 한 번 freeze돼야 한다. 남은 트랜잭션(2,147,483,647 − age(datfrozenxid))이 4,000만이면 WARNING, 300만이면 ERROR로 새 XID 할당(새 쓰기)이 거부되고 읽기 전용과 VACUUM은 계속된다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 7
+        },
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "freeze (FrozenTransactionId)",
+      "aliases": [
+        "FrozenTransactionId",
+        "프리즈",
+        "frozen"
+      ],
+      "shortDef": "VACUUM이 오래된 tuple을 항상 과거로 취급하도록 표시해 wraparound와 무관하게 만드는 것.",
+      "detail": "PostgreSQL은 특별한 FrozenTransactionId를 예약해 어떤 정상 XID보다 오래됐다고 본다. 최신 버전은 원래 xmin을 남기고 flag bit를 세우며, 9.4 이전에서 업그레이드한 DB에는 xmin=2인 행이 있을 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "vacuum_freeze_min_age",
+      "aliases": [
+        "freeze_min_age"
+      ],
+      "shortDef": "VACUUM이 tuple을 freeze하는 기준 나이. 기본 50,000,000 트랜잭션.",
+      "detail": "스캔한 tuple의 XID가 이보다 오래되면 freeze한다. 최대 10억까지 설정 가능하지만 유효값은 autovacuum_freeze_max_age의 절반으로 조용히 제한된다. 낮추면 freeze 일이 늘지만 다음 강제 VACUUM까지의 여유가 커진다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "vacuum_freeze_table_age",
+      "aliases": [
+        "freeze_table_age"
+      ],
+      "shortDef": "age(relfrozenxid)가 이 값을 넘으면 aggressive VACUUM을 하는 기준. 기본 150,000,000.",
+      "detail": "aggressive VACUUM은 수정된 페이지뿐 아니라 all-frozen이 아닌 모든 페이지를 스캔해 freeze하고 relfrozenxid를 전진시킨다. 유효 상한은 0.95 × autovacuum_freeze_max_age(기본 190,000,000)이고 0이면 항상 aggressive다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "autovacuum_freeze_max_age",
+      "aliases": [
+        "freeze_max_age"
+      ],
+      "shortDef": "age(relfrozenxid)가 이 값을 넘으면 anti-wraparound VACUUM을 강제하는 기준. 기본 200,000,000.",
+      "detail": "autovacuum=off여도 강제로 뜨고, pg_stat_activity.query가 (to prevent wraparound)로 끝나며 충돌 잠금으로 자동 중단되지 않는다. 최대 20억, 서버 시작 시에만 변경하고 테이블별로는 낮추기만 가능하다. 2억이면 pg_xact가 약 50MB, 최대 20억이면 약 0.5GB다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "relfrozenxid / datfrozenxid",
+      "aliases": [
+        "relfrozenxid",
+        "datfrozenxid",
+        "age(datfrozenxid)"
+      ],
+      "shortDef": "테이블·DB에서 가장 오래된 unfrozen XID. age()로 wraparound까지 남은 트랜잭션을 잰다.",
+      "detail": "pg_class.relfrozenxid는 마지막으로 relfrozenxid를 전진시킨 VACUUM 뒤 남은 가장 오래된 unfrozen XID이고, pg_database.datfrozenxid는 DB 안 테이블 relfrozenxid의 최솟값이다. age(datfrozenxid)와 2,147,483,647 − age(datfrozenxid)를 본다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "xmin horizon (backend_xmin)",
+      "aliases": [
+        "backend_xmin",
+        "xmin horizon",
+        "oldest xmin"
+      ],
+      "shortDef": "가장 오래된 스냅샷의 XID. VACUUM은 그 뒤의 tuple만 정리·freeze할 수 있다.",
+      "detail": "긴 트랜잭션·idle in transaction(pg_stat_activity.backend_xmin), prepared transaction(pg_prepared_xacts), replication slot(pg_replication_slots.xmin·catalog_xmin)이 오래된 xmin을 붙잡으면 anti-wraparound VACUUM이 돌아도 relfrozenxid가 전진하지 못한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "pg_xact",
+      "aliases": [
+        "pg_xact",
+        "pg_commit_ts"
+      ],
+      "shortDef": "트랜잭션 커밋 상태를 저장하는 디렉터리. 트랜잭션당 2비트.",
+      "detail": "autovacuum_freeze_max_age 2억이면 약 50MB, 최대 20억이면 약 0.5GB가 된다. track_commit_timestamp를 켜면 pg_commit_ts가 각각 약 2GB/20GB가 된다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "multixact wraparound",
+      "aliases": [
+        "multixact",
+        "multixact freeze",
+        "autovacuum_multixact_freeze_max_age"
+      ],
+      "shortDef": "행 잠금용 multixact ID의 32비트 wraparound. autovacuum_multixact_freeze_max_age 기본 400,000,000.",
+      "detail": "XID와 같은 40M 경고·3M 중단 구조지만 멈추는 건 multixact가 필요한 행 잠금 계열 쓰기 일부뿐이다. pg_multixact members가 약 10GB를 넘으면 aggressive vacuum이 더 자주 돈다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-vacuum-bloat-wraparound",
+          "step": 8
         }
       ]
     }
