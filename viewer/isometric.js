@@ -306,6 +306,16 @@ const storyboards={
   ["cost autovac vacuum / bloat","비용 200마다 2ms — 조이면 vacuum이 밀린다"],
   ["vacuum bloat","VACUUM FULL은 ACCESS EXCLUSIVE, pg_repack은 온라인"],
   ["vacuum wrap / bloat","freeze를 놓치면 21억에서 쓰기가 멈춘다"]
+ ]},
+ "innodb-buffer-redo-doublewrite":{accent:"#9cc8ff",shots:[
+  ["buf data","16KB 페이지를 Buffer Pool에 — 기본 128MB"],
+  ["lru buf / data","풀 스캔은 old 37% 머리 · 1000ms 안엔 young 아님"],
+  ["cbuf buf / lru","Change Buffer 8.0 all → 8.4 none · AHI ON → OFF"],
+  ["logbuf buf / redo","커밋 → log buffer → redo fsync · flush=1 · sync_binlog=1"],
+  ["redo cleaner / dblwr","redo 100MB가 차면 checkpoint가 dirty를 내린다"],
+  ["dblwr cleaner / data","doublewrite 먼저 → 데이터 파일 · torn page 사본"],
+  ["undo buf / dblwr","UPDATE는 제자리 수정, 옛 값은 undo에 · Read View"],
+  ["undo buf / data","긴 트랜잭션이 Read View를 붙잡으면 HLL ↑ · purge 지연"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1403,6 +1413,78 @@ function artPgWrap(c) {
   s += '<path d="M-6 -40 h12 M-6 -36 h12" ' + sr(c, .7, 1.4) + "/>";
   return s;
 }
+/* InnoDB buffer pool: 16KB page cards inside a memory pool plate */
+function artInnoBuf(c) {
+  const w = 32, d = 12, h = 6, y = BASE - d - h;
+  let s = ground(c, 32, 8) + bx(w, d, y, h, { top: "url(#isoDeep)" });
+  for (let i = -3; i <= 3; i++) s += topLine(w, d, y, i * 8.5, "#cfe4ff", .16, 3);
+  [[-19, 7], [-6, 10], [7, 7], [19, 10]].forEach(function (b, i) {
+    s += cubeAt(b[0], y, 5, 3.5, b[1], { top: i === 1 ? "url(#isoPlate)" : "url(#isoTop)" });
+    s += led(b[0], y - 3.5 - b[1] - 3, i === 1 ? "#8197b1" : c, 1.1);
+  });
+  return s;
+}
+/* Midpoint LRU: a bar with the 3/8 old segment and a midpoint arrow */
+function artInnoLru(c) {
+  let s = ground(c, 30, 9) + bxg(28, 10, 6, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M-26 -18 H26" ' + sr("#cfe4ff", .35, 1.2) + "/>";
+  [-22, -15, -8, -1].forEach(function (x) { s += cubeAt(x, -12, 3, 2.2, 4, { top: "url(#isoTop)" }); });
+  [6, 13, 20].forEach(function (x, i) { s += cubeAt(x, -12, 3, 2.2, 4, { top: i === 0 ? "url(#isoPlate)" : "url(#isoDeep)" }); });
+  s += '<path d="M2 -46 V-24 M-3 -30 L2 -24 L7 -30" ' + sr(c, .95, 2.2) + "/>";
+  s += led(2, -46, c, 1.2);
+  return s;
+}
+/* Change Buffer: secondary-index deltas waiting to be merged */
+function artInnoCbuf(c) {
+  let s = ground(c, 28, 9) + bxg(22, 11, 6, BASE, { top: "url(#isoDeep)" });
+  [[-9, -18], [4, -24], [-3, -38]].forEach(function (b, i) {
+    s += cubeAt(b[0], b[1], 7, 4, 4, { top: i === 1 ? "url(#isoPlate)" : "url(#isoTop)" });
+    s += led(b[0] + 2, b[1] - 4 - 4 - 3, i === 1 ? "#8197b1" : c, 1.1);
+  });
+  s += '<path d="M22 -44 H9 M15 -48 L9 -44 L15 -40" ' + sr(c, .85, 2.0) + "/>";
+  return s;
+}
+/* Log Buffer: redo records waiting to be written to the log files */
+function artInnoLogbuf(c) {
+  let s = ground(c, 28, 9) + bxg(22, 11, 6, BASE, { top: "url(#isoDeep)" });
+  [[-12, 4], [-4, 8], [4, 6], [12, 9]].forEach(function (b, i) {
+    s += cubeAt(b[0], -12, 2.6, 2.6, b[1] + 3, { top: i === 2 ? "url(#isoPlate)" : "url(#isoTop)" });
+  });
+  s += '<path d="M-22 -44 H22" ' + sr(c, .45, 1.3) + "/>";
+  for (let i = -3; i <= 3; i++) s += led(i * 6.5, -44, c, 1.0);
+  return s;
+}
+/* Redo Log: an LSN cylinder with checkpoint ticks */
+function artInnoRedo(c) {
+  const rx = 17, ry = 8, h = 24, y = -48;
+  let s = ground(c, 26, 9) + bxg(20, 10, 6, BASE, { top: "url(#isoDeep)" });
+  s += '<path d="M' + (-rx) + " " + y + " L" + (-rx) + " " + (y + h) + " A" + rx + " " + ry + " 0 0 0 " + rx + " " + (y + h) + " L" + rx + " " + y + ' Z" fill="url(#isoLeft)" ' + st(AC.edge, .45) + "/>";
+  s += '<ellipse cx="0" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="url(#isoTop)" ' + st(AC.edge, .55) + "/>";
+  s += '<ellipse cx="0" cy="' + y + '" rx="' + (rx - 5) + '" ry="' + (ry - 2) + '" ' + sr(c, .6, 1.3) + "/>";
+  for (let i = -2; i <= 2; i++) s += led(i * 6.2, y + h - 6 - Math.abs(i) * 0.4, c, 1.0);
+  s += '<path d="M22 -62 V-32 M18 -38 L22 -32 L26 -38" ' + sr(c, .9, 2.0) + "/>";
+  return s;
+}
+/* Undo Log: old-version cards stacked behind the current row with a back arrow */
+function artInnoUndo(c) {
+  let s = ground(c, 28, 9) + bxg(22, 11, 6, BASE, { top: "url(#isoDeep)" });
+  [[-2, -14], [-6, -22], [-10, -30]].forEach(function (b, i) {
+    s += cubeAt(b[0], b[1], 8, 4, 4, { top: i === 2 ? "url(#isoPlate)" : "url(#isoTop)" });
+  });
+  s += '<path d="M15 -48 A14 14 0 1 0 15 -22" ' + sr(c, .9, 2.2) + "/>";
+  s += '<path d="M15 -48 l6 -5 M15 -48 l-7 -3" ' + sr(c, .9, 2.0) + "/>";
+  s += led(-8, -44, c, 1.2);
+  return s;
+}
+/* Doublewrite: the page copy and the data page as two staggered plates */
+function artInnoDblwr(c) {
+  let s = ground(c, 30, 9) + bxg(22, 11, 6, BASE, { top: "url(#isoDeep)" });
+  s += cubeAt(-11, -12, 8, 4, 5, { top: "url(#isoPlate)" });
+  s += cubeAt(9, -18, 8, 4, 5, { top: "url(#isoTop)" });
+  s += '<path d="M2 -48 V-32 M-2 -37 L2 -31 L6 -37" ' + sr(c, .85, 2.0) + "/>";
+  s += led(9, -46, c, 1.2);
+  return s;
+}
 
 const ART = {
   treePages:artTreePages, bloom:artBloom, sortedFiles:artSortedFiles, memory:artMemory,
@@ -1411,6 +1493,7 @@ const ART = {
   eventStore:artEventStore, readModel:artReadModel,
   synQueue:artSynQueue, acceptQueue:artAcceptQueue, epollSet:artEpollSet, eventLoop:artEventLoop, timeWait:artTimeWait,
   pgHeap:artPgHeap, pgDead:artPgDead, pgVisMap:artPgVisMap, pgCost:artPgCost, pgBloat:artPgBloat, pgWrap:artPgWrap,
+  innoBuf:artInnoBuf, innoLru:artInnoLru, innoCbuf:artInnoCbuf, innoLogbuf:artInnoLogbuf, innoRedo:artInnoRedo, innoUndo:artInnoUndo, innoDblwr:artInnoDblwr,
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
@@ -1486,7 +1569,8 @@ const ART_OVERRIDE = {
  "worker-queue-dlq-backoff":{"api":"server","queue":"queue","worker":"worker","db":"database","retry":"refresh","dlq":"deadLetter","mon":"bell"},
  "event-sourcing-cqrs":{"cmd":"server","store":"eventStore","proj":"worker","view":"readModel","query":"gateway","snap":"snapshot","replay":"refresh"},
  "linux-socket-epoll-tuning":{"client":"user","synq":"synQueue","acceptq":"acceptQueue","boss":"server","epoll":"epollSet","worker":"eventLoop","tw":"timeWait","mon":"monitor"},
- "postgres-vacuum-bloat-wraparound":{"heap":"pgHeap","dead":"pgDead","vm":"pgVisMap","vacuum":"refresh","autovac":"bell","cost":"pgCost","bloat":"pgBloat","wrap":"pgWrap"}
+ "postgres-vacuum-bloat-wraparound":{"heap":"pgHeap","dead":"pgDead","vm":"pgVisMap","vacuum":"refresh","autovac":"bell","cost":"pgCost","bloat":"pgBloat","wrap":"pgWrap"},
+ "innodb-buffer-redo-doublewrite":{"buf":"innoBuf","lru":"innoLru","cbuf":"innoCbuf","cleaner":"refresh","redo":"innoRedo","logbuf":"innoLogbuf","undo":"innoUndo","dblwr":"innoDblwr","data":"database"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];
@@ -1697,11 +1781,11 @@ function node3(id, c, icon, custom, lessonId, state) {
 // Object materials describe roles. The platform and packets carry the live step state.
 const finishes = [
   ["#8dbbe7","server replica cluster infra container registry monitor console clock"],
-  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel pgHeap pgDead pgVisMap"],
-  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue pgBloat"],
+  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel pgHeap pgDead pgVisMap innoBuf innoRedo"],
+  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue pgBloat innoCbuf innoLogbuf"],
   ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter epollSet eventLoop pgCost"],
-  ["#f1ae8d","lock shield sealed breaker custodian deadLetter pgWrap"],
-  ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar timeWait"]
+  ["#f1ae8d","lock shield sealed breaker custodian deadLetter pgWrap innoUndo innoDblwr"],
+  ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar timeWait innoLru"]
 ];
 const finishOf = new Map(finishes.flatMap(([, kinds],i)=>kinds.split(" ").map(kind=>[kind,i])));
 function installMapModels(defs) {

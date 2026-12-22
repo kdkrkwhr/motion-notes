@@ -206,6 +206,14 @@
           "level": "advanced",
           "minutes": 13,
           "path": "data/lessons/postgres-vacuum-bloat-wraparound.json"
+        },
+        {
+          "id": "innodb-buffer-redo-doublewrite",
+          "title": "InnoDB는 커밋을 어디에 적는가 — Buffer Pool · Redo/Undo · Doublewrite",
+          "subtitle": "16KB 페이지 · Midpoint LRU 37%/1000ms · Change Buffer · Redo 100MB · Undo 1GB · Doublewrite",
+          "level": "advanced",
+          "minutes": 13,
+          "path": "data/lessons/innodb-buffer-redo-doublewrite.json"
         }
       ]
     },

@@ -1,8 +1,28 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~40일차",
-  "updated": "2026-12-22",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~41일차",
+  "updated": "2026-12-23",
   "reports": [
+    {
+      "day": 41,
+      "date": "2026-12-23",
+      "title": "MySQL InnoDB 내부 구조 · Buffer Pool·Redo/Undo·Doublewrite — 16KB 페이지·LRU Midpoint·LSN·History list length",
+      "subtitle": "innodb_buffer_pool_size 128MB·innodb_page_size 16KB·innodb_old_blocks_pct 37·innodb_old_blocks_time 1000ms·innodb_change_buffering 8.0 all/8.4 none·innodb_adaptive_hash_index 8.0 ON/8.4 OFF·innodb_redo_log_capacity 100MB·innodb_log_buffer_size 8.0 16MB/8.4 64MB·innodb_flush_log_at_trx_commit 1·sync_binlog 1·innodb_max_undo_log_size 1GB·innodb_undo_log_truncate ON·innodb_rollback_segments 128·History list length·innodb_doublewrite ON·#ib_16384_0.dblwr·#ib_16384_1.dblwr",
+      "topic": "MySQL InnoDB 내부 구조: Buffer Pool · Redo/Undo Log · Doublewrite Buffer (Crash Recovery · LRU Midpoint · Flushing)",
+      "summary": [
+        "InnoDB는 16KB 페이지(innodb_page_size 16384) 단위로 Buffer Pool(innodb_buffer_pool_size 기본 128MB=134,217,728, chunk 128MB, 전용 서버는 물리 RAM의 최대 80%)에 올려 읽고, LRU는 midpoint 삽입이라 새 페이지가 old 서브리스트(innodb_old_blocks_pct 기본 37=3/8, new 5/8) 머리에 들어가 innodb_old_blocks_time 기본 1000ms가 지나야 young으로 승격됨(0이면 첫 접근에 바로 young) — 풀 스캔 오염 방지 / Change Buffer는 pool에 없는 non-unique 보조 인덱스 페이지의 변경을 버퍼링해 페이지가 올라올 때 merge(innodb_change_buffering 8.0 기본 all → 8.4.0 기본 none, innodb_change_buffer_max_size 25%·최대 50, unique·descending 인덱스 불가, 메모리는 buffer pool 일부·디스크는 system tablespace), Adaptive Hash Index는 8.0 기본 ON → 8.4 기본 OFF",
+        "flush는 dirty 페이지 비율이 innodb_max_dirty_pages_pct 90·lwm 10에서 preflush, innodb_adaptive_flushing 기본 ON·innodb_adaptive_flushing_lwm 10%(redo 사용률)에서 adaptive flushing — innodb_io_capacity 8.0 200→8.4 10000·io_capacity_max 2×(8.0 min(2×,2000)), innodb_lru_scan_depth 1024, innodb_page_cleaners 8.0 4→8.4=buffer_pool_instances, innodb_flush_method 8.0 fsync→8.4 O_DIRECT(지원 시)",
+        "Redo Log는 물리 페이지 변경 레코드를 LSN 순으로 append하는 WAL — innodb_redo_log_capacity 8.0.30+ 기본 100MB(104,857,600, 최소 8MB·최대 512GiB, 런타임 변경, #innodb_redo/#ib_redoN 32개 파일 각 capacity/32, spare는 _tmp), 이전 innodb_log_file_size 48MB(50,331,648)×innodb_log_files_in_group 2가 8.0.30 deprecated, innodb_log_buffer_size 8.0 16MB→8.4 64MB, innodb_flush_log_at_trx_commit 1(기본, 커밋마다 write+fsync)·2(커밋마다 write·fsync 1초마다, OS/전원 장애 시 ~1초 유실)·0(1초마다 write+fsync), innodb_flush_log_at_timeout 1초(1~2700), sync_binlog 기본 1, binlog와 redo 2PC(XID) — 크래시 시 checkpoint LSN부터 redo replay·찢긴 페이지는 doublewrite 사본·미커밋은 undo로 롤백·prepared XA는 binlog XID로 커밋/롤백, checkpoint LSN은 해당 redo 파일 헤더에 저장·전진하면 오래된 redo truncate",
+        "Undo Log는 롤백용이자 MVCC Read View용 이전 버전(undo tablespace 2개 undo_001·undo_002, innodb_rollback_segments 128, 16KB 페이지면 rseg당 undo slot 1024, 트랜잭션당 최대 4 undo log), RR은 첫 consistent read에서 Read View 생성·RC는 문장마다 / purge는 history list를 trx 번호 오름차순으로 처리해 undo 페이지를 버림(긴 트랜잭션 하나가 전체 purge를 막음), HLL=SHOW ENGINE INNODB STATUS TRANSACTIONS의 History list length=INNODB_METRICS.trx_rseg_history_len(autocommit=0 SELECT·--single-transaction mysqldump가 원인), innodb_purge_threads 8.4는 논리 CPU≤16이면 1 아니면 4(8.0 4), innodb_purge_batch_size 300, innodb_max_purge_lag 0(제한 없음)·초과 시 지연 (purge_lag/max_purge_lag−0.9995)×10000µs·innodb_max_purge_lag_delay 상한, innodb_max_undo_log_size 1GB(1,073,741,824, 최소 10MB)·innodb_undo_log_truncate ON → 순환 선택·rseg 비활성·purge·16MB로 truncate·재활성(undo tablespace 2개 필요), innodb_purge_rseg_truncate_frequency 128",
+        "Doublewrite는 dirty page를 데이터 파일 제자리에 쓰기 전 doublewrite 영역에 순차 묶음으로 먼저 쓰고 fsync 1번 — OS/디스크 512B~4KB 블록 vs 16KB 페이지라 정전 시 torn page가 생겨 redo만으로 못 고치므로 사본으로 교체, innodb_doublewrite 기본 ON(ON=DETECT_AND_RECOVER·DETECT_ONLY는 메타만 탐지 .bdblwr·ON↔OFF 동적 불가), 8.0.20+ 별도 파일 #ib_16384_0.dblwr·#ib_16384_1.dblwr(buffer pool instance당 flush list용·LRU list용 2개, innodb_doublewrite_files 2·최대 2×instances·LRU 파일에 single page flush 슬롯 512개)·innodb_doublewrite_dir 기본 데이터 디렉터리"
+      ],
+      "questions": [
+        "MySQL InnoDB에서 커밋은 끝났는데 데이터 파일은 아직 안 바뀌었을 수 있습니다. Buffer Pool, Redo Log, Undo Log, Doublewrite가 정전 복구에서 각각 무슨 역할을 하는지, innodb_flush_log_at_trx_commit 1/2/0 차이와 함께 설명해 보세요.",
+        "MySQL에서 긴 트랜잭션 하나가 오래 돌고 나면 undo tablespace가 수 GB로 커지고 purge가 밀립니다. History List Length, Read View, undo truncate를 기준으로 원인과 대응을 설명해 보세요."
+      ],
+      "html": "reports/day-41.html",
+      "lessonId": "innodb-buffer-redo-doublewrite"
+    },
     {
       "day": 40,
       "date": "2026-12-22",
