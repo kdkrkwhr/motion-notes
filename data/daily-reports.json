@@ -1,8 +1,26 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~41일차",
-  "updated": "2026-12-23",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~42일차",
+  "updated": "2026-12-24",
   "reports": [
+    {
+      "day": 42,
+      "date": "2026-12-24",
+      "title": "PostgreSQL 조인 알고리즘과 큰 IN 절 최적화 · Nested Loop·Hash Join·Merge Join — work_mem 4MB × 2.0 = 8MB·Batches·9개↑ 해시 SAOP",
+      "subtitle": "work_mem 4MB × hash_mem_multiplier 2.0 = 8MB·Batches 4 → temp spill·enable_nestloop/hashjoin/mergejoin/memoize on·join_collapse_limit 8·geqo_threshold 12·Hash Semi/Anti Join·NOT IN + NULL = 0행·PG19 NOT IN Anti Join·BitmapOr·UNION·ScalarArrayOpExpr·MIN_ARRAY_SIZE_FOR_HASHED_SAOP 9·PG14 IN 해시·PG15 NOT IN 해시·PG18 IN (VALUES) = ANY·estimate_array_length 10·unnest 함수 스캔 1000행·operator does not exist: integer = text",
+      "topic": "PostgreSQL 조인 알고리즘과 큰 IN 절 최적화 (Nested Loop · Hash Join · Merge Join · work_mem · IN (VALUES ...) vs ANY)",
+      "summary": [
+        "Nested Loop는 outer 행마다 inner를 탐색(EXPLAIN inner의 loops=outer 행 수, actual rows·time은 1회 평균이라 ×loops; outer가 100만 행이면 inner 인덱스도 100만 번, inner 인덱스가 없으면 N×M; enable_memoize PG14+ 기본 on). Hash Join은 작은 쪽(inner)을 Hash Cond 키로 Build → 큰 쪽(outer)을 한 번 훑어 Probe, 해시 가능한 등호(=) 조건만 — 해시 한도 = work_mem(기본 4MB, 최소 64kB, 쿼리 전체가 아니라 연산/노드 하나의 상한·병렬 워커마다 따로, max_parallel_workers_per_gather 기본 2) × hash_mem_multiplier(PG13 도입 기본 1.0 → PG15부터 기본 2.0, 범위 1.0~1000.0 → PG15+ 4MB×2.0=8MB, PG13~14는 4MB; Parallel Hash는 워커+1 배수 예산 합산), 초과하면 배치 수를 2배씩 늘려 배치 0만 메모리·나머지는 temp 임시 파일 — EXPLAIN ANALYZE Hash 노드 Buckets: 131072 Batches: 1 Memory Usage: 5614kB, Batches 2 이상이면 spill(실행 중 늘면 Batches: 4 (originally 1)). Merge Join은 조인 키로 정렬된 두 입력을 투 포인터로 병합, btree 연산자 패밀리 연산자(=·<·<= 등) 조건, Index Scan이 순서를 주면 Sort 생략 아니면 Sort(work_mem 초과 시 Sort Method: external merge Disk: NkB; quicksort·top-N heapsort·external sort), 해시 테이블 없음",
+        "enable_nestloop·enable_hashjoin·enable_mergejoin·enable_memoize 기본 on(off는 금지가 아닌 비용 페널티, 그래도 고르면 Disabled: true), join_collapse_limit 8(=from_collapse_limit), geqo_threshold 12, 비용 기준 seq_page_cost 1.0·random_page_cost 4.0·cpu_tuple_cost 0.01·cpu_index_tuple_cost 0.005·cpu_operator_cost 0.0025, default_statistics_target 100 / Semi·Anti: IN(subquery)·EXISTS → Hash/Nested Loop Semi Join(첫 일치에서 멈추고 왼쪽 행 중복 없음), NOT EXISTS → Hash Anti Join. sublink pull-up은 WHERE 최상위 AND를 따라 내려가며만 동작(prepjointree.c \"Stop if not an AND\")이라 OR 안 서브쿼리는 SubPlan(상관 없으면 hashed SubPlan)으로 남고 인덱스도 못 탐 → OR 양쪽이 각각 인덱스 조건일 때만 BitmapOr, 서브쿼리는 BitmapOr 대상 아님 → UNION으로 분리. NOT IN은 서브쿼리·컬럼에 NULL이 하나라도 있으면 0행 → NOT EXISTS로. PG18 이하 NOT IN(subquery)은 ALL_SUBLINK라 hashed SubPlan, PG19(2026-11)는 양쪽이 NOT NULL로 증명(스키마 NOT NULL 선언, CHECK만으론 안 됨)될 때만 Anti Join 변환 + 유일 inner면 Memoize",
+        "큰 IN: col IN (상수목록)은 항목 2개 이상·변수 없으면 파서가 ScalarArrayOpExpr(col = ANY(ARRAY[...]))로 변환(EXPLAIN Filter/Index Cond = ANY ('{...}'::integer[])), PG14+ 해시 SAOP(오른쪽 Const 배열·useOr 또는 해시 가능한 부정 연산자·양쪽 해시 함수 동일·원소 ≥ 9=MIN_ARRAY_SIZE_FOR_HASHED_SAOP → 해시 테이블 1회 구축 후 O(1); PG13 이하는 행마다 선형 O(N)), PG15+ NOT IN 상수목록도 해시, PG18+ 상수만 있는 IN (VALUES ...)는 = ANY로 변환(단일 컬럼·ORDER/LIMIT/OFFSET 없음·2행 이상·volatile 없음; PG17 이하는 Values Scan Hash Semi Join), 인덱스 컬럼이면 Bitmap Index Scan Index Cond: (col = ANY(...))에 Index Searches로 원소별 인덱스 탐색 횟수 표시, 선택도는 원소마다 eqsel 호출·합산 / = ANY($1::int[])는 Param이라 Const 조건을 못 맞춰 해시 SAOP 불가 → 필터로 쓰면 행마다 배열 선형 비교, estimate_array_length 기본 추정 10개 → 조인 전략 어긋남 → JOIN unnest($1::int[]) AS u(id) ON ... 또는 IN (SELECT unnest(...)) → Hash Semi Join(함수 스캔 행 추정 기본 1000), 재사용·큰 목록은 CREATE TEMP TABLE+ANALYZE(temp_buffers 8MB) / 타입 함정: IN (VALUES ('001'))는 VALUES 컬럼이 text로 추론돼 integer와 비교 시 operator does not exist: integer = text, integer 컬럼에 IN ('001','002')는 int 캐스팅으로 선행 0 소실, varchar 컬럼에 IN (1,2)는 character varying = integer 오류, $1::text[]와 int 컬럼도 오류 → ::int·문자열 타입 일치 / EXPLAIN (ANALYZE, BUFFERS): Hash Buckets·Batches·Memory Usage, Buffers shared hit/read·dirtied/written(8KB 블록)·temp read/written, Rows Removed by Filter·Join Filter·Index Recheck, loops(평균×loops=합계), rows 추정 vs actual(차이 크면 ANALYZE), Sort Method external merge Disk, Disabled: true"
+      ],
+      "questions": [
+        "orders(100만 행)와 customers(10만 행)를 customer_id로 조인합니다. 옵티마이저가 Nested Loop·Hash Join·Merge Join 중 무엇을 어떤 기준으로 고르는지, 그리고 EXPLAIN ANALYZE에 Batches: 4와 temp written이 찍힐 때 원인과 대응을 설명해 보세요.",
+        "서비스에서 id IN (?, ?, …, ?)에 수천~수만 개 값을 넣는 쿼리가 있습니다. PostgreSQL이 이를 어떻게 처리하는지, 버전 차이와 타입 함정을 포함해 더 나은 방법을 설명해 보세요."
+      ],
+      "html": "reports/day-42.html",
+      "lessonId": "postgres-join-algorithms-big-in"
+    },
     {
       "day": 41,
       "date": "2026-12-23",

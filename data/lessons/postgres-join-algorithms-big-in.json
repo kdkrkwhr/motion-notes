@@ -1,0 +1,999 @@
+{
+ "id": "postgres-join-algorithms-big-in",
+ "title": "조인은 어떻게 고르나 — Nested Loop · Hash Join · Merge Join과 큰 IN 목록",
+ "subtitle": "work_mem 4MB × 2.0 = 8MB · Batches 4 → temp spill · Semi/Anti Join · 9개↑ 해시 SAOP · = ANY($1) → unnest 조인",
+ "summary": "PostgreSQL 옵티마이저가 Nested Loop·Hash Join·Merge Join 중 비용으로 조인 알고리즘을 고르는 기준과 해시 메모리 예산(work_mem × hash_mem_multiplier), Batches spill을 따라가고, EXISTS/NOT IN·OR가 Semi Join 승격과 인덱스를 막는 장면, 큰 상수 IN 목록의 ScalarArrayOpExpr와 PG14+ 해시 SAOP(9개 이상), 파라미터 배열 $1을 unnest 조인으로 바꾸는 과정을 10장면으로 봅니다.",
+ "level": "advanced",
+ "minutes": 13,
+ "tags": [
+  "postgresql",
+  "join",
+  "hash-join",
+  "nested-loop",
+  "merge-join",
+  "work-mem",
+  "in-list",
+  "explain"
+ ],
+ "stage": {
+  "width": 1400,
+  "height": 760,
+  "nodes": [
+   {
+    "id": "cust",
+    "label": "customers",
+    "sub": "10만 행 · PK 인덱스",
+    "icon": "table",
+    "x": 60,
+    "y": 110
+   },
+   {
+    "id": "hash",
+    "label": "Hash 테이블",
+    "sub": "work_mem 4MB × 2.0 = 8MB",
+    "icon": "tray",
+    "x": 280,
+    "y": 110
+   },
+   {
+    "id": "orders",
+    "label": "orders",
+    "sub": "100만 행 · customer_id",
+    "icon": "table",
+    "x": 500,
+    "y": 110
+   },
+   {
+    "id": "semi",
+    "label": "Semi / Anti Join",
+    "sub": "EXISTS · NOT EXISTS",
+    "icon": "shield",
+    "x": 720,
+    "y": 110
+   },
+   {
+    "id": "plan",
+    "label": "EXPLAIN ANALYZE",
+    "sub": "BUFFERS · Batches",
+    "icon": "server",
+    "x": 940,
+    "y": 110
+   },
+   {
+    "id": "nl",
+    "label": "Nested Loop",
+    "sub": "outer 행마다 inner 인덱스",
+    "icon": "refresh",
+    "x": 60,
+    "y": 380
+   },
+   {
+    "id": "tmp",
+    "label": "Batches 임시 파일",
+    "sub": "Batches 4+ · temp written",
+    "icon": "tray",
+    "x": 280,
+    "y": 380
+   },
+   {
+    "id": "sort",
+    "label": "Merge Join",
+    "sub": "정렬된 두 입력 · 투 포인터",
+    "icon": "refresh",
+    "x": 500,
+    "y": 380
+   },
+   {
+    "id": "inl",
+    "label": "큰 IN 목록",
+    "sub": "ScalarArrayOpExpr · 1만 개",
+    "icon": "queue",
+    "x": 720,
+    "y": 380
+   },
+   {
+    "id": "sub",
+    "label": "SubPlan / Seq Scan",
+    "sub": "OR · $1 배열 · NOT IN",
+    "icon": "bell",
+    "x": 940,
+    "y": 380
+   }
+  ],
+  "edges": [
+   {
+    "id": "e-cust-hash",
+    "from": "cust",
+    "to": "hash",
+    "label": "Build",
+    "kind": "data"
+   },
+   {
+    "id": "e-orders-hash",
+    "from": "orders",
+    "to": "hash",
+    "label": "Probe",
+    "kind": "data"
+   },
+   {
+    "id": "e-cust-nl",
+    "from": "cust",
+    "to": "nl",
+    "label": "inner 인덱스",
+    "kind": "data"
+   },
+   {
+    "id": "e-orders-nl",
+    "from": "orders",
+    "to": "nl",
+    "label": "outer 행",
+    "kind": "data"
+   },
+   {
+    "id": "e-hash-tmp",
+    "from": "hash",
+    "to": "tmp",
+    "label": "8MB 초과 배치",
+    "kind": "async"
+   },
+   {
+    "id": "e-orders-semi",
+    "from": "orders",
+    "to": "semi",
+    "label": "EXISTS / IN",
+    "kind": "sync"
+   },
+   {
+    "id": "e-orders-inl",
+    "from": "orders",
+    "to": "inl",
+    "label": "col IN (…)",
+    "kind": "data"
+   },
+   {
+    "id": "e-inl-sub",
+    "from": "inl",
+    "to": "sub",
+    "label": "= ANY($1)",
+    "kind": "data"
+   },
+   {
+    "id": "e-orders-sort",
+    "from": "orders",
+    "to": "sort",
+    "label": "정렬 키",
+    "kind": "data"
+   },
+   {
+    "id": "e-cust-sort",
+    "from": "cust",
+    "to": "sort",
+    "label": "정렬된 입력",
+    "kind": "data"
+   },
+   {
+    "id": "e-semi-plan",
+    "from": "semi",
+    "to": "plan",
+    "label": "EXPLAIN",
+    "kind": "data"
+   },
+   {
+    "id": "e-sub-plan",
+    "from": "sub",
+    "to": "plan",
+    "label": "Batches · Buffers",
+    "kind": "data"
+   }
+  ]
+ },
+ "metrics": [
+  {
+   "id": "latency",
+   "label": "지연",
+   "unit": "ms",
+   "format": "int",
+   "max": 3000,
+   "betterWhen": "lower",
+   "hint": "쿼리 실행 시간(설명용 추정)"
+  },
+  {
+   "id": "mem",
+   "label": "Hash 메모리",
+   "unit": "MB",
+   "format": "float1",
+   "max": 64,
+   "betterWhen": "lower",
+   "hint": "해시 테이블 사용량 · 기본 예산 work_mem 4MB × hash_mem_multiplier 2.0 = 8MB"
+  },
+  {
+   "id": "spill",
+   "label": "임시 파일",
+   "unit": "MB",
+   "format": "int",
+   "max": 200,
+   "betterWhen": "lower",
+   "hint": "Batches·외부 정렬로 temp에 쓴 양"
+  },
+  {
+   "id": "scanned",
+   "label": "읽은 행",
+   "unit": "만 행",
+   "format": "int",
+   "max": 300,
+   "betterWhen": "lower",
+   "hint": "쿼리가 훑은 행 수(추정·actual)"
+  }
+ ],
+ "steps": [
+  {
+   "n": 1,
+   "title": "10건은 인덱스로 한 번씩 — Nested Loop",
+   "shortTitle": "Nested Loop",
+   "subtitle": "outer 10행 × inner PK 인덱스 · loops=10",
+   "narrative": "주문 10건을 고객과 붙일 때는 orders를 인덱스로 10행만 읽고, 그 10행마다 customers PK 인덱스를 한 번씩 찾는 Nested Loop가 가장 빠릅니다. EXPLAIN에서 내부 스캔의 loops=10이 그 반복 횟수이고, actual rows·time은 1회 평균이라 합계는 loops를 곱해야 합니다.",
+   "keyIdea": "Nested Loop는 outer 행 수만큼 inner 인덱스를 반복 탐색한다 — outer가 적고 inner에 인덱스가 있을 때 최적이다.",
+   "learn": [
+    "Nested Loop: outer 행마다 inner 탐색 — EXPLAIN inner의 loops가 실행 횟수",
+    "inner에 조인 키 인덱스가 있어야 O(outer × log N), 없으면 행마다 풀 스캔으로 N×M",
+    "enable_nestloop 기본 on · 반복 파라미터 결과를 캐시하는 enable_memoize PG14+ 기본 on"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "idle",
+    "orders": "active",
+    "semi": "idle",
+    "plan": "ok",
+    "nl": "active",
+    "tmp": "idle",
+    "sort": "idle",
+    "inl": "idle",
+    "sub": "idle"
+   },
+   "edges": {
+    "e-cust-hash": "idle",
+    "e-orders-hash": "idle",
+    "e-cust-nl": "active",
+    "e-orders-nl": "active",
+    "e-hash-tmp": "idle",
+    "e-orders-semi": "idle",
+    "e-orders-inl": "idle",
+    "e-inl-sub": "idle",
+    "e-orders-sort": "idle",
+    "e-cust-sort": "idle",
+    "e-semi-plan": "idle",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-orders-nl",
+     "count": 3,
+     "duration": 900,
+     "label": "outer 10행",
+     "color": "accent"
+    },
+    {
+     "edge": "e-cust-nl",
+     "count": 3,
+     "duration": 500,
+     "label": "PK lookup",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "latency": 2,
+    "mem": 0.1,
+    "spill": 0,
+    "scanned": 1
+   },
+   "highlights": [
+    "nl",
+    "orders"
+   ],
+   "callouts": [
+    {
+     "node": "nl",
+     "text": "loops=10 · outer 10행",
+     "tone": "accent"
+    },
+    {
+     "node": "cust",
+     "text": "PK 인덱스 1건",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 8000
+  },
+  {
+   "n": 2,
+   "title": "조건을 넓히면 100만 번 탐색 — Nested Loop의 비용",
+   "shortTitle": "N×M 비용",
+   "subtitle": "outer 100만 행 × inner 인덱스 100만 번 · 1.8초",
+   "narrative": "같은 쿼리에서 기간 조건을 넓혀 outer가 100만 행이 되면 inner 인덱스도 100만 번 타야 해서 비용이 선형으로 불어납니다. inner에 인덱스가 없으면 행마다 풀 스캔이라 N×M이 됩니다. 플래너는 이 비용을 계산해 Hash Join으로 갈아탑니다.",
+   "keyIdea": "Nested Loop의 비용은 outer 행 수 × inner 탐색 비용이다 — outer가 커지면 다른 알고리즘이 이긴다.",
+   "learn": [
+    "outer 100만 행이면 inner 인덱스도 100만 번 — loops=1,000,000",
+    "inner에 인덱스가 없으면 행마다 Seq Scan → outer × inner 행 비교",
+    "플래너는 세 알고리즘 cost를 계산해 싼 것을 고른다 (seq_page_cost 1.0 기준 상대값)"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "idle",
+    "orders": "warn",
+    "semi": "idle",
+    "plan": "ok",
+    "nl": "error",
+    "tmp": "idle",
+    "sort": "idle",
+    "inl": "idle",
+    "sub": "idle"
+   },
+   "edges": {
+    "e-cust-hash": "idle",
+    "e-orders-hash": "idle",
+    "e-cust-nl": "active",
+    "e-orders-nl": "active",
+    "e-hash-tmp": "idle",
+    "e-orders-semi": "idle",
+    "e-orders-inl": "idle",
+    "e-inl-sub": "idle",
+    "e-orders-sort": "idle",
+    "e-cust-sort": "idle",
+    "e-semi-plan": "idle",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-orders-nl",
+     "count": 8,
+     "duration": 400,
+     "label": "outer 100만",
+     "color": "error"
+    },
+    {
+     "edge": "e-cust-nl",
+     "count": 6,
+     "duration": 400,
+     "label": "100만 회",
+     "color": "error"
+    }
+   ],
+   "metrics": {
+    "latency": 1800,
+    "mem": 0.2,
+    "spill": 0,
+    "scanned": 100
+   },
+   "highlights": [
+    "nl",
+    "orders"
+   ],
+   "callouts": [
+    {
+     "node": "nl",
+     "text": "인덱스 100만 번 탐색",
+     "tone": "error"
+    },
+    {
+     "node": "orders",
+     "text": "조건이 넓어졌다",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 9000
+  },
+  {
+   "n": 3,
+   "title": "작은 쪽을 해시로 굽고 큰 쪽을 훑는다 — Hash Join",
+   "shortTitle": "Hash Join",
+   "subtitle": "Build customers 10만 → Probe orders 100만 · 6.8MB < 8MB",
+   "narrative": "Hash Join은 작은 쪽(customers 10만 행)을 한 번 읽어 조인 키로 해시 테이블을 만들고(Build), 큰 쪽(orders 100만 행)을 한 번 훑으며 해시를 조회(Probe)합니다. 해시는 해시 가능한 등호(=) 조건에만 쓸 수 있고, 해시 테이블 한도는 work_mem × hash_mem_multiplier입니다.",
+   "keyIdea": "Hash Join은 등호 조건에서 작은 쪽 Build → 큰 쪽 Probe — 메모리 예산은 work_mem × hash_mem_multiplier다.",
+   "learn": [
+    "Hash Join은 해시 가능한 = 조건만 해시 키로 쓰고, 나머지 조건은 Join Filter로 평가한다",
+    "해시 한도 = work_mem 4MB × hash_mem_multiplier — PG15+ 기본 2.0이라 8MB, PG13~14는 1.0이라 4MB",
+    "work_mem은 쿼리 전체가 아니라 연산(노드) 하나의 상한이고 병렬 워커마다 따로 적용된다"
+   ],
+   "nodes": {
+    "cust": "active",
+    "hash": "active",
+    "orders": "ok",
+    "semi": "idle",
+    "plan": "ok",
+    "nl": "ok",
+    "tmp": "idle",
+    "sort": "idle",
+    "inl": "idle",
+    "sub": "idle"
+   },
+   "edges": {
+    "e-cust-hash": "active",
+    "e-orders-hash": "active",
+    "e-cust-nl": "ok",
+    "e-orders-nl": "ok",
+    "e-hash-tmp": "idle",
+    "e-orders-semi": "idle",
+    "e-orders-inl": "idle",
+    "e-inl-sub": "idle",
+    "e-orders-sort": "idle",
+    "e-cust-sort": "idle",
+    "e-semi-plan": "idle",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-cust-hash",
+     "count": 4,
+     "duration": 700,
+     "label": "Build 10만",
+     "color": "accent"
+    },
+    {
+     "edge": "e-orders-hash",
+     "count": 5,
+     "duration": 500,
+     "label": "Probe 100만",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "latency": 420,
+    "mem": 6.8,
+    "spill": 0,
+    "scanned": 110
+   },
+   "highlights": [
+    "hash",
+    "cust"
+   ],
+   "callouts": [
+    {
+     "node": "hash",
+     "text": "예산 8MB · 사용 6.8MB",
+     "tone": "accent"
+    },
+    {
+     "node": "orders",
+     "text": "한 번만 훑는다",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 9500
+  },
+  {
+   "n": 4,
+   "title": "8MB를 넘으면 Batches로 쪼개 임시 파일에 쓴다",
+   "shortTitle": "Batches",
+   "subtitle": "work_mem 4MB × 2.0 = 8MB 초과 → Batches 4 · temp written",
+   "narrative": "Build 쪽이 커져 해시 테이블이 8MB를 넘으면, PostgreSQL은 배치 수를 두 배씩 늘려 해시를 여러 파티션으로 나누고 배치 0만 메모리에 두고 나머지는 임시 파일에 씁니다. EXPLAIN ANALYZE에 Batches: 4와 Memory Usage, Buffers의 temp written이 같이 찍힙니다.",
+   "keyIdea": "해시가 work_mem × hash_mem_multiplier를 넘으면 Batches가 늘고 temp 파일로 spill된다 — Batches 1이면 메모리 안에서 끝난 것이다.",
+   "learn": [
+    "Batches: 1이면 메모리, 2 이상이면 배치별 임시 파일 — 실행 중 늘면 (originally 1)이 붙는다",
+    "해시 한도 = work_mem × hash_mem_multiplier (PG15+ 4MB×2.0=8MB), Parallel Hash는 워커 합산 예산",
+    "EXPLAIN ANALYZE의 Hash 노드에서 Buckets · Batches · Memory Usage를 본다"
+   ],
+   "nodes": {
+    "cust": "idle",
+    "hash": "warn",
+    "orders": "ok",
+    "semi": "idle",
+    "plan": "active",
+    "nl": "ok",
+    "tmp": "active",
+    "sort": "idle",
+    "inl": "idle",
+    "sub": "idle"
+   },
+   "edges": {
+    "e-cust-hash": "ok",
+    "e-orders-hash": "ok",
+    "e-cust-nl": "ok",
+    "e-orders-nl": "ok",
+    "e-hash-tmp": "active",
+    "e-orders-semi": "idle",
+    "e-orders-inl": "idle",
+    "e-inl-sub": "idle",
+    "e-orders-sort": "idle",
+    "e-cust-sort": "idle",
+    "e-semi-plan": "idle",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-hash-tmp",
+     "count": 4,
+     "duration": 800,
+     "label": "Batch 1~3",
+     "color": "warn"
+    },
+    {
+     "edge": "e-orders-hash",
+     "count": 3,
+     "duration": 500,
+     "label": "Probe",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "latency": 1650,
+    "mem": 8.0,
+    "spill": 180,
+    "scanned": 150
+   },
+   "highlights": [
+    "tmp",
+    "hash"
+   ],
+   "callouts": [
+    {
+     "node": "hash",
+     "text": "Batches: 4 · Memory Usage",
+     "tone": "warn"
+    },
+    {
+     "node": "tmp",
+     "text": "temp written 기록",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 10000
+  },
+  {
+   "n": 5,
+   "title": "이미 정렬돼 있으면 투 포인터로 합친다 — Merge Join",
+   "shortTitle": "Merge Join",
+   "subtitle": "정렬된 두 입력 · Merge Cond · Sort가 work_mem 넘으면 external merge",
+   "narrative": "양쪽이 조인 키 순서로 이미 정렬돼 있으면 인덱스 스캔이 순서를 주므로 Sort 없이 Merge Join이 두 포인터를 나란히 옮기며 합칩니다. 해시 테이블이 없어 메모리는 적게 쓰지만, 정렬이 필요하면 Sort가 붙고 그 정렬이 work_mem을 넘으면 external merge로 디스크에 씁니다.",
+   "keyIdea": "Merge Join은 정렬된 두 입력을 투 포인터로 합친다 — 정렬을 인덱스가 주면 빠르고, Sort가 필요하면 그 비용을 낸다.",
+   "learn": [
+    "Merge Join은 양쪽을 조인 키로 정렬한 뒤 Merge Cond 순서로 병합 — btree 연산자(=, <, <= 등) 조건에 쓸 수 있다",
+    "Index Scan이 순서를 주면 Sort 생략, 아니면 Sort 노드 — work_mem 초과 시 Sort Method: external merge Disk: NkB",
+    "해시 테이블이 없어 메모리는 적지만 입력 정렬 순서를 요구한다"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "ok",
+    "orders": "ok",
+    "semi": "idle",
+    "plan": "ok",
+    "nl": "ok",
+    "tmp": "ok",
+    "sort": "active",
+    "inl": "idle",
+    "sub": "idle"
+   },
+   "edges": {
+    "e-cust-hash": "ok",
+    "e-orders-hash": "ok",
+    "e-cust-nl": "ok",
+    "e-orders-nl": "ok",
+    "e-hash-tmp": "ok",
+    "e-orders-semi": "idle",
+    "e-orders-inl": "idle",
+    "e-inl-sub": "idle",
+    "e-orders-sort": "active",
+    "e-cust-sort": "active",
+    "e-semi-plan": "idle",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-orders-sort",
+     "count": 4,
+     "duration": 700,
+     "label": "정렬된 orders",
+     "color": "accent"
+    },
+    {
+     "edge": "e-cust-sort",
+     "count": 4,
+     "duration": 500,
+     "label": "정렬된 customers",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "latency": 520,
+    "mem": 0.4,
+    "spill": 24,
+    "scanned": 110
+   },
+   "highlights": [
+    "sort",
+    "cust"
+   ],
+   "callouts": [
+    {
+     "node": "sort",
+     "text": "투 포인터 · Sort 없음",
+     "tone": "accent"
+    },
+    {
+     "node": "cust",
+     "text": "PK 순서 그대로",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 9500
+  },
+  {
+   "n": 6,
+   "title": "EXISTS는 Semi Join, NOT IN은 NULL에서 무너진다",
+   "shortTitle": "Semi / Anti",
+   "subtitle": "EXISTS → Hash Semi Join · NOT EXISTS → Anti Join · NOT IN + NULL → 0행",
+   "narrative": "조인 결과를 쓰지 않고 존재 여부만 볼 때 EXISTS/IN(subquery)는 Semi Join으로, NOT EXISTS는 Anti Join으로 바뀝니다. 세미 조인은 첫 일치에서 멈추고 왼쪽 행을 중복 출력하지 않습니다. 반면 NOT IN(subquery)은 서브쿼리에 NULL이 하나라도 섞이면 결과가 0행이 됩니다. NOT EXISTS가 안전합니다.",
+   "keyIdea": "EXISTS/NOT EXISTS는 Semi·Anti Join으로 안전하게 실행되지만, NOT IN은 NULL 하나에 결과가 0행이 될 수 있다.",
+   "learn": [
+    "IN (subquery)·EXISTS → Hash Semi Join 등, 첫 일치에서 멈추고 왼쪽 행을 중복 출력하지 않는다",
+    "NOT EXISTS → Hash Anti Join. NOT IN(subquery)은 NULL이 있으면 0행 — NOT EXISTS로 바꾼다",
+    "PG18 이하 NOT IN은 hashed SubPlan, PG19는 양쪽이 NOT NULL로 증명될 때만 Anti Join 변환"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "ok",
+    "orders": "ok",
+    "semi": "active",
+    "plan": "ok",
+    "nl": "ok",
+    "tmp": "ok",
+    "sort": "ok",
+    "inl": "idle",
+    "sub": "active"
+   },
+   "edges": {
+    "e-cust-hash": "ok",
+    "e-orders-hash": "ok",
+    "e-cust-nl": "ok",
+    "e-orders-nl": "ok",
+    "e-hash-tmp": "ok",
+    "e-orders-semi": "active",
+    "e-orders-inl": "idle",
+    "e-inl-sub": "idle",
+    "e-orders-sort": "ok",
+    "e-cust-sort": "ok",
+    "e-semi-plan": "ok",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-orders-semi",
+     "count": 3,
+     "duration": 800,
+     "label": "EXISTS",
+     "color": "accent"
+    }
+   ],
+   "metrics": {
+    "latency": 310,
+    "mem": 5.2,
+    "spill": 0,
+    "scanned": 105
+   },
+   "highlights": [
+    "semi",
+    "sub"
+   ],
+   "callouts": [
+    {
+     "node": "semi",
+     "text": "첫 일치에서 멈춘다",
+     "tone": "accent"
+    },
+    {
+     "node": "sub",
+     "text": "NOT IN + NULL = 0행",
+     "tone": "error"
+    }
+   ],
+   "dwell": 10000
+  },
+  {
+   "n": 7,
+   "title": "OR 하나가 Semi Join과 인덱스를 막는다",
+   "shortTitle": "OR 조건",
+   "subtitle": "OR 안의 IN 서브쿼리 → SubPlan · Seq Scan + Filter · BitmapOr는 양쪽 다 인덱스 조건일 때",
+   "narrative": "WHERE customer_id = 42 OR id IN (SELECT ...)처럼 OR로 묶인 서브쿼리는 최상위 AND만 따라 내려가는 Semi Join 승격을 못 받습니다. 서브링크가 SubPlan(상관 없으면 hashed SubPlan)으로 남아 필터로만 평가되고, OR 양쪽이 서로 다른 컬럼이면 단일 인덱스도 못 타 Seq Scan이 됩니다. UNION으로 나눠 각자 최적화시킵니다.",
+   "keyIdea": "서브링크 Semi Join 승격과 단일 인덱스는 OR를 만나면 멈춘다 — UNION으로 나눠 각자 최적화시켜라.",
+   "learn": [
+    "Semi Join 승격은 WHERE 최상위 AND를 따라 내려가며만 된다 — OR로 묶이면 SubPlan이 된다",
+    "BitmapOr는 OR 양쪽이 각각 인덱스 조건일 때만 — 서브쿼리 쪽은 BitmapOr 대상이 아니다",
+    "WHERE customer_id = 42 UNION WHERE id IN (SELECT ...)로 나눠 각 가지가 인덱스·세미 조인을 타게 한다"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "ok",
+    "orders": "warn",
+    "semi": "ok",
+    "plan": "ok",
+    "nl": "ok",
+    "tmp": "ok",
+    "sort": "ok",
+    "inl": "idle",
+    "sub": "error"
+   },
+   "edges": {
+    "e-cust-hash": "ok",
+    "e-orders-hash": "ok",
+    "e-cust-nl": "ok",
+    "e-orders-nl": "ok",
+    "e-hash-tmp": "ok",
+    "e-orders-semi": "error",
+    "e-orders-inl": "idle",
+    "e-inl-sub": "idle",
+    "e-orders-sort": "ok",
+    "e-cust-sort": "ok",
+    "e-semi-plan": "ok",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-orders-semi",
+     "count": 3,
+     "duration": 900,
+     "label": "OR → SubPlan",
+     "color": "error"
+    }
+   ],
+   "metrics": {
+    "latency": 1200,
+    "mem": 1.2,
+    "spill": 0,
+    "scanned": 100
+   },
+   "highlights": [
+    "sub",
+    "orders"
+   ],
+   "callouts": [
+    {
+     "node": "sub",
+     "text": "OR → Semi Join 불가",
+     "tone": "error"
+    },
+    {
+     "node": "orders",
+     "text": "Seq Scan Filter",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 10000
+  },
+  {
+   "n": 8,
+   "title": "1만 개 IN 목록 — 상수 배열이면 해시로 찾는다",
+   "shortTitle": "큰 IN 목록",
+   "subtitle": "col IN (1, …, 10000) → ScalarArrayOpExpr · PG14+ 해시 SAOP (9개 이상)",
+   "narrative": "IN (1, 2, …, 10000)처럼 상수만 나열하면 파서가 ScalarArrayOpExpr(col = ANY(ARRAY[...]))로 바꿉니다. PG14부터는 원소가 9개 이상이고 해시 함수가 있으면 원소를 한 번 해시 테이블에 넣고 행마다 O(1)로 조회합니다. 그 전 버전은 행마다 배열을 선형 탐색합니다. 인덱스 컬럼이면 Bitmap Index Scan의 ANY 조건이 됩니다.",
+   "keyIdea": "긴 상수 IN 목록은 ScalarArrayOpExpr로 바뀌고, PG14부터 9개 이상이면 해시 조회다 — 인덱스 컬럼이면 Bitmap Index Scan의 ANY 조건이 된다.",
+   "learn": [
+    "IN (상수 목록) → ScalarArrayOpExpr(col = ANY(ARRAY[...])) — 항목 2개 이상이고 변수가 없을 때",
+    "PG14+ 해시 SAOP: 배열이 Const·원소 9개 이상·해시 함수가 같으면 해시 테이블 1회 구축 후 O(1) 조회",
+    "인덱스 컬럼이면 Bitmap Index Scan의 Index Cond: col = ANY('{...}') · Index Searches로 원소별 탐색 수 확인",
+    "PG15+ NOT IN 상수 목록도 해시, PG18+ 상수만 있는 IN (VALUES (...))는 = ANY로 변환된다"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "ok",
+    "orders": "active",
+    "semi": "ok",
+    "plan": "active",
+    "nl": "ok",
+    "tmp": "ok",
+    "sort": "ok",
+    "inl": "active",
+    "sub": "ok"
+   },
+   "edges": {
+    "e-cust-hash": "idle",
+    "e-orders-hash": "idle",
+    "e-cust-nl": "idle",
+    "e-orders-nl": "idle",
+    "e-hash-tmp": "idle",
+    "e-orders-semi": "idle",
+    "e-orders-inl": "active",
+    "e-inl-sub": "ok",
+    "e-orders-sort": "idle",
+    "e-cust-sort": "idle",
+    "e-semi-plan": "idle",
+    "e-sub-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-orders-inl",
+     "count": 6,
+     "duration": 600,
+     "label": "1만 상수",
+     "color": "accent"
+    },
+    {
+     "edge": "e-inl-sub",
+     "count": 3,
+     "duration": 800,
+     "label": "해시 조회",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "latency": 240,
+    "mem": 1.6,
+    "spill": 0,
+    "scanned": 15
+   },
+   "highlights": [
+    "inl",
+    "orders"
+   ],
+   "callouts": [
+    {
+     "node": "inl",
+     "text": "9개↑ 해시 SAOP · PG14+",
+     "tone": "accent"
+    },
+    {
+     "node": "orders",
+     "text": "Bitmap Index Scan ANY",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 10000
+  },
+  {
+   "n": 9,
+   "title": "파라미터 배열 $1은 해시가 안 된다 — 조인으로 바꾼다",
+   "shortTitle": "$1 배열",
+   "subtitle": "= ANY($1::int[]) → Param이라 해시 SAOP 아님 · 길이 추정 10 → unnest 조인",
+   "narrative": "JDBC의 $1::int[]처럼 파라미터로 받은 배열은 상수가 아니라서 해시 SAOP 대상이 아닙니다. 조건으로 쓰면 행마다 배열을 선형 비교하고, 플래너는 배열 길이를 몰라 기본 10개로 추정합니다. 큰 목록이면 unnest와 조인해 Hash Semi Join을 만들거나 임시 테이블+ANALYZE를 씁니다. 타입도 맞춰야 합니다.",
+   "keyIdea": "파라미터 배열은 Const가 아니라 해시 SAOP가 아니다 — unnest/VALUES 조인으로 Hash Semi Join을 만들고, 타입을 명시적으로 맞춰라.",
+   "learn": [
+    "= ANY($1::int[])의 배열은 Param — 해시 SAOP 조건(Const 배열)이 아니라 필터에선 행마다 선형 비교",
+    "파라미터 배열 길이 추정은 기본 10개(estimate_array_length) — 큰 목록에선 조인 전략이 어긋난다",
+    "JOIN unnest($1::int[]) AS u(id) / IN (SELECT unnest(...)) → Hash Semi Join (함수 스캔 행 추정 기본 1000)",
+    "IN (VALUES ('001'))은 VALUES 컬럼이 text로 추론돼 integer와 비교하면 에러 — ::int 명시, 임시 테이블+ANALYZE"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "active",
+    "orders": "active",
+    "semi": "ok",
+    "plan": "ok",
+    "nl": "ok",
+    "tmp": "active",
+    "sort": "ok",
+    "inl": "ok",
+    "sub": "active"
+   },
+   "edges": {
+    "e-cust-hash": "ok",
+    "e-orders-hash": "active",
+    "e-cust-nl": "idle",
+    "e-orders-nl": "idle",
+    "e-hash-tmp": "idle",
+    "e-orders-semi": "idle",
+    "e-orders-inl": "ok",
+    "e-inl-sub": "active",
+    "e-orders-sort": "idle",
+    "e-cust-sort": "idle",
+    "e-semi-plan": "idle",
+    "e-sub-plan": "active"
+   },
+   "packets": [
+    {
+     "edge": "e-inl-sub",
+     "count": 4,
+     "duration": 700,
+     "label": "$1 배열",
+     "color": "accent"
+    },
+    {
+     "edge": "e-orders-hash",
+     "count": 4,
+     "duration": 600,
+     "label": "unnest 조인",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "latency": 180,
+    "mem": 3.4,
+    "spill": 0,
+    "scanned": 14
+   },
+   "highlights": [
+    "hash",
+    "sub"
+   ],
+   "callouts": [
+    {
+     "node": "sub",
+     "text": "$1 배열은 해시 X · 추정 10",
+     "tone": "warn"
+    },
+    {
+     "node": "hash",
+     "text": "unnest 조인 = Hash Semi Join",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 10000
+  },
+  {
+   "n": 10,
+   "title": "계획을 숫자로 읽는다 — Batches · Buffers · Rows Removed",
+   "shortTitle": "EXPLAIN 읽기",
+   "subtitle": "EXPLAIN (ANALYZE, BUFFERS) · Batches: 1 vs 4 · temp read/written · Rows Removed by Filter",
+   "narrative": "마지막은 실행계획을 숫자로 읽는 법입니다. Hash 노드의 Batches: 1이면 메모리 안에서 끝났고 2 이상이면 디스크 배치가 생긴 것이며 Memory Usage로 예산 대비를 봅니다. Buffers의 shared hit/read는 버퍼 적중과 디스크 읽기, temp read/written은 정렬·배치 spill입니다. 추정 rows와 actual rows가 크게 다르면 통계가 낡은 것이고, Rows Removed by Filter가 크면 인덱스를 못 탄 조건이 있다는 뜻입니다.",
+   "keyIdea": "EXPLAIN (ANALYZE, BUFFERS)에서 Batches·Memory Usage·Buffers(temp)·Rows Removed·loops를 보고 추정과 실제의 차이를 확인한다.",
+   "learn": [
+    "Hash 노드: Buckets · Batches: 1(메모리) vs 2+(임시 파일) · Memory Usage kB, 늘면 (originally N)",
+    "Buffers: shared hit/read, temp read/written — temp written이 0보다 크면 work_mem spill",
+    "Rows Removed by Filter/Join Filter · Sort Method: external merge Disk · loops(평균 × loops = 합계)",
+    "Disabled: true는 enable_* off로 밀린 계획이라는 표시, rows 추정이 크게 틀리면 ANALYZE"
+   ],
+   "nodes": {
+    "cust": "ok",
+    "hash": "ok",
+    "orders": "ok",
+    "semi": "ok",
+    "plan": "active",
+    "nl": "ok",
+    "tmp": "ok",
+    "sort": "ok",
+    "inl": "ok",
+    "sub": "ok"
+   },
+   "edges": {
+    "e-cust-hash": "ok",
+    "e-orders-hash": "ok",
+    "e-cust-nl": "idle",
+    "e-orders-nl": "idle",
+    "e-hash-tmp": "idle",
+    "e-orders-semi": "ok",
+    "e-orders-inl": "ok",
+    "e-inl-sub": "ok",
+    "e-orders-sort": "idle",
+    "e-cust-sort": "idle",
+    "e-semi-plan": "active",
+    "e-sub-plan": "active"
+   },
+   "packets": [
+    {
+     "edge": "e-semi-plan",
+     "count": 2,
+     "duration": 500,
+     "label": "Batches: 1",
+     "color": "ok"
+    },
+    {
+     "edge": "e-sub-plan",
+     "count": 2,
+     "duration": 500,
+     "label": "Buffers hit/read",
+     "color": "accent"
+    }
+   ],
+   "metrics": {
+    "latency": 96,
+    "mem": 2.1,
+    "spill": 12,
+    "scanned": 12
+   },
+   "highlights": [
+    "plan",
+    "hash"
+   ],
+   "callouts": [
+    {
+     "node": "plan",
+     "text": "Batches: 1 · Memory Usage",
+     "tone": "accent"
+    },
+    {
+     "node": "hash",
+     "text": "Batches: 4 → temp written",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 10000
+  }
+ ]
+}

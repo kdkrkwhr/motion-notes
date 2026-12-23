@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "terms": [
     {
       "term": "DNS",
@@ -9646,6 +9646,556 @@
         {
           "lessonId": "innodb-buffer-redo-doublewrite",
           "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Nested Loop Join",
+      "aliases": [
+        "Nested Loop",
+        "NL Join",
+        "중첩 루프 조인"
+      ],
+      "shortDef": "outer 행마다 inner를 탐색하는 조인. outer가 적고 inner 조인 키에 인덱스가 있을 때 최적.",
+      "detail": "outer를 한 행 읽고 그 행의 조인 키로 inner를 찾는 중첩 반복이다. 내부 스캔이 outer 행마다 다시 실행되어 EXPLAIN inner 노드의 loops=outer 행 수로 보이고, actual rows·time은 1회 평균이라 loops를 곱해야 합계다. 비용은 outer 행 수 × inner 탐색 비용이라 outer가 100만 행이면 인덱스도 100만 번 타고, inner에 인덱스가 없으면 행마다 풀 스캔으로 N×M이 된다. enable_memoize(PG14+, 기본 on)가 반복 파라미터의 결과를 캐시한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 1
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 2
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "enable_nestloop / enable_hashjoin / enable_mergejoin",
+      "aliases": [
+        "enable_nestloop",
+        "enable_hashjoin",
+        "enable_mergejoin",
+        "enable_memoize"
+      ],
+      "shortDef": "조인 알고리즘 사용 여부를 정하는 설정. 기본은 모두 on, off는 비용 페널티.",
+      "detail": "세 설정 모두 기본 on이다. off는 금지가 아니라 비용을 높여 다른 알고리즘을 권하는 것이라 그래도 고르면 EXPLAIN에 Disabled: true가 붙는다. enable_memoize(PG14+)도 기본 on이다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 2
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "cost (EXPLAIN)",
+      "aliases": [
+        "cost",
+        "seq_page_cost",
+        "총비용"
+      ],
+      "shortDef": "옵티마이저 비용 추정. seq_page_cost 1.0을 기준으로 한 상대 단위.",
+      "detail": "cost=시작..전체 형식이며 전체 비용은 자식 노드 비용을 포함한다. 기본 상수는 seq_page_cost 1.0, random_page_cost 4.0, cpu_tuple_cost 0.01, cpu_index_tuple_cost 0.005, cpu_operator_cost 0.0025다. 플래너는 가능한 실행 계획의 cost를 비교해 가장 싼 것을 고른다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "join_collapse_limit / geqo_threshold",
+      "aliases": [
+        "join_collapse_limit",
+        "geqo_threshold",
+        "from_collapse_limit"
+      ],
+      "shortDef": "조인 순서를 재배치할 수 있는 한도(기본 8)와 GEQO로 넘어가는 FROM 항목 수(기본 12).",
+      "detail": "join_collapse_limit 기본 8(기본적으로 from_collapse_limit과 같음)이면 그 수 이하의 FROM 항목은 순서를 자유롭게 재배치한다. FROM 항목이 geqo_threshold 기본 12개 이상이면 유전 알고리즘(GEQO)으로 계획한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Hash Join",
+      "aliases": [
+        "hash join",
+        "해시 조인",
+        "Hash Cond"
+      ],
+      "shortDef": "작은 쪽으로 해시 테이블을 Build하고 큰 쪽을 훑으며 Probe하는 등호 조인.",
+      "detail": "작은 쪽(inner)을 한 번 읽어 Hash Cond 키로 해시 테이블을 만들고(Build), 큰 쪽(outer)을 한 번 훑으며 행마다 해시를 조회한다(Probe). 해시는 순서를 보존하지 않아 해시 가능한 등호(=) 조건만 해시 키로 쓰고 나머지는 Join Filter로 평가한다. Build가 끝나야 첫 행이 나온다. 해시 한도는 work_mem × hash_mem_multiplier(기본 4MB × 2.0 = 8MB)이고, 넘으면 Batches로 나눠 temp 임시 파일로 spill한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "work_mem",
+      "aliases": [
+        "work_mem 4MB",
+        "워크 멤"
+      ],
+      "shortDef": "정렬·해시 연산 하나가 임시 파일로 넘어가기 전까지 쓸 수 있는 메모리 상한. 기본 4MB.",
+      "detail": "기본 4MB(최소 64kB). 쿼리 전체가 아니라 정렬·해시 연산(노드) 하나의 상한이라 한 쿼리에 Sort·Hash가 여러 개면 각각 이만큼을 따로 쓴다. 세션·동시 쿼리 수만큼 곱해지고, 병렬 워커는 각자 프로세스라 work_mem을 워커마다 따로 적용한다(max_parallel_workers_per_gather 기본 2). ORDER BY·DISTINCT·Merge Join의 Sort, Hash Join, 해시 집계, Memoize, IN 서브쿼리 해시 처리에 쓰인다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "hash_mem_multiplier",
+      "aliases": [
+        "hash_mem_multiplier 2.0",
+        "해시 메모리 배수"
+      ],
+      "shortDef": "해시 연산의 메모리 한도를 work_mem × 값으로 정하는 설정. PG13 1.0 → PG15 기본 2.0.",
+      "detail": "해시 테이블의 한도는 work_mem × hash_mem_multiplier다. PG13에 도입될 때 기본 1.0(정렬과 같은 work_mem 상한)이었고 PG15부터 기본 2.0이 되어 해시는 work_mem의 두 배, 기본 4MB × 2.0 = 8MB를 쓴다. 범위는 1.0~1000.0이다. Parallel Hash는 워커 수+1 만큼 예산을 합산한다. work_mem을 올리기 부담스러우면 이 값을 2.0~8.0으로 올린다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Batches (해시 배치)",
+      "aliases": [
+        "Batches",
+        "Batches: 4",
+        "nbatch",
+        "해시 배치"
+      ],
+      "shortDef": "해시 테이블이 메모리 예산을 넘을 때 나누는 파티션 수. 1이면 메모리, 2 이상이면 temp spill.",
+      "detail": "해시 테이블이 work_mem × hash_mem_multiplier를 넘으면 배치 수를 2의 거듭제곱으로 늘려(2 → 4 → 8) 해시를 나눈다. 배치 0만 메모리에 두고 나머지 배치는 임시 파일에 쓰며, Probe도 자기 배치의 임시 파일을 읽는다. EXPLAIN ANALYZE의 Hash 노드에 Buckets·Batches·Memory Usage가 찍히고, 실행 중 배치가 늘면 Batches: 4 (originally 1)처럼 원래 값을 함께 보여 준다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "Buckets / Memory Usage (EXPLAIN Hash)",
+      "aliases": [
+        "Memory Usage",
+        "Buckets",
+        "해시 버킷"
+      ],
+      "shortDef": "Hash 노드의 해시 버킷 수와 해시 테이블이 실제로 쓴 최대 메모리(kB).",
+      "detail": "EXPLAIN ANALYZE의 Hash 자식 노드 아래에 Buckets: 131072  Batches: 1  Memory Usage: 5614kB처럼 표시된다. Memory Usage를 work_mem × hash_mem_multiplier 예산(기본 8MB)과 비교한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "temp read / written (EXPLAIN)",
+      "aliases": [
+        "temp written",
+        "temp read",
+        "temp spill"
+      ],
+      "shortDef": "EXPLAIN BUFFERS의 임시 파일 블록 사용량. 0보다 크면 정렬·해시 배치 spill이 생긴 것.",
+      "detail": "Buffers 줄에 shared hit/read·dirtied/written과 함께 temp read=… written=…로 나온다(블록 단위는 기본 8KB). work_mem을 넘은 정렬(external merge)과 해시 배치가 임시 파일을 쓰면 이 값이 증가한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "Merge Join",
+      "aliases": [
+        "Merge Join",
+        "머지 조인",
+        "Merge Cond"
+      ],
+      "shortDef": "양쪽을 조인 키로 정렬한 뒤 투 포인터로 병합하는 조인.",
+      "detail": "양쪽 입력을 조인 키 순서로 정렬해 두고 두 포인터를 나란히 옮기며 같은 키를 합친다. Index Scan이 이미 조인 키 순서를 주면 Sort가 필요 없고, 아니면 Sort 노드가 붙는다. 해시 테이블이 없어 메모리를 거의 쓰지 않지만 정렬 비용이 든다. btree 연산자 패밀리에 속한 연산자(=, <, <= 등)로 만든 조건에 쓸 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "external merge sort (Sort Method)",
+      "aliases": [
+        "external merge",
+        "Sort Method",
+        "external sort",
+        "top-N heapsort"
+      ],
+      "shortDef": "정렬이 work_mem을 넘을 때 디스크로 넘어가는 외부 병합 정렬.",
+      "detail": "EXPLAIN의 Sort 노드에 Sort Method: external merge  Disk: 17664kB처럼 표시된다. 메모리에 들어가면 quicksort, LIMIT가 있으면 top-N heapsort, 병렬이면 external sort다. 정렬 연산 하나의 work_mem 상한은 기본 4MB다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 5
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "Semi Join",
+      "aliases": [
+        "Semi Join",
+        "Hash Semi Join",
+        "Nested Loop Semi Join",
+        "세미 조인"
+      ],
+      "shortDef": "왼쪽 행마다 오른쪽에 일치가 하나라도 있는지만 보는 조인. EXISTS·IN(subquery)가 승격된다.",
+      "detail": "일치가 처음 나오면 그 왼쪽 행을 통과시키고 멈추며(중복 출력 없음), 일치가 여러 개여도 왼쪽 행은 한 번만 나온다. 실행계획에 Hash Semi Join, Nested Loop Semi Join 등으로 찍힌다. IN(subquery)·EXISTS가 Semi Join으로, NOT EXISTS가 Anti Join으로 바뀐다. WHERE 최상위 AND를 따라 내려가며 승격하므로 OR로 묶인 서브쿼리는 승격되지 못한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 6
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Anti Join",
+      "aliases": [
+        "Anti Join",
+        "Hash Anti Join",
+        "NOT IN Anti Join",
+        "안티 조인"
+      ],
+      "shortDef": "일치가 없는 왼쪽 행만 남기는 조인. NOT EXISTS가 변환된다.",
+      "detail": "NOT EXISTS가 Hash Anti Join 등으로 바뀐다. NOT IN(subquery)은 NULL이 있으면 0행이 되는 3값 논리 때문에 오랫동안 ALL_SUBLINK인 hashed SubPlan으로 남았다. PG19(2026-11)는 양쪽 컬럼이 NOT NULL로 증명(스키마 NOT NULL 선언, CHECK만으론 안 됨)될 때만 NOT IN을 Anti Join으로 바꾸고, 내부가 유일하면 Memoize도 쓴다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "NOT IN과 NULL",
+      "aliases": [
+        "NOT IN NULL",
+        "NOT IN 함정",
+        "NOT (ANY)"
+      ],
+      "shortDef": "서브쿼리·목록에 NULL이 하나라도 있으면 NOT IN은 0행이 된다.",
+      "detail": "x NOT IN (subquery)는 모든 비교가 거짓이어야 참인데, NULL이 하나라도 있으면 x = NULL이 NULL이 되고 NOT NULL도 NULL이라 그 행이 어디에도 속하지 않는다. 컬럼 값이 NULL인 행도 같은 이유로 빠진다. 의미가 같다면 NOT EXISTS가 NULL과 무관하게 맞다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "sublink pull-up (Semi Join 승격)",
+      "aliases": [
+        "sublink pull-up",
+        "SubPlan",
+        "hashed SubPlan",
+        "서브링크 승격"
+      ],
+      "shortDef": "WHERE 최상위 AND를 따라가며 서브링크를 조인으로 바꾸는 플래너 단계. OR를 만나면 멈춘다.",
+      "detail": "플래너는 AND 조건을 따라 내려가며 ANY/EXISTS 서브링크를 세미 조인으로, NOT EXISTS를 Anti Join으로 바꾼다(AND가 아니면 멈춤). 그래서 OR에 묶인 IN(subquery)은 조인으로 승격되지 못하고 SubPlan으로 남아 필터로만 평가된다(상관 없으면 한 번 만들어 해시하는 hashed SubPlan).",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "BitmapOr",
+      "aliases": [
+        "BitmapOr",
+        "Bitmap Index Scan",
+        "비트맵 OR"
+      ],
+      "shortDef": "OR로 묶인 여러 인덱스 조건을 Bitmap Index Scan들로 합치는 노드.",
+      "detail": "OR 양쪽이 각각 인덱스로 받을 수 있는 단순 조건이면 BitmapOr 아래 Bitmap Index Scan 두 개로 합쳐 Bitmap Heap Scan의 Recheck Cond로 평가한다. IN(subquery) 쪽은 인덱스 조건이 아니라 BitmapOr에 넣지 못하므로, 서브쿼리가 OR에 묶이면 Seq Scan + Filter가 되고 UNION으로 나눠 각자 인덱스·세미 조인을 타게 한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "ScalarArrayOpExpr",
+      "aliases": [
+        "= ANY",
+        "ANY(ARRAY)",
+        "ArrayExpr",
+        "배열 비교"
+      ],
+      "shortDef": "col = ANY(ARRAY[…]) 꼴의 배열 비교 표현식. IN (상수 목록)이 파서에서 이렇게 바뀐다.",
+      "detail": "IN (상수 목록)은 항목이 2개 이상이고 변수가 없으면 파서가 ScalarArrayOpExpr(col = ANY(ARRAY[…]))) 하나로 바꾼다. EXPLAIN의 Filter·Index Cond에 col = ANY ('{1,2,…}'::integer[])로 보인다. 인덱스 컬럼이면 Bitmap Index Scan의 ANY 조건이 되고, 오른쪽이 Const 배열이고 9개 이상이면 PG14+ 해시 SAOP로 평가된다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 8
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "hashed ScalarArrayOpExpr (해시 SAOP)",
+      "aliases": [
+        "해시 SAOP",
+        "hashed SAOP",
+        "MIN_ARRAY_SIZE_FOR_HASHED_SAOP",
+        "hashfuncid"
+      ],
+      "shortDef": "상수 배열을 해시 테이블로 한 번 만들어 행마다 O(1)로 찾는 PG14+ 최적화. 원소가 9개 이상일 때.",
+      "detail": "조건은 오른쪽 배열이 Const, useOr=true(또는 NOT IN의 부정 연산자가 해시 가능), 양쪽 해시 함수가 같음, 원소 수 ≥ 9(MIN_ARRAY_SIZE_FOR_HASHED_SAOP)다. PG14에서 IN 상수 목록에 도입되고 PG15에서 NOT IN 상수 목록에도 적용됐다. PG13 이하는 행마다 배열을 선형 탐색해 O(N)이다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Index Searches (EXPLAIN)",
+      "aliases": [
+        "Index Searches",
+        "인덱스 탐색"
+      ],
+      "shortDef": "Bitmap/Index Scan이 인덱스를 탐색한 횟수. ScalarArrayOpExpr의 원소별 탐색을 보여 준다.",
+      "detail": "최근 버전 EXPLAIN ANALYZE는 Index Searches: 4처럼 인덱스 탐색 횟수를 보여 준다. IN (1,500,700,999)는 4번, 서로 가까운 값이면 같은 리프 페이지에서 묶여 1번이 되기도 한다. 원소가 1만 개면 인덱스 탐색도 1만 번이 되니 큰 목록은 조인으로 바꾸는 편이 낫다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "IN (VALUES ...)",
+      "aliases": [
+        "IN VALUES",
+        "VALUES 목록 IN",
+        "= ANY 변환"
+      ],
+      "shortDef": "VALUES 목록을 서브쿼리로 둔 IN. PG17 이하는 Hash Semi Join, PG18+ 상수면 = ANY로 변환.",
+      "detail": "PG17 이하에서는 VALUES가 서브쿼리로 남아 Values Scan과의 Hash Semi Join이 된다. PG18부터는 상수만 있는 x IN (VALUES (…), (…))(단일 컬럼·ORDER/LIMIT/OFFSET 없음·2행 이상·volatile 함수 없음)을 x = ANY(ARRAY[…])로 바꿔 통계 추정을 개선한다. 파라미터나 식이 섞이면 여전히 세미 조인이다. VALUES의 unknown 리터럴은 text로 추론돼 integer 컬럼과 비교하면 operator does not exist: integer = text가 난다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 8
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "estimate_array_length",
+      "aliases": [
+        "배열 길이 추정",
+        "default guess 10"
+      ],
+      "shortDef": "파라미터 배열의 길이 추정. 기본 10개로 가정한다.",
+      "detail": "Const 배열은 실제 원소 수를, Param 배열은 통계를 못 얻으므로 기본 10개로 추정한다. 큰 파라미터 배열을 조건으로 쓰면 선택도·조인 전략이 어긋날 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "unnest 조인",
+      "aliases": [
+        "unnest($1::int[])",
+        "Function Scan",
+        "unnest"
+      ],
+      "shortDef": "JOIN unnest($1::int[])로 파라미터 배열을 행 집합으로 바꿔 Hash Semi Join을 만든다.",
+      "detail": "파라미터 배열은 Const가 아니라 해시 SAOP가 안 되므로, JOIN unnest($1::int[]) AS u(id) ON u.id = o.id 또는 IN (SELECT unnest($1::int[]))로 조인해 해시 세미 조인으로 실행한다. 함수 스캔의 행 추정은 ROWS 옵션이 없으면 기본 1000행이다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "임시 테이블 + ANALYZE (목록 처리)",
+      "aliases": [
+        "CREATE TEMP TABLE",
+        "temp table",
+        "임시 테이블"
+      ],
+      "shortDef": "큰 목록을 CREATE TEMP TABLE에 넣고 ANALYZE 뒤 조인하는 방법.",
+      "detail": "CREATE TEMP TABLE ids (id bigint PRIMARY KEY) ON COMMIT DROP; INSERT INTO ids SELECT unnest($1::bigint[]); ANALYZE ids; 뒤에 조인하면 정확한 통계와 인덱스를 얻고 문장마다 목록을 다시 보내지 않는다. temp_buffers 기본 8MB.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "타입 불일치 (VALUES·리터럴·배열)",
+      "aliases": [
+        "operator does not exist: integer = text",
+        "선행 0 소실",
+        "암묵 캐스팅"
+      ],
+      "shortDef": "VALUES ('001')은 text로 추론돼 integer 비교가 에러나고, integer 컬럼의 '001'은 선행 0이 사라진다.",
+      "detail": "VALUES의 unknown 리터럴은 text로 추론되므로 integer 컬럼과 비교하면 operator does not exist: integer = text가 난다(::int 명시). integer 컬럼에 IN ('001','002')는 리터럴이 int로 캐스팅돼 선행 0이 사라지고, varchar 컬럼에 IN (1,2)는 character varying = integer 오류다. text[] 파라미터를 integer 컬럼과 비교해도 오류다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "EXPLAIN (ANALYZE, BUFFERS)",
+      "aliases": [
+        "EXPLAIN ANALYZE BUFFERS",
+        "ANALYZE, BUFFERS",
+        "실행 계획"
+      ],
+      "shortDef": "쿼리를 실제로 실행해 예상·실제 행 수, 시간, 버퍼 사용까지 보여 주는 EXPLAIN.",
+      "detail": "EXPLAIN ANALYZE는 실제 실행 통계(actual rows, loops, actual time)를, BUFFERS는 Buffers: shared hit/read·temp read/written을 붙인다. Hash 노드의 Buckets·Batches·Memory Usage, Sort의 Sort Method·Memory/Disk, Rows Removed by Filter·Join Filter, loops(평균 × loops = 합계), rows 추정과 actual rows의 차이를 읽는다. 추정이 크게 다르면 ANALYZE(default_statistics_target 기본 100)로 통계를 맞춘다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "Buffers (EXPLAIN)",
+      "aliases": [
+        "Buffers",
+        "shared hit",
+        "shared read"
+      ],
+      "shortDef": "EXPLAIN BUFFERS의 shared hit/read·temp read/written 등 버퍼 사용. 블록은 기본 8KB.",
+      "detail": "shared hit는 shared_buffers 적중, read는 디스크에서 읽음, dirtied/written은 쓰기다. local은 임시 테이블, temp read/written은 정렬·해시 배치가 쓴 임시 파일 블록이다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "Rows Removed by Filter",
+      "aliases": [
+        "Rows Removed by Join Filter",
+        "Rows Removed by Index Recheck",
+        "필터 제거 행"
+      ],
+      "shortDef": "스캔 노드에서 조건에 걸러진 행 수. 크면 인덱스를 못 탄 조건이 있다는 뜻.",
+      "detail": "조인 노드에서 조인 조건에 걸러진 행은 Rows Removed by Join Filter, 비트맵 리체크에서 걸러진 행은 Rows Removed by Index Recheck다. 큰 값은 인덱스·조건을 점검하라는 신호다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "loops (EXPLAIN)",
+      "aliases": [
+        "loops",
+        "루프 수"
+      ],
+      "shortDef": "노드 실행 횟수. actual rows·time은 1회 평균이라 loops를 곱해야 합계다.",
+      "detail": "Nested Loop의 inner 노드는 outer 행마다 실행되어 loops=outer 행 수가 되고, 병렬 워커도 노드를 여러 번 실행해 loops로 보고한다. actual rows·actual time이 1회 실행 평균이므로 전체 처리량·시간은 loops를 곱한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 1
+        },
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "Disabled: true (EXPLAIN)",
+      "aliases": [
+        "Disabled: true",
+        "Disabled"
+      ],
+      "shortDef": "enable_* off로 밀린 노드를 그래도 골랐다는 표시.",
+      "detail": "enable_seqscan=off 같은 설정은 노드를 금지하는 게 아니라 비용을 높여 다른 계획을 권하는 것이다. 그래도 그 노드가 선택되면 EXPLAIN에 Disabled: true가 붙는다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-join-algorithms-big-in",
+          "step": 10
         }
       ]
     }

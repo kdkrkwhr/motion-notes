@@ -214,6 +214,14 @@
           "level": "advanced",
           "minutes": 13,
           "path": "data/lessons/innodb-buffer-redo-doublewrite.json"
+        },
+        {
+          "id": "postgres-join-algorithms-big-in",
+          "title": "조인은 어떻게 고르나 — Nested Loop · Hash Join · Merge Join과 큰 IN 목록",
+          "subtitle": "work_mem 4MB × 2.0 = 8MB · Batches 4 → temp spill · Semi/Anti Join · 9개↑ 해시 SAOP · = ANY($1) → unnest 조인",
+          "level": "advanced",
+          "minutes": 13,
+          "path": "data/lessons/postgres-join-algorithms-big-in.json"
         }
       ]
     },

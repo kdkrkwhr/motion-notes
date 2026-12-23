@@ -316,6 +316,18 @@ const storyboards={
   ["dblwr cleaner / data","doublewrite 먼저 → 데이터 파일 · torn page 사본"],
   ["undo buf / dblwr","UPDATE는 제자리 수정, 옛 값은 undo에 · Read View"],
   ["undo buf / data","긴 트랜잭션이 Read View를 붙잡으면 HLL ↑ · purge 지연"]
+ ]},
+ "postgres-join-algorithms-big-in":{accent:"#9cc8ff",shots:[
+  ["nl orders / cust","10건은 outer 10행 × PK 인덱스 한 번씩 — loops=10"],
+  ["nl orders","100만 행이면 인덱스를 100만 번 탐색 — N×M 비용"],
+  ["cust hash orders","작은 쪽 Build → 큰 쪽 Probe · 예산 8MB"],
+  ["hash tmp","8MB를 넘으면 Batches 4 · temp로 spill"],
+  ["sort cust / orders","이미 정렬돼 있으면 투 포인터 · 아니면 Sort"],
+  ["semi sub","EXISTS는 Semi · NOT IN에 NULL이 있으면 0행"],
+  ["sub orders","OR로 묶이면 Semi Join·인덱스 모두 막힌다"],
+  ["inl orders","상수 1만 개 → 9개↑ 해시 SAOP · Bitmap ANY"],
+  ["sub hash","$1 배열은 해시가 아니다 → unnest 조인"],
+  ["plan hash / semi","Batches·Buffers·Rows Removed를 숫자로 읽는다"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1486,6 +1498,64 @@ function artInnoDblwr(c) {
   return s;
 }
 
+/* Hash table: bucket columns on a plate with a probe arrow */
+function artPgHash(c) {
+  const w = 32, d = 12, h = 5, y = BASE - d - h;
+  let s = ground(c, 32, 9) + bx(w, d, y, h, { top: "url(#isoDeep)" });
+  for (let i = -3; i <= 3; i++) s += topLine(w, d, y, i * 8.5, "#cfe4ff", .14, 3);
+  [-20, -10, 0, 10, 20].forEach(function (x, i) {
+    s += cubeAt(x, y, 3.4, 3.4, i === 2 ? 9 : 7, { top: i === 2 ? "url(#isoPlate)" : "url(#isoTop)" });
+  });
+  s += '<path d="M-24 -58 H8 M0 -63 L8 -58 L0 -53" ' + sr(c, .9, 2.0) + "/>";
+  s += led(14, -58, c, 1.2);
+  return s;
+}
+/* Hash batches: batch 0 stays in memory and the others spill to temp */
+function artPgBatch(c) {
+  let s = ground(c, 30, 9) + bxg(24, 11, 6, BASE, { top: "url(#isoDeep)" });
+  [-18, -6, 6, 18].forEach(function (x, i) {
+    s += cubeAt(x, -12, 3.8, 3.2, i === 0 ? 7 : 5, { top: i === 0 ? "url(#isoPlate)" : "url(#isoTop)" });
+    s += led(x, -12 - (i === 0 ? 7 : 5) - 6, i === 0 ? c : "#8197b1", 1.1);
+  });
+  s += '<path d="M-26 -38 H26" ' + sr("#cfe4ff", .3, 1.2) + "/>";
+  s += '<path d="M10 -48 H22 M17 -52 L23 -48 L17 -44" ' + sr(c, .85, 2.0) + "/>";
+  return s;
+}
+/* Merge join: two sorted stacks joined by a two-pointer arrow */
+function artPgSort(c) {
+  let s = ground(c, 30, 9) + bxg(24, 11, 6, BASE, { top: "url(#isoDeep)" });
+  [-18, -11.5, -5].forEach(function (x, i) {
+    s += cubeAt(x, -12, 2.2, 2.6, 4 + i * 2, { top: "url(#isoTop)" });
+  });
+  [5, 11.5, 18].forEach(function (x, i) {
+    s += cubeAt(x, -12, 2.2, 2.6, 8 - i * 2, { top: "url(#isoTop)" });
+  });
+  s += '<path d="M-3 -34 H3 M0 -38 V-24" ' + sr(c, .85, 1.8) + "/>";
+  s += led(0, -42, c, 1.2);
+  return s;
+}
+/* IN list: stacked constant chips */
+function artPgList(c) {
+  let s = ground(c, 26, 9) + bxg(18, 10, 6, BASE, { top: "url(#isoDeep)" });
+  [[-8, -16], [6, -24], [-6, -32], [8, -40], [-2, -48]].forEach(function (b, i) {
+    s += cubeAt(b[0], b[1], 5.5, 3.2, 3.2, { top: i === 4 ? "url(#isoPlate)" : "url(#isoTop)" });
+    s += led(b[0] + 4.2, b[1] - 3.2 - 4, i === 4 ? "#8197b1" : c, 1.0);
+  });
+  return s;
+}
+/* Nested loop: one outer row entering repeated inner lookups */
+function artPgLoop(c) {
+  let s = ground(c, 30, 9) + bxg(24, 11, 6, BASE, { top: "url(#isoDeep)" });
+  s += cubeAt(-12, -14, 4.4, 3.2, 6, { top: "url(#isoPlate)" });
+  [-4, 4, 12].forEach(function (x, i) {
+    s += cubeAt(x, -14, 3.2, 2.6, 4, { top: i === 1 ? "url(#isoTop)" : "url(#isoDeep)" });
+  });
+  s += '<path d="M-18 -40 A16 16 0 1 1 16 -38" ' + sr(c, .9, 2.2) + "/>";
+  s += '<path d="M16 -38 l-1 -6 M16 -38 l6 -2" ' + sr(c, .9, 2.0) + "/>";
+  s += led(-18, -40, c, 1.2);
+  return s;
+}
+
 const ART = {
   treePages:artTreePages, bloom:artBloom, sortedFiles:artSortedFiles, memory:artMemory,
   gpu:artAccelerator, model:artModel, bucket:artObjectBucket, replica:artReplica, deadLetter:artDeadLetter,
@@ -1494,6 +1564,7 @@ const ART = {
   synQueue:artSynQueue, acceptQueue:artAcceptQueue, epollSet:artEpollSet, eventLoop:artEventLoop, timeWait:artTimeWait,
   pgHeap:artPgHeap, pgDead:artPgDead, pgVisMap:artPgVisMap, pgCost:artPgCost, pgBloat:artPgBloat, pgWrap:artPgWrap,
   innoBuf:artInnoBuf, innoLru:artInnoLru, innoCbuf:artInnoCbuf, innoLogbuf:artInnoLogbuf, innoRedo:artInnoRedo, innoUndo:artInnoUndo, innoDblwr:artInnoDblwr,
+  pgHash:artPgHash, pgBatch:artPgBatch, pgSort:artPgSort, pgList:artPgList, pgLoop:artPgLoop,
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
@@ -1570,7 +1641,8 @@ const ART_OVERRIDE = {
  "event-sourcing-cqrs":{"cmd":"server","store":"eventStore","proj":"worker","view":"readModel","query":"gateway","snap":"snapshot","replay":"refresh"},
  "linux-socket-epoll-tuning":{"client":"user","synq":"synQueue","acceptq":"acceptQueue","boss":"server","epoll":"epollSet","worker":"eventLoop","tw":"timeWait","mon":"monitor"},
  "postgres-vacuum-bloat-wraparound":{"heap":"pgHeap","dead":"pgDead","vm":"pgVisMap","vacuum":"refresh","autovac":"bell","cost":"pgCost","bloat":"pgBloat","wrap":"pgWrap"},
- "innodb-buffer-redo-doublewrite":{"buf":"innoBuf","lru":"innoLru","cbuf":"innoCbuf","cleaner":"refresh","redo":"innoRedo","logbuf":"innoLogbuf","undo":"innoUndo","dblwr":"innoDblwr","data":"database"}
+ "innodb-buffer-redo-doublewrite":{"buf":"innoBuf","lru":"innoLru","cbuf":"innoCbuf","cleaner":"refresh","redo":"innoRedo","logbuf":"innoLogbuf","undo":"innoUndo","dblwr":"innoDblwr","data":"database"},
+ "postgres-join-algorithms-big-in":{"cust":"table","hash":"pgHash","orders":"table","semi":"shield","plan":"server","nl":"pgLoop","tmp":"pgBatch","sort":"pgSort","inl":"pgList","sub":"bell"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];
@@ -1780,9 +1852,9 @@ function node3(id, c, icon, custom, lessonId, state) {
 
 // Object materials describe roles. The platform and packets carry the live step state.
 const finishes = [
-  ["#8dbbe7","server replica cluster infra container registry monitor console clock"],
-  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel pgHeap pgDead pgVisMap innoBuf innoRedo"],
-  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue pgBloat innoCbuf innoLogbuf"],
+  ["#8dbbe7","server replica cluster infra container registry monitor console clock pgLoop"],
+  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel pgHeap pgDead pgVisMap innoBuf innoRedo pgBatch pgSort pgList"],
+  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue pgBloat innoCbuf innoLogbuf pgHash"],
   ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter epollSet eventLoop pgCost"],
   ["#f1ae8d","lock shield sealed breaker custodian deadLetter pgWrap innoUndo innoDblwr"],
   ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar timeWait innoLru"]

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/24 (42일차) · PostgreSQL 조인 알고리즘과 큰 IN 절 최적화</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  .ok { font-weight: 700; color: #16a34a; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+  .src { font-size: 11.5px; color: #94a3b8; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/24 · 42일차 백엔드 핵심 리포트</span>
+    <h1>PostgreSQL 조인 알고리즘과 큰 IN 절 최적화 — Nested Loop · Hash Join · Merge Join</h1>
+    <p>옵티마이저는 <strong>Nested Loop</strong>(outer 행마다 inner 인덱스), <strong>Hash Join</strong>(작은 쪽 Build → 큰 쪽 Probe, 예산 <strong>work_mem 4MB × hash_mem_multiplier 2.0 = 8MB</strong>), <strong>Merge Join</strong>(정렬 후 투 포인터) 중 싼 것을 고릅니다. 그리고 <strong>IN (…)</strong> 목록이 <strong>ScalarArrayOpExpr</strong>로 바뀌어 <strong>PG14+에서 9개 이상이면 해시 조회</strong>가 되는 길, <strong>EXPLAIN (ANALYZE, BUFFERS)</strong>의 <strong>Batches·temp·Rows Removed</strong>를 숫자로 읽는 법까지 한 번에 따라갑니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>어제(41일차) MySQL InnoDB 내부를 봤으니 오늘은 다시 <strong>PostgreSQL의 실행계획</strong>입니다. ① 조인 세 가지 — <strong>Nested Loop · Hash Join · Merge Join</strong>의 동작과 비용, 기본값(<code>work_mem</code> 4MB · <code>hash_mem_multiplier</code> 2.0 · <code>Batches</code>) ② <strong>Semi Join / Anti Join</strong>과 <code>NOT IN</code>의 NULL 함정, <code>OR</code>이 최적화를 막는 이유 ③ 큰 <code>IN</code> 목록 — <code>IN (…)</code> → <code>ScalarArrayOpExpr</code> → <strong>해시 SAOP(9개 이상, PG14+)</strong>, <code>IN (VALUES …)</code>, <code>= ANY($1::int[])</code>, <code>unnest</code> 조인, 타입 불일치 함정 ④ <code>EXPLAIN (ANALYZE, BUFFERS)</code>에서 <strong>Batches · Memory Usage · temp read/written · Rows Removed · loops</strong>를 읽는 법.</p>
+    <div class="callout">
+      <strong>면접에서 왜 나오나:</strong> "조인 세 가지 설명해 보세요", "IN에 1만 개 넣으면 어떻게 처리되나요?", "EXPLAIN ANALYZE에 Batches: 4가 떴습니다", "EXISTS랑 IN 중 뭐가 낫나요?", "NOT IN이 결과가 안 나와요" — 이런 질문은 <em>알고리즘의 동작과 메모리 예산·기본값 숫자</em>를 말할 수 있느냐로 갈립니다. 확인한 기본값은 PostgreSQL 공식 문서(현행 19)와 소스·릴리스 노트 기준이고, 버전이 바뀐 값은 그 버전을 따로 표시했습니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 3대 조인 알고리즘 한 장 비교</h2>
+    <table>
+      <thead><tr><th>알고리즘</th><th>동작</th><th>유리할 때</th><th>메모리·디스크</th><th>EXPLAIN 모양</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Nested Loop</strong></td>
+          <td>outer 행을 하나 읽고, 그 행마다 inner를 탐색(보통 인덱스 조회)</td>
+          <td>outer 행이 <strong>적고</strong>, inner의 조인 키에 <strong>인덱스</strong>가 있을 때</td>
+          <td>거의 없음. inner 인덱스가 없으면 행마다 풀 스캔 → outer × inner</td>
+          <td><code>Nested Loop</code> 아래 inner Index Scan의 <code>loops=outer 행 수</code></td>
+        </tr>
+        <tr>
+          <td><strong>Hash Join</strong></td>
+          <td>작은 쪽(inner)으로 <strong>Hash 테이블 Build</strong> → 큰 쪽(outer)을 한 번 훑으며 <strong>Probe</strong></td>
+          <td><strong>등호(=) 조건</strong>에 양쪽이 커서 인덱스·정렬이 없을 때</td>
+          <td>해시 한도 = <code>work_mem</code> × <code>hash_mem_multiplier</code> (PG15+ 4MB × 2.0 = <span class="num">8MB</span>). 넘으면 <strong>Batches</strong>로 임시 파일</td>
+          <td><code>Hash Join</code> + <code>Hash Cond:</code> + <code>Hash</code> 자식 노드(<code>Batches</code>·<code>Memory Usage</code>)</td>
+        </tr>
+        <tr>
+          <td><strong>Merge Join</strong></td>
+          <td>양쪽을 조인 키로 <strong>정렬</strong>한 뒤 두 포인터를 나란히 옮기며 병합</td>
+          <td>양쪽이 <strong>이미 조인 키 순서</strong>(인덱스 스캔)이거나, 큰 두 집합의 등호·범위 조건(btree 연산자)</td>
+          <td>해시 테이블 없음. 정렬이 필요하면 Sort가 <code>work_mem</code> 초과 시 <strong>external merge</strong>로 디스크</td>
+          <td><code>Merge Join</code> + <code>Merge Cond:</code> + 양쪽 Index Scan 또는 <code>Sort</code> 노드</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="flow">
+      <strong>플래너는 셋 다 계산한 뒤 cost가 싼 걸 고릅니다.</strong> 비용 단위는 임의 단위이고 <code>seq_page_cost</code> <span class="num">1.0</span>이 기준입니다 —
+      <code>random_page_cost</code> <span class="num">4.0</span> · <code>cpu_tuple_cost</code> <span class="num">0.01</span> · <code>cpu_index_tuple_cost</code> <span class="num">0.005</span> · <code>cpu_operator_cost</code> <span class="num">0.0025</span>.<br>
+      <code>enable_nestloop</code> · <code>enable_hashjoin</code> · <code>enable_mergejoin</code> · <code>enable_memoize</code>는 모두 기본 <span class="num">on</span>. <code>off</code>는 금지가 아니라 비용 페널티라, 그래도 그 노드를 고르면 EXPLAIN에 <code>Disabled: true</code>가 붙습니다.<br>
+      조인 순서 재배치는 <code>join_collapse_limit</code> 기본 <span class="num">8</span>(=<code>from_collapse_limit</code>), FROM 항목이 <code>geqo_threshold</code> 기본 <span class="num">12</span>개 이상이면 유전 알고리즘(GEQO)으로 넘어갑니다.
+    </div>
+    <div class="callout">
+      <strong>작게 기억:</strong> Nested Loop = <strong>outer 행 수만큼 inner 탐색</strong>(인덱스가 생명), Hash Join = <strong>한 번 Build → 한 번 Probe</strong>(등호 전용, 메모리 예산 8MB), Merge Join = <strong>정렬된 두 입력의 투 포인터</strong>(Sort 공짜일 때만 싸다).
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Nested Loop — outer 행마다 inner 인덱스를 한 번씩</h2>
+    <p>Nested Loop는 중첩 반복문 그대로입니다. outer에서 한 행을 가져와, 그 행의 조인 키로 inner를 찾습니다. inner에 조인 키 인덱스가 있으면 inner 탐색이 <strong>O(log N)</strong>이라, outer가 10행이면 인덱스 탐색도 10번으로 끝납니다. EXPLAIN의 내부 스캔에 찍히는 <code>loops=10</code>이 "내부를 10번 실행했다"는 표시입니다. 이때 <code>rows=</code>·<code>actual time=</code>은 <strong>1회 실행당 평균</strong>이라, 합계는 <code>loops</code>를 곱해야 합니다.</p>
+    <pre><code>EXPLAIN (ANALYZE, BUFFERS)
+SELECT o.id, o.amount, c.name
+FROM orders o
+JOIN customers c ON c.id = o.customer_id
+WHERE o.id BETWEEN 1000 AND 1009;
+
+ Nested Loop  (cost=0.71..23.44 rows=10 width=48) (actual time=0.040..0.151 rows=10.00 loops=1)
+   ->  Index Scan using orders_pkey on orders o  (cost=0.42..8.52 rows=10 width=20)
+                                                   (actual time=0.020..0.035 rows=10.00 loops=1)
+         Index Cond: ((id >= 1000) AND (id &lt;= 1009))
+   ->  Index Scan using customers_pkey on customers c  (cost=0.29..0.31 rows=1 width=32)
+                                                        (actual time=0.003..0.003 rows=1.00 loops=10)
+         Index Cond: (id = o.customer_id)
+ Planning Time: 0.148 ms
+ Execution Time: 0.181 ms</code></pre>
+    <ul>
+      <li><strong>비용 구조:</strong> outer를 읽는 비용 + (outer 행 수 × inner 탐색 비용). outer가 100만 행이 되면 inner 인덱스도 100만 번 타야 하고, inner에 인덱스가 없으면 행마다 Seq Scan이라 사실상 <strong>N × M</strong>이 됩니다. 그래서 플래너는 outer가 커지면 Hash Join으로 갈아탑니다.</li>
+      <li><strong>인덱스를 못 쓰는 조건은 Join Filter:</strong> <code>ON c.id = o.customer_id AND c.grade &gt; o.min_grade</code>처럼 인덱스로 못 거는 조건은 조인 노드의 <code>Join Filter</code>로 평가되고 <code>Rows Removed by Join Filter</code>가 찍힙니다.</li>
+      <li><strong>Memoize(PG14+ 기본 on):</strong> inner 조회 파라미터가 반복되면(같은 고객 주문 여러 건) 이전 결과를 캐시해 inner 스캔을 건너뜁니다. <code>enable_memoize</code> 기본 <span class="num">on</span>.</li>
+      <li><strong>Semi / Anti Join도 Nested Loop로:</strong> <code>EXISTS</code>를 인덱스로 타면 <code>Nested Loop Semi Join</code>이 되어 <strong>첫 일치에서 멈춥니다</strong>. 조건이 맞으면 이게 가장 빠릅니다.</li>
+    </ul>
+    <div class="callout green">
+      <strong>이럴 때가 Nested Loop의 정답:</strong> 결과가 작습니다(10건, 100건). <code>WHERE o.id BETWEEN …</code>처럼 한쪽을 강하게 좁히고, inner의 조인 키 컬럼에 인덱스(PK·UNIQUE·FK 인덱스)가 있습니다. 반대로 "기간 전체 주문 100만 건"처럼 outer가 넓으면 한 번만 훑는 Hash Join이나 Merge Join이 유리합니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. Hash Join — 작은 쪽 Build, 큰 쪽 Probe, 예산 8MB, Batches</h2>
+    <p>Hash Join은 두 단계입니다. <strong>Build</strong> 단계에서 작은 쪽(보통 inner)을 한 번 모두 읽어 <code>Hash Cond</code>의 키로 <strong>해시 테이블</strong>을 만들고, <strong>Probe</strong> 단계에서 큰 쪽(outer)을 한 번 훑으며 행마다 해시를 계산해 버킷을 조회합니다. 양쪽을 한 번씩만 읽으니 큰 두 집합에 강합니다. 단, 해시는 값 순서를 보존하지 않으므로 <strong>해시 가능한 등호(=) 조건만</strong> 해시 키로 쓸 수 있고, 범위·부등호 같은 나머지 조건은 <code>Join Filter</code>로 평가합니다.</p>
+    <div class="flow">
+      <strong>Build</strong> — inner(작은 쪽) 전부 읽어 <code>Hash Cond</code> 키로 해시 테이블 생성 (이 단계가 끝나야 첫 행이 나옴)<br>
+      <strong>Probe</strong> — outer(큰 쪽)를 순차로 한 번 훑으며 행마다 해시 → 버킷 → 실제 키 비교<br>
+      <strong>한도</strong> = <code>work_mem</code> × <code>hash_mem_multiplier</code> — 기본 <span class="num">4MB</span> × <span class="num">2.0</span> = <span class="num">8MB</span> (PG15+)<br>
+      <strong>초과</strong> → 배치 수를 2의 거듭제곱으로 늘려 <strong>Batches</strong>로 나누고 배치 0만 메모리, 나머지는 <strong>temp 임시 파일</strong>로 spill<br>
+      <strong>Parallel Hash</strong> — 병렬 워커가 있으면 워커 수+1 만큼 예산을 합산(메모리 부족하면 워커별 예산으로 폴백)
+    </div>
+    <h3>기본값 숫자 — work_mem은 "한 연산"의 상한</h3>
+    <ul>
+      <li><code>work_mem</code> 기본 <span class="num">4MB</span>(최소 64kB). <strong>쿼리 전체가 아니라 정렬·해시 <em>연산(노드) 하나</em>의 상한</strong>입니다. 한 쿼리에 Sort·Hash가 여러 개면 각각 4MB(×2.0)를 따로 씁니다. 병렬 워커는 각자 별도 프로세스라 <code>work_mem</code>을 <strong>워커마다 따로</strong> 적용합니다(<code>max_parallel_workers_per_gather</code> 기본 <span class="num">2</span>).</li>
+      <li><code>hash_mem_multiplier</code>는 해시 연산의 한도를 <code>work_mem × 값</code>으로 정하는 설정입니다. <strong>PG13에서 도입될 때 기본 1.0</strong>(해시도 정렬과 똑같이 <code>work_mem</code> 상한)이었고, <strong>PG15부터 기본 2.0</strong>이 되어 해시는 <code>work_mem</code>의 두 배(기본 4MB × 2.0 = <strong>8MB</strong>)를 씁니다. 범위는 1.0~1000.0입니다.</li>
+      <li>해시 테이블에는 조인 키뿐 아니라 <strong>쿼리에서 쓰는 inner 쪽 컬럼 값</strong>도 들어갑니다. 그래서 <code>SELECT *</code>처럼 컬럼을 많이 가져오면 행이 넓어져 같은 행 수라도 더 일찍 spill합니다.</li>
+    </ul>
+    <h3>예시 — 메모리 안에서 끝날 때(Batches: 1)</h3>
+    <pre><code> Hash Join  (cost=3910.00..61200.00 rows=398412 width=24) (actual time=12.480..310.772 rows=398412.00 loops=1)
+   Hash Cond: (o.customer_id = c.id)
+   Buffers: shared hit=18204 read=312
+   ->  Seq Scan on orders o  (cost=0.00..33900.00 rows=398412 width=16) (actual ... rows=398412.00 loops=1)
+         Filter: (created_at >= '2026-11-01 00:00:00+09'::timestamp with time zone)
+         Rows Removed by Filter: 601588
+         Buffers: shared hit=11204 read=312
+   ->  Hash  (cost=2500.00..2500.00 rows=100000 width=8) (actual time=10.110..10.120 rows=100000.00 loops=1)
+         Buckets: 131072  Batches: 1  Memory Usage: 5614kB
+         Buffers: shared hit=7000
+         ->  Seq Scan on customers c  (cost=0.00..2500.00 rows=100000 width=8) (actual ... rows=100000.00 loops=1)
+               Buffers: shared hit=7000
+ (숫자는 설명용 예시입니다 — 구조와 항목을 보세요)</code></pre>
+    <p><code>Hash</code> 자식 노드 아래에 <code>Buckets: 131072  Batches: 1  Memory Usage: 5614kB</code>가 찍힙니다. <code>Batches: 1</code>이면 해시 테이블이 8MB 예산 안에서 끝났다는 뜻이고, <code>Memory Usage</code>는 해시 테이블이 실제로 쓴 최대 메모리입니다.</p>
+    <h3>Batches가 2 이상이 되면 — temp로 spill</h3>
+    <p>Build가 예상보다 크거나 <code>work_mem</code>이 작아 해시가 8MB를 넘으면, PostgreSQL은 해시 테이블 크기가 예산 안에 들어올 때까지 <strong>배치 수를 두 배씩 늘립니다</strong>(2 → 4 → 8 …). 각 행은 해시의 일부 비트로 배치에 나뉘어 들어가고, <strong>배치 0만 메모리에 두고 나머지 배치는 임시 파일에 씁니다</strong>. Probe도 자기 배치의 임시 파일을 읽으며 조인해야 해서 I/O가 붙습니다.</p>
+    <pre><code>   ->  Hash  (cost=31000.00..31000.00 rows=1200000 width=12) (actual time=210.4..355.2 rows=1200000.00 loops=1)
+         Buckets: 262144  Batches: 4  Memory Usage: 5614kB
+         Buffers: shared hit=4102, temp written=39204
+ (배치가 실행 중에 늘면  Batches: 4 (originally 1)  처럼 원래 값을 함께 보여 줍니다)</code></pre>
+    <ul>
+      <li><strong>원인 찾기:</strong> 추정 행 수보다 실제 build가 훨씬 컸는지(<code>rows=</code> vs <code>actual rows=</code>) · <code>SELECT *</code>로 행이 넓어졌는지 · <code>work_mem</code>이 작은지 · <code>WHERE</code>로 build 쪽을 미리 줄일 수 있는지.</li>
+      <li><strong>대응:</strong> ① 필요한 컬럼만 뽑기(해시 행 width↓) ② 통계 최신화(<code>ANALYZE</code>, <code>default_statistics_target</code> 기본 100) ③ <code>work_mem</code> 올리기 — 단 세션·노드·워커마다 곱해지므로 동시 연결 수를 곱해 상한을 정함 ④ 해시만 올리려면 <code>hash_mem_multiplier</code> 2.0~8.0 ⑤ <code>Buffers</code>의 <code>temp read/written</code>과 <code>Memory Usage</code>로 효과 확인.</li>
+      <li><strong>해시가 디스크로 넘어가면</strong> 이론상 O(N)이지만 실제로는 배치마다 임시 파일을 쓰고 읽고 버킷·해시 재계산을 해서 느려집니다. 대부분의 경우 "Batches &gt; 1"은 메모리·쿼리·통계 중 하나를 고치라는 신호입니다.</li>
+    </ul>
+    <div class="callout">
+      <strong>작게 기억:</strong> Hash Join은 <strong>등호 전용</strong>, 작은 쪽을 Build·큰 쪽을 Probe. 예산은 <strong>work_mem(4MB) × hash_mem_multiplier(PG15+ 2.0) = 8MB</strong>. <strong>Batches: 1</strong>이면 메모리, <strong>2 이상</strong>이면 임시 파일 spill — <code>Memory Usage</code>와 <code>temp written</code>이 그 증거입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. Merge Join — 정렬된 두 입력을 투 포인터로 합친다</h2>
+    <p>Merge Join은 양쪽 입력을 조인 키 순서로 정렬해 두고, 두 포인터를 나란히 옮겨 같은 키를 만나면 합칩니다. 해시 테이블이 필요 없어 메모리를 거의 쓰지 않지만, "정렬된 입력"이라는 전제를 만드는 비용이 진짜 비용입니다. 인덱스 스캔이 <strong>이미 조인 키 순서를 주면</strong>(예: <code>customers_pkey</code>, <code>orders(customer_id, id)</code> 인덱스) Sort가 아예 안 붙어 매력적이고, 아니면 양쪽(또는 한쪽)에 <code>Sort</code>가 붙습니다.</p>
+    <pre><code>EXPLAIN (ANALYZE, BUFFERS)
+SELECT o.id, o.amount, c.name
+FROM orders o
+JOIN customers c ON c.id = o.customer_id
+WHERE o.created_at >= '2026-11-01'
+ORDER BY o.customer_id;
+
+ Merge Join  (cost=0.85..58421.20 rows=398412 width=24) (actual time=0.051..402.115 rows=398412.00 loops=1)
+   Merge Cond: (o.customer_id = c.id)
+   ->  Index Scan using orders_customer_id_idx on orders o ... (actual ... loops=1)
+         Filter: (created_at >= '2026-11-01 00:00:00+09'::timestamp with time zone)
+         Rows Removed by Filter: 601588
+   ->  Index Scan using customers_pkey on customers c ... (actual ... loops=1)
+ (인덱스 스캔이 양쪽에 이미 조인 키 순서를 주므로 Sort 노드가 없습니다 — 단순화한 예시)</code></pre>
+    <ul>
+      <li><strong>조건:</strong> Merge Join은 btree 연산자 패밀리에 속한 연산자(=, &lt;, &lt;= …)로 만든 조건에 쓸 수 있습니다. 해시는 등호만 되지만 Merge는 범위 비교에도 쓸 수 있는 이유입니다. 보통은 등호 조건에 씁니다.</li>
+      <li><strong>Sort의 메모리:</strong> 정렬이 <code>work_mem</code>(Sort 연산 하나의 상한, 기본 4MB)을 넘으면 <code>Sort Method: external merge  Disk: 17664kB</code>처럼 디스크로 넘어갑니다. LIMIT가 있으면 <code>top-N heapsort</code>, 메모리에 들어가면 <code>quicksort  Memory: 74kB</code>, 병렬이면 <code>external sort</code>입니다.</li>
+      <li><strong>언제 고르나:</strong> 양쪽이 이미 정렬(인덱스)이거나, 두 입력이 커서 정렬을 감수해도 메모리·디스크 비용이 해시 spill보다 싸다고 판단될 때. <code>ORDER BY</code>가 조인 키 순서와 맞으면 Sort 비용을 <code>ORDER BY</code>가 대신 써 줍니다.</li>
+      <li><strong>Materialize:</strong> Nested Loop·Merge Join에서 inner를 반복해서 읽을 때 <code>Materialize</code> 노드가 붙어 결과를 메모리에 캐시하기도 합니다.</li>
+    </ul>
+    <table>
+      <thead><tr><th>비교</th><th>Hash Join</th><th>Merge Join</th></tr></thead>
+      <tbody>
+        <tr><td>조건</td><td>해시 가능한 등호만</td><td>btree 연산자(=, &lt;, &lt;= 등)</td></tr>
+        <tr><td>입력 순서</td><td>상관없음</td><td>조인 키로 정렬돼 있어야 함(Index Scan 또는 Sort)</td></tr>
+        <tr><td>메모리</td><td>work_mem × hash_mem_multiplier (기본 8MB), 초과 시 Batches</td><td>해시 없음. Sort가 work_mem 초과 시 external merge</td></tr>
+        <tr><td>첫 행까지</td><td>Build가 끝나야 출력 시작</td><td>정렬이 준비되는 대로(Index Scan이면 바로)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>6. Semi Join · Anti Join — EXISTS는 세미, NOT IN은 NULL에서 무너진다</h2>
+    <p>"있는지 없는지"만 볼 때는 조인 결과를 만들 필요가 없습니다. PostgreSQL은 <code>IN (subquery)</code>와 <code>EXISTS</code>를 <strong>Semi Join</strong>(왼쪽 행은 한 번만, 일치가 있으면 즉시 통과)으로, <code>NOT EXISTS</code>를 <strong>Anti Join</strong>(일치가 없는 행만 통과)으로 바꿉니다. 실행계획 노드 이름이 <code>Hash Semi Join</code> · <code>Hash Anti Join</code> · <code>Nested Loop Semi Join</code>처럼 찍힙니다. 세미 조인은 <strong>첫 일치에서 멈추고</strong> 일치가 여러 개여도 왼쪽 행을 중복 출력하지 않습니다.</p>
+    <pre><code>-- 존재 확인: EXISTS → Semi Join
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT o.id FROM orders o
+WHERE EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id);
+
+ Hash Semi Join  (cost=... ) (actual ... rows=8120.00 loops=1)
+   Hash Cond: (o.id = r.order_id)
+   ->  Seq Scan on orders o ...
+   ->  Hash  (cost=... rows=8120 width=8)
+         ->  Seq Scan on refunds r ...
+
+-- 없음 확인: NOT EXISTS → Anti Join
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT o.id FROM orders o
+WHERE NOT EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id);
+
+ Hash Anti Join  (cost=... ) (actual ... rows=991880.00 loops=1)
+   Hash Cond: (o.id = r.order_id)
+   ...</code></pre>
+    <h3>NOT IN의 NULL 함정 — 결과가 0행이 된다</h3>
+    <div class="callout red">
+      <code>SELECT * FROM orders WHERE id NOT IN (SELECT order_id FROM refunds)</code> — 서브쿼리 결과에 <strong>NULL이 하나라도</strong> 있으면(또는 <code>id</code>가 NULL인 행이면), <code>id = NULL</code>이 NULL이 되고 <code>NOT NULL</code>도 NULL이라 그 행은 <strong>어디에도 속하지 않습니다</strong>. 그래서 전체 결과가 <strong>0행</strong>이 될 수 있습니다. 의미가 같다면 <code>NOT EXISTS</code>가 NULL과 무관하게 맞습니다.
+    </div>
+    <table>
+      <thead><tr><th>표현</th><th>PG18 이하 실행계획</th><th>PG19(2026-11) 실행계획</th></tr></thead>
+      <tbody>
+        <tr><td><code>EXISTS</code> / <code>IN (subquery)</code></td><td>Semi Join (Hash / Nested Loop)</td><td>같음</td></tr>
+        <tr><td><code>NOT EXISTS</code></td><td>Anti Join</td><td>같음 (+ inner가 유일하면 Memoize도)</td></tr>
+        <tr><td><code>NOT IN (subquery)</code></td><td>Anti Join으로 못 바꿈 → <code>SubPlan</code>(상관 없고 해시 가능하면 <code>hashed SubPlan</code>)</td><td>양쪽이 <strong>NOT NULL로 증명</strong>될 때만 Anti Join으로 변환. 아니면 그대로 hashed SubPlan</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>PG19의 NOT IN → Anti Join 변환은 <strong>스키마에 <code>NOT NULL</code>이 선언돼 있어야</strong> 합니다. <code>CHECK (col IS NOT NULL)</code>만 있고 컬럼이 nullable이면 변환되지 않습니다. 그래서 "NOT EXISTS를 쓰라"는 조언은 여전히 유효합니다.</li>
+      <li><code>IN (subquery)</code>에 NULL이 있어도 <code>IN</code>은 일치하지 않는 행을 그냥 걸러 내므로 결과가 0행이 되지는 않습니다. NULL 함정이 문제되는 건 <code>NOT IN</code>입니다.</li>
+      <li>상관 없는 <code>IN</code> 서브쿼리라도 <code>WHERE</code>의 최상위 AND 아래가 아니면(예: OR 안) 세미 조인으로 승격되지 못합니다 — 다음 장의 주제입니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>7. OR 조건의 함정 — Semi Join 승격도 인덱스도 멈춘다</h2>
+    <p>세미 조인 승격은 플래너가 <code>WHERE</code>의 <strong>최상위 AND 조건을 따라 내려가며</strong>만 서브링크를 조인으로 바꾸는 방식입니다. 정확히는 "AND가 아니면 멈춘다"입니다. 그래서 <code>WHERE o.customer_id = 42 OR o.id IN (SELECT order_id FROM manual_flags)</code>처럼 <strong>OR로 묶인 서브쿼리</strong>는 세미 조인으로 바뀌지 못하고 <code>SubPlan</code>(상관 없으면 한 번 만들어 <code>hashed SubPlan</code>)으로 남아 <strong>필터</strong>로만 평가됩니다. 게다가 OR 양쪽이 서로 다른 컬럼이면 하나의 인덱스로 받을 수 없어 <strong>Seq Scan + Filter</strong>가 됩니다.</p>
+    <div class="two">
+      <div class="bad">
+        <b>OR가 막는 것</b>
+        OR 안의 <code>IN (subquery)</code> → <code>SubPlan</code>(hashed SubPlan)<br>
+        서로 다른 컬럼 OR → 단일 인덱스 불가 → Seq Scan + Filter<br>
+        AND일 때만 하던 Semi Join 승격이 안 됨
+      </div>
+      <div class="good">
+        <b>대신 이렇게</b>
+        <code>BitmapOr</code>: OR 양쪽이 <strong>각각 인덱스 조건</strong>이면 Bitmap Index Scan 둘로 합쳐 한 번에<br>
+        <code>UNION</code>으로 나눠 각 가지가 인덱스·세미 조인을 타게<br>
+        같은 컬럼의 등호 나열이면 <code>= ANY(ARRAY[…])</code> 하나로
+      </div>
+    </div>
+    <pre><code>-- OR 양쪽이 각각 인덱스 조건이면 BitmapOr (서브쿼리 쪽은 이 대상이 아니다)
+SELECT * FROM orders WHERE customer_id = 42 OR status = 'HOLD';
+--  Bitmap Heap Scan on orders
+--    Recheck Cond: ((customer_id = 42) OR (status = 'HOLD'))
+--    ->  BitmapOr
+--          ->  Bitmap Index Scan on orders_customer_id_idx   (Index Cond: customer_id = 42)
+--          ->  Bitmap Index Scan on orders_status_idx        (Index Cond: status = 'HOLD')
+
+-- 서브쿼리가 OR에 묶였을 때: UNION으로 나눠 각자 최적화
+SELECT * FROM orders WHERE customer_id = 42
+UNION
+SELECT * FROM orders WHERE id IN (SELECT order_id FROM manual_flags);</code></pre>
+    <ul>
+      <li><strong>BitmapOr의 조건:</strong> OR의 각 가지가 <strong>인덱스로 받을 수 있는 단순 조건</strong>이어야 합니다(<code>col = 값</code>, <code>col = ANY(ARRAY[…])</code> 등). <code>IN (subquery)</code>는 인덱스 조건이 아니라서 BitmapOr에 넣지 못합니다.</li>
+      <li><strong>UNION과 UNION ALL:</strong> 두 가지가 겹치지 않는다고 확신하면 <code>UNION ALL</code>이 중복 제거 정렬을 건너뛰어 더 쌉니다. 겹칠 수 있으면 <code>UNION</code>(DISTINCT).</li>
+      <li><strong>인덱스 컬럼에 함수·형 변환을 씌우는 것</strong>도 같은 이유로 인덱스를 못 씁니다. <code>to_char(created_at,'YYYY-MM-DD') = '2026-12-24'</code> 대신 범위 조건(<code>&gt;= '2026-12-24' AND &lt; '2026-12-25'</code>)으로.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>8. 큰 IN 목록 — IN (…) → ScalarArrayOpExpr → 해시 SAOP(PG14+, 9개 이상)</h2>
+    <p><code>WHERE id IN (1, 2, 3, …, 10000)</code>처럼 <strong>상수 목록</strong>을 쓰면, 파서가 항목이 2개 이상이고 변수가 없을 때 <strong><code>ScalarArrayOpExpr</code>(<code>id = ANY (ARRAY[…])</code>)</strong> 하나로 바꿉니다. EXPLAIN의 Filter나 Index Cond에 <code>id = ANY ('{1,2,…}'::integer[])</code>처럼 보이는 게 이 표현식입니다. 여기서 버전 차이가 큽니다.</p>
+    <table>
+      <thead><tr><th>버전</th><th>동작</th></tr></thead>
+      <tbody>
+        <tr><td><strong>PG13 이하</strong></td><td>실행할 때 <strong>배열 원소를 처음부터 선형 탐색</strong> — 행마다 O(N). 1만 개면 행마다 1만 번 비교</td></tr>
+        <tr><td><strong>PG14+</strong></td><td>오른쪽이 <strong>Const 배열</strong>이고 · 원소 <strong>9개 이상</strong> · 양쪽 해시 함수가 같으면 플래너가 <code>hashfuncid</code>를 붙여 <strong>해시 SAOP</strong>로 평가 — 해시 테이블을 한 번 만들고 행마다 O(1) 조회 (상수 목록 <code>IN</code> 해시 조회가 PG14 릴리스 노트에 추가)</td></tr>
+        <tr><td><strong>PG15+</strong></td><td><code>NOT IN (상수 목록)</code>도 해시 (PG15 릴리스 노트: "hash lookup for NOT IN clauses with many constants")</td></tr>
+        <tr><td><strong>PG18+</strong></td><td>상수만 있는 <code>x IN (VALUES (…), (…))</code>(단일 컬럼·ORDER/LIMIT/OFFSET 없음·2행 이상·volatile 함수 없음)을 <code>x = ANY (ARRAY[…])</code>로 바꿔 버립니다. 그 전(PG17 이하)에는 <code>VALUES</code>가 서브쿼리로 남아 <strong>Hash Semi Join</strong>이었습니다</td></tr>
+      </tbody>
+    </table>
+    <div class="flow">
+      <strong>해시 SAOP가 되는 조건 4가지</strong> (플래너 소스 기준): ① 오른쪽 배열이 <code>Const</code> ② <code>useOr=true</code>(IN) 또는 NOT IN의 부정 연산자가 해시 가능 ③ 양쪽 해시 함수가 존재하고 같음 ④ 원소 수 ≥ <span class="num">9</span> (<code>MIN_ARRAY_SIZE_FOR_HASHED_SAOP</code>)<br>
+      → <strong>이 조건을 하나라도 못 맞추면</strong> 실행할 때 배열을 <strong>선형 탐색</strong>합니다.
+    </div>
+    <h3>인덱스 컬럼이면 Bitmap Index Scan의 ANY 조건이 된다</h3>
+    <pre><code>EXPLAIN (ANALYZE) SELECT * FROM orders WHERE id IN (1, 500, 700, 999);
+
+ Bitmap Heap Scan on orders  (cost=...) (actual ... rows=40.00 loops=1)
+   Recheck Cond: (id = ANY ('{1,500,700,999}'::integer[]))
+   ->  Bitmap Index Scan on orders_pkey  (cost=...)
+         Index Cond: (id = ANY ('{1,500,700,999}'::integer[]))
+         Index Searches: 4          ← 최근 버전 EXPLAIN은 원소별 인덱스 탐색 횟수도 보여 줍니다</code></pre>
+    <ul>
+      <li>인덱스 스캔은 <code>ANY(배열)</code>의 원소마다 인덱스를 탐색합니다. 원소가 서로 가까워 같은 리프 페이지면 1번의 탐색으로 묶이기도 합니다(위 <code>Index Searches</code>가 4가 아니라 1이 되는 식). 1만 개라면 인덱스 탐색 1만 번이 되니, 큰 목록에서는 <strong>조인(해시 세미 조인)으로 바꾸는 편</strong>이 낫습니다.</li>
+      <li>선택도 추정은 배열 원소마다 <code>eqsel</code>를 호출해 더합니다. 원소가 많으면 계획 단계 비용도 커지고, 통계(MCV·히스토그램)에 없는 값은 기본 추정을 씁니다.</li>
+    </ul>
+    <h3>= ANY($1::int[]) — 파라미터 배열은 해시가 안 된다</h3>
+    <p>JDBC가 보내는 <code>$1::int[]</code> 같은 <strong>파라미터 배열은 <code>Const</code>가 아니라 <code>Param</code></strong>이라 위 해시 SAOP 조건 ①을 못 맞춥니다. 그러면 조건으로 쓸 때 <strong>행마다 배열을 선형 비교</strong>하고(수행 시간이 행 수 × 원소 수!), 플래너는 배열 길이도 몰라서 <strong>기본 10개</strong>로 추정합니다(<code>estimate_array_length</code>의 기본값). 그래서 큰 목록에서는 조인 전략이 어긋날 수 있습니다.</p>
+    <pre><code>-- 큰 파라미터 배열: 조인으로 바꿔 Hash Semi Join을 만든다
+SELECT o.id, o.amount
+FROM orders o
+JOIN unnest($1::int[]) AS u(id) ON u.id = o.id;
+
+-- 또는 IN (SELECT unnest(...)) — 결과는 같은 세미 조인
+SELECT o.id, o.amount FROM orders o
+WHERE o.id IN (SELECT unnest($1::int[]));
+
+-- 목록이 크고 여러 번 재사용한다면: 임시 테이블 + ANALYZE로 정확한 통계
+CREATE TEMP TABLE ids (id bigint PRIMARY KEY) ON COMMIT DROP;
+INSERT INTO ids SELECT unnest($1::bigint[]);
+ANALYZE ids;
+SELECT o.id, o.amount FROM orders o JOIN ids USING (id);</code></pre>
+    <ul>
+      <li><strong>함수 스캔의 행 추정은 기본 1000행</strong>(<code>ROWS</code> 옵션을 주지 않으면). <code>unnest</code>를 조인하면 통계는 부정확할 수 있지만, 최소한 해시 세미 조인으로 실행되어 O(1) 조회가 됩니다. 목록이 아주 크거나 재사용되면 임시 테이블 + <code>ANALYZE</code>가 통계까지 정확합니다(<code>temp_buffers</code> 기본 8MB).</li>
+      <li><strong>인덱스 컬럼 + 파라미터 배열:</strong> <code>Index Cond: (id = ANY ($1))</code>로 인덱스 스캔은 가능하지만 원소마다 인덱스 탐색을 합니다. 목록 크기·선택도에 따라 Bitmap Index Scan과 Hash Semi Join 중 플래너가 고릅니다.</li>
+    </ul>
+    <h3>타입 불일치 함정 — 문자열 리터럴 · 선행 0 · 배열 타입</h3>
+    <table>
+      <thead><tr><th>상황</th><th>무슨 일이 나나</th><th>해결</th></tr></thead>
+      <tbody>
+        <tr><td><code>integer</code> 컬럼에 <code>IN (VALUES ('001'), ('002'))</code></td><td><code>VALUES</code>의 컬럼은 unknown 리터럴을 <strong><code>text</code></strong>로 추론 → <code>integer = text</code> 연산자가 없어 <span class="warn">operator does not exist: integer = text</span></td><td><code>'001'::int</code>처럼 명시 캐스팅하거나 <code>VALUES (1), (2)</code>로</td></tr>
+        <tr><td><code>integer</code> 컬럼에 <code>IN ('001', '002')</code></td><td>리터럴이 컬럼 타입(int)으로 캐스팅돼 <strong>선행 0이 사라짐</strong>(<code>'001'</code> → 1). 코드가 문자열인데 int와 비교하면 다른 코드까지 매칭될 수 있음</td><td>코드 컬럼은 <code>varchar</code>/<code>text</code>로 두고 문자열로 비교, <code>'001'</code>을 유지</td></tr>
+        <tr><td><code>varchar</code> 컬럼에 <code>IN (1, 2)</code></td><td><code>character varying = integer</code> 연산자 없음 → <span class="warn">operator does not exist</span></td><td><code>IN ('1','2')</code>로 문자열로</td></tr>
+        <tr><td><code>= ANY($1::text[])</code>를 <code>integer</code> 컬럼에</td><td><code>integer = text</code> 오류. 파라미터를 이미 string 배열로 보낸 경우</td><td>파라미터를 <code>::int[]</code>로 맞추거나 컬럼 타입에 맞는 배열로 보내기</td></tr>
+      </tbody>
+    </table>
+    <h3>선택 기준 — 한 표로</h3>
+    <table>
+      <thead><tr><th>상황</th><th>선택</th><th>이유</th></tr></thead>
+      <tbody>
+        <tr><td>수십~수백 개 상수, 인덱스 컬럼</td><td><code>IN (상수 목록)</code> / <code>= ANY(ARRAY[…])</code></td><td>ScalarArrayOpExpr → Bitmap Index Scan, 해시 SAOP(PG14+)</td></tr>
+        <tr><td>수천~1만 개 상수, 인덱스 없음·필터</td><td><code>IN (상수 목록)</code>(PG14+) 또는 <code>unnest</code>/<code>VALUES</code> 조인</td><td>PG14+면 해시 SAOP로 O(1); 목록이 크면 파싱·계획 시간도 커져 조인이 나을 수 있음</td></tr>
+        <tr><td>파라미터 배열(<code>$1::int[]</code>)</td><td><code>JOIN unnest($1::int[]) ON …</code></td><td>Param은 해시 SAOP 불가 → 조인으로 Hash Semi Join</td></tr>
+        <tr><td>큰 목록을 여러 번 재사용</td><td><code>CREATE TEMP TABLE</code> + <code>ANALYZE</code> + 조인</td><td>정확한 통계·인덱스, 문장마다 목록을 다시 안 보냄</td></tr>
+        <tr><td>코드가 문자열(선행 0 있음)</td><td>컬럼·리터럴·파라미터 타입을 일치</td><td>암묵 캐스팅으로 선행 0이 사라지거나 연산자 오류</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>9. EXPLAIN (ANALYZE, BUFFERS)에서 볼 지표</h2>
+    <table>
+      <thead><tr><th>표시</th><th>뜻</th><th>어떻게 보나</th></tr></thead>
+      <tbody>
+        <tr><td><code>Batches: 1</code> / <code>Batches: 4</code></td><td>해시 배치 수. 1이면 메모리 안에서 끝, 2 이상이면 배치별 임시 파일로 spill</td><td><code>Hash</code> 노드 아래 <code>Buckets: 131072  Batches: 1  Memory Usage: 5614kB</code>. 실행 중 배치가 늘면 <code>Batches: 4 (originally 1)</code></td></tr>
+        <tr><td><code>Memory Usage</code></td><td>해시 테이블이 실제로 쓴 최대 메모리(kB)</td><td>예산(work_mem × hash_mem_multiplier, 기본 8MB)과 비교</td></tr>
+        <tr><td><code>Buffers: shared hit=… read=…</code></td><td>shared_buffers 적중(hit)과 디스크에서 읽음(read). 블록 수는 기본 8KB</td><td>read가 크면 캐시 미스·대량 스캔</td></tr>
+        <tr><td><code>Buffers: … temp read=… written=…</code></td><td>정렬·해시 배치가 쓴 임시 파일 블록 수</td><td><strong>temp written &gt; 0이면 work_mem spill</strong>이 생긴 것</td></tr>
+        <tr><td><code>Rows Removed by Filter</code></td><td>스캔 노드에서 조건에 걸러진 행 수</td><td>크면 인덱스를 못 탄 조건이 있다는 뜻 — 인덱스·조건을 점검</td></tr>
+        <tr><td><code>Rows Removed by Join Filter</code></td><td>조인 노드에서 조인 조건에 걸러진 행 수</td><td>조인 키가 아닌 조건, 또는 해시로 못 쓴 조건</td></tr>
+        <tr><td><code>loops=N</code></td><td>그 노드가 실행된 횟수(inner 노드가 outer 행마다 반복)</td><td><code>actual rows</code>·<code>actual time</code>은 1회 평균 → ×loops가 합계</td></tr>
+        <tr><td><code>rows=</code> 추정 vs <code>actual rows=</code></td><td>옵티마이저 추정과 실제 행 수</td><td>자릿수가 다르면 통계 문제 → <code>ANALYZE</code>(<code>default_statistics_target</code> 기본 100)</td></tr>
+        <tr><td><code>Sort Method</code></td><td>quicksort / top-N heapsort / external merge / external sort</td><td><code>external merge  Disk: NkB</code>면 정렬이 work_mem 초과</td></tr>
+        <tr><td><code>Disabled: true</code></td><td>enable_* 를 off로 두었지만 그래도 이 노드를 골랐다는 표시</td><td>강제 여부 확인용(성능 튜닝은 통계·인덱스·쿼리로)</td></tr>
+      </tbody>
+    </table>
+    <pre><code>-- 기본값을 먼저 확인하고, EXPLAIN은 ANALYZE·BUFFERS를 함께
+SELECT name, setting, unit FROM pg_settings
+WHERE name IN ('work_mem','hash_mem_multiplier','enable_nestloop','enable_hashjoin',
+               'enable_mergejoin','enable_memoize','join_collapse_limit','geqo_threshold',
+               'max_parallel_workers_per_gather');
+
+EXPLAIN (ANALYZE, BUFFERS) SELECT ...;      -- 실제 실행·버퍼까지
+EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ...; -- 기계가 읽기 좋게
+
+SET work_mem = '64MB';          -- 세션에서 실험해 보고
+SET hash_mem_multiplier = 2.0;  -- 해시만 올리려면 이 값
+ANALYZE orders;                 -- 통계가 낡았다면</code></pre>
+    <div class="callout">
+      <strong>진단 순서:</strong> ① <code>rows</code> 추정과 <code>actual</code>이 다른가 → ANALYZE·통계 ② <code>Batches</code>&gt;1·<code>temp written</code>&gt;0 → 메모리(work_mem·hash_mem_multiplier, 컬럼 폭) ③ <code>Rows Removed by Filter</code>가 크다 → 인덱스·조건 ④ <code>loops</code>가 크다 → Nested Loop가 넓은 outer를 만났는지 ⑤ <code>Disabled: true</code> → 설정을 건드렸는지.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>10. 버전별 변경 요약 — 면접에서 "버전에 따라"를 붙여 말하는 법</h2>
+    <table>
+      <thead><tr><th>버전</th><th>바뀐 것</th></tr></thead>
+      <tbody>
+        <tr><td><strong>PG13</strong></td><td><code>hash_mem_multiplier</code> 도입 — 기본 <span class="num">1.0</span> (해시 한도 = work_mem 그대로)</td></tr>
+        <tr><td><strong>PG14</strong></td><td>상수 <code>IN</code> 목록 해시 조회(<code>MIN_ARRAY_SIZE_FOR_HASHED_SAOP</code> = <span class="num">9</span>) · <code>enable_memoize</code> 도입(기본 on)</td></tr>
+        <tr><td><strong>PG15</strong></td><td><code>hash_mem_multiplier</code> 기본 <span class="num">2.0</span> (work_mem 4MB × 2.0 = <span class="num">8MB</span>) · <code>NOT IN</code> 상수 목록 해시</td></tr>
+        <tr><td><strong>PG18</strong></td><td>상수만 있는 <code>IN (VALUES …)</code>을 <code>= ANY(ARRAY[…])</code>로 변환(통계 추정 개선)</td></tr>
+        <tr><td><strong>PG19</strong> (2026-11)</td><td>양쪽이 <code>NOT NULL</code>로 증명되면 <code>NOT IN</code> 서브쿼리도 <strong>Anti Join</strong>으로 변환 · 내부가 유일한 Anti Join에 Memoize</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>주의:</strong> 인터넷 예시에서 "해시 예산은 work_mem이다", "IN 1만 개는 선형 비교다", "NOT IN은 절대 Anti Join이 아니다" 같은 말을 봤다면 버전이 다르거나 오래된 정보입니다. PG15 이상 기준으로 말하려면 <strong>hash_mem_multiplier 2.0(8MB)</strong>과 <strong>PG14+ 해시 SAOP(9개)</strong>, <strong>PG19 NOT IN Anti Join</strong>을 함께 짚어 주세요.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>11. 면접 예상 질문과 답변 뼈대</h2>
+    <details open>
+      <summary>Q1. orders(100만 행)와 customers(10만 행)를 customer_id로 조인합니다. 옵티마이저가 Nested Loop·Hash Join·Merge Join 중 무엇을 어떤 기준으로 고르는지, 그리고 EXPLAIN ANALYZE에 Batches: 4와 temp written이 찍힐 때 원인과 대응을 설명해 보세요.</summary>
+      <p><strong>① 세 알고리즘의 비용 구조:</strong> Nested Loop는 outer 행 수 × inner 탐색 비용이라 outer가 적고 inner 조인 키에 인덱스가 있을 때 빕니다(EXPLAIN의 <code>loops</code>가 inner 실행 횟수). Hash Join은 작은 쪽을 한 번 읽어 해시 테이블을 만들고 큰 쪽을 한 번 훑어 등호(=) 조건을 O(1)로 찾습니다. Merge Join은 양쪽을 조인 키로 정렬해 두 포인터로 합치며, 인덱스가 순서를 주면 Sort가 필요 없습니다.</p>
+      <p><strong>② 이 쿼리에서:</strong> 등호 조건이고 양쪽이 크면 Hash Join입니다. 결과가 소량이면(예: 특정 고객의 최근 10건) Nested Loop + 인덱스, <code>ORDER BY</code>나 인덱스가 조인 키 순서를 이미 주거나 큰 두 입력에 대해 정렬 비용이 싸면 Merge Join입니다. 플래너는 cost를 계산해 가장 싼 것을 고릅니다(<code>enable_*</code> 기본 on, off는 비용 페널티일 뿐).</p>
+      <p><strong>③ Batches: 4의 뜻:</strong> 해시 테이블의 한도가 <code>work_mem</code> × <code>hash_mem_multiplier</code>이고, PG15+ 기본은 4MB × 2.0 = <strong>8MB</strong>입니다. Build 쪽 크기가 이 예산을 넘으면 배치 수를 2의 거듭제곱으로 늘려 해시를 나누고, 배치 0만 메모리에 두고 나머지는 임시 파일에 씁니다. Probe도 자기 배치 임시 파일을 읽어야 해서 <code>temp read/written</code>이 늘고 느려집니다. 원인은 추정보다 큰 build(추정 <code>rows=</code>와 <code>actual rows=</code> 차이), <code>SELECT *</code>로 넓어진 행, 작은 <code>work_mem</code>, 낡은 통계입니다.</p>
+      <p><strong>④ 대응:</strong> 필요한 컬럼만 뽑아 행 폭을 줄이고, <code>ANALYZE</code>로 통계를 맞추고, <code>work_mem</code>을 올립니다 — 단 <code>work_mem</code>은 연산(노드) 하나의 상한이고 병렬 워커마다 따로라 동시 쿼리 수를 곱해 상한을 정해야 합니다. 해시만 늘리려면 <code>hash_mem_multiplier</code>를 2.0~8.0으로 올리고, <code>Batches</code>·<code>Memory Usage</code>·<code>temp written</code>으로 효과를 확인합니다.</p>
+    </details>
+
+    <details>
+      <summary>Q2. 서비스에서 id IN (?, ?, …, ?)에 수천~수만 개 값을 넣는 쿼리가 있습니다. PostgreSQL이 이를 어떻게 처리하는지, 버전 차이와 타입 함정을 포함해 더 나은 방법을 설명해 보세요.</summary>
+      <p><strong>① 파싱·표현:</strong> <code>col IN (상수 목록)</code>은 항목이 2개 이상이고 상수면 파서가 <code>ScalarArrayOpExpr</code>(<code>col = ANY (ARRAY[…])</code>) 하나로 바꿉니다. EXPLAIN의 Filter·Index Cond에 <code>= ANY ('{…}'::integer[])</code>로 보입니다.</p>
+      <p><strong>② 실행(PG14+ 해시 SAOP):</strong> 오른쪽이 <code>Const</code> 배열이고 원소가 <strong>9개 이상</strong>, 양쪽 해시 함수가 같으면 플래너가 해시 함수를 지정해 실행기가 해시 테이블을 한 번 만들고 행마다 O(1)로 조회합니다. PG13 이하(와 해시 조건을 못 맞춘 경우)는 행마다 배열을 선형 비교해 O(N × 행)입니다. 인덱스 컬럼이면 Bitmap Index Scan의 <code>Index Cond: col = ANY(...)</code>가 되어 원소별 인덱스 탐색을 합니다(<code>Index Searches</code>). <code>NOT IN</code> 상수 목록도 PG15부터 해시입니다.</p>
+      <p><strong>③ 파라미터 배열이면:</strong> <code>= ANY($1::int[])</code>의 배열은 <code>Param</code>이라 해시 SAOP 대상이 아닙니다. Filter로 쓰면 행마다 배열을 선형 비교하고, 플래너는 배열 길이를 몰라 기본 10개로 추정해 선택도·조인 전략이 틀어질 수 있습니다.</p>
+      <p><strong>④ 더 나은 방법:</strong> ① <code>JOIN unnest($1::int[]) AS u(id) ON u.id = o.id</code>(또는 <code>IN (SELECT unnest($1::int[]))</code>)로 <strong>Hash Semi Join</strong>을 만듭니다(함수 스캔 행 추정은 기본 1000이지만 해시 조회는 됩니다). ② 목록이 크고 재사용되면 <code>CREATE TEMP TABLE ids(id int PRIMARY KEY)</code>에 넣고 <code>ANALYZE</code>한 뒤 조인합니다. ③ 상수 <code>IN (VALUES …)</code>는 PG17 이하에서는 <code>Values Scan</code>과의 Hash Semi Join, PG18+에서는 상수면 <code>= ANY</code>로 변환됩니다. ④ 타입: <code>VALUES ('001')</code>은 컬럼이 <code>text</code>로 추론돼 integer 컬럼과 비교하면 <code>operator does not exist: integer = text</code>가 납니다 — <code>::int</code>로 명시하고, 코드 문자열의 선행 0이 의미 있다면 컬럼·리터럴·파라미터를 모두 문자열 타입으로 맞춥니다.</p>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>12. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/23) — MySQL InnoDB 내부 구조: Buffer Pool · Redo/Undo Log · Doublewrite Buffer.</strong> InnoDB는 16KB 페이지(<code>innodb_page_size</code> 16384)를 Buffer Pool(<code>innodb_buffer_pool_size</code> 기본 128MB)에 올려 읽고, LRU는 midpoint 삽입이라 새 페이지가 old 서브리스트(<code>innodb_old_blocks_pct</code> 37=3/8) 머리에 들어가 <code>innodb_old_blocks_time</code> 1000ms가 지나야 young으로 승격됩니다. 커밋하면 변경은 데이터 파일이 아니라 Redo Log(<code>innodb_redo_log_capacity</code> 8.0.30+ 기본 100MB, 32파일)에 LSN 순으로 먼저 append되고, <code>innodb_flush_log_at_trx_commit</code> 1(기본)이면 커밋마다 write+fsync(<code>sync_binlog</code> 1)입니다. Undo Log(undo tablespace 2개·<code>innodb_rollback_segments</code> 128)는 롤백과 MVCC Read View용 이전 버전을 담고, 긴 트랜잭션이 Read View를 붙잡으면 History list length가 커지며 purge가 밀립니다(<code>innodb_max_undo_log_size</code> 1GB 초과·<code>innodb_undo_log_truncate</code> ON이면 16MB로 truncate). 16KB 페이지가 정전으로 찢기는 torn page는 Doublewrite(기본 ON, 8.0.20+ <code>#ib_16384_0.dblwr</code>·<code>#ib_16384_1.dblwr</code>) 사본으로 복구합니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> 커밋이 끝났는데 데이터 파일에는 아직 안 내려간 상태에서 전원이 끊겼습니다. Buffer Pool의 dirty 페이지와 Redo Log, Undo Log, Doublewrite가 복구에서 각각 어떤 역할을 하는지 말해 보세요. 그리고 <code>innodb_old_blocks_time</code> 1000ms와 <code>innodb_flush_log_at_trx_commit</code> 1/2/0이 각각 무엇을 막는 설정인지도 한 줄씩 말해 보세요.
+    </div>
+  </div>
+
+  <p class="src">기본값·동작 확인: PostgreSQL 공식 문서 19(Resource Consumption · Query Planning · Using EXPLAIN), PostgreSQL 13/14/15/18/19 릴리스 노트, PostgreSQL 소스(parse_expr.c · clauses.c · joinpath.c · nodeHash.c · selfuncs.c · prepjointree.c · explain.c).</p>
+</div>
+</body>
+</html>
