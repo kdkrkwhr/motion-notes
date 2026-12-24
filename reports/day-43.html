@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/25 (43일차) · PostgreSQL 특수 인덱스와 B-Tree 한계 극복</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  .ok { font-weight: 700; color: #16a34a; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+  .src { font-size: 11.5px; color: #94a3b8; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/25 · 43일차 백엔드 핵심 리포트</span>
+    <h1>PostgreSQL 특수 인덱스와 B-Tree 한계 극복 — GIN · GiST · BRIN · Partial · Expression · pg_trgm</h1>
+    <p>B-Tree는 <strong>정렬 가능한 하나의 값</strong>에만 강합니다. <strong>LIKE '%refund%'</strong>, <strong>jsonb <code>@&gt;</code></strong>, <strong>배열 <code>&amp;&amp;</code></strong>, <strong>시간 범위 겹침</strong>, <strong>append-only 대용량 시계열</strong>은 B-Tree가 못 받습니다. 오늘은 <strong>GIN(역인덱스, pending list 4MB)</strong> · <strong>GiST·SP-GiST(lossy·Recheck)</strong> · <strong>BRIN(pages_per_range 128)</strong> · <strong>Partial</strong> · <strong>Expression</strong> · <strong>pg_trgm</strong>을 <em>적합 연산자 · 크기 · 쓰기 비용 · 주의점</em>으로 갈라 정리합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>지금까지 B-Tree(그리고 어제의 조인)를 봤으니, 오늘은 <strong>B-Tree가 못 받는 쿼리를 받아 주는 인덱스들</strong>입니다. ① B-Tree 한계 — <code>LIKE '%abc%'</code>·<code>@&gt;</code>·<code>&amp;&amp;</code>·범위 겹침·시계열 ② <strong>GIN</strong>(역인덱스, <code>fastupdate</code>·<code>gin_pending_list_limit</code> 4MB, <code>jsonb_ops</code> vs <code>jsonb_path_ops</code>) ③ <strong>GiST / SP-GiST</strong>(손실 인덱스와 Recheck, <code>EXCLUDE USING gist</code>) ④ <strong>BRIN</strong>(블록 범위 요약, <code>pages_per_range</code> 128, 상관도) ⑤ <strong>Partial</strong>·<strong>Expression</strong> 인덱스 ⑥ <strong>pg_trgm</strong>(trigram으로 <code>LIKE '%…%'</code> 받기) ⑦ 한 장 비교 표와 EXPLAIN에서 확인할 신호.</p>
+    <div class="callout">
+      <strong>면접에서 왜 나오나:</strong> "LIKE 검색 느린데 어떻게 하죠?", "JSONB 검색 인덱스 뭘로 거나요?", "GIN 인덱스 있는데 가끔 업데이트가 느립니다", "예약 겹침을 DB에서 막는다면?", "1억 건 로그 테이블에 인덱스가 너무 큽니다" — 이런 질문은 <em>연산자와 인덱스 종류를 맞추고, 기본값과 대가(쓰기 비용·lossy)</em>를 말할 수 있느냐로 갈립니다. 확인한 값은 PostgreSQL 공식 문서(현행 19) 기준입니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. B-Tree가 못 하는 일 — 한 장 지도</h2>
+    <p>B-Tree는 <strong>값을 정렬해 놓은 트리</strong>입니다. 그래서 <code>&lt;</code> <code>&lt;=</code> <code>=</code> <code>&gt;=</code> <code>&gt;</code>와 그 조합(<code>BETWEEN</code>, <code>IN</code>), <code>IS NULL</code>/<code>IS NOT NULL</code>까지는 잘 받습니다. 패턴도 <strong>앞이 고정된</strong> <code>col LIKE 'foo%'</code>·<code>col ~ '^foo'</code>이고 패턴이 상수일 때만 받습니다 — <code>col LIKE '%bar'</code>는 못 받습니다. 게다가 C 로케일이 아니면 <code>text_pattern_ops</code> 같은 전용 연산자 클래스를 붙여야 패턴 인덱스를 탑니다. <code>ILIKE</code>·<code>~*</code>는 패턴이 <strong>알파벳이 아닌 문자로 시작</strong>할 때만 B-Tree를 쓸 수 있습니다(대소문자 변환의 영향은 무관).</p>
+    <table>
+      <thead><tr><th>쿼리 모양</th><th>B-Tree</th><th>그래서 쓰는 인덱스</th></tr></thead>
+      <tbody>
+        <tr><td><code>col = 10</code> · <code>col BETWEEN a AND b</code> · <code>col IN (…)</code></td><td>가능</td><td><strong>B-Tree</strong>(기본)</td></tr>
+        <tr><td><code>col LIKE 'foo%'</code> (C 로케일 또는 <code>text_pattern_ops</code>)</td><td>가능</td><td>B-Tree</td></tr>
+        <tr><td><code>col LIKE '%refund%'</code> · <code>ILIKE '%refund%'</code></td><td><span class="warn">불가</span></td><td><strong>pg_trgm</strong> — <code>gin_trgm_ops</code>(검색) / <code>gist_trgm_ops</code>(거리 정렬)</td></tr>
+        <tr><td><code>tags @&gt; ARRAY['vip']</code> · <code>tags &amp;&amp; ARRAY[…]</code> · <code>doc @&gt; '{"a":1}'</code> · <code>doc ? 'k'</code> · <code>tsv @@ q</code></td><td><span class="warn">불가</span></td><td><strong>GIN</strong>(역인덱스) — <code>jsonb_ops</code> / <code>jsonb_path_ops</code></td></tr>
+        <tr><td>공간 <code>&amp;&amp;</code>·<code>@&gt;</code>, <code>during &amp;&amp; during</code>, <code>ORDER BY loc &lt;-&gt; point</code></td><td><span class="warn">불가</span></td><td><strong>GiST</strong>(유연한 트리) / <strong>SP-GiST</strong>(비균형 분할 트리)</td></tr>
+        <tr><td>예약 겹침 금지 <code>EXCLUDE USING gist (room WITH =, during WITH &amp;&amp;)</code></td><td>불가</td><td><strong>GiST</strong> 제약(+ <code>btree_gist</code>)</td></tr>
+        <tr><td>append-only 대용량 시계열에서 <code>created_at &gt;= …</code></td><td>가능하지만 큼</td><td><strong>BRIN</strong>(블록 범위 요약, 초소형)</td></tr>
+        <tr><td>전체의 일부(예: <code>WHERE status = 'PENDING'</code>)만 조회</td><td>가능하지만 낭비</td><td><strong>Partial index</strong>(어떤 인덱스든 + <code>WHERE</code>)</td></tr>
+        <tr><td><code>lower(email) = …</code> · <code>(created_at AT TIME ZONE 'UTC')::date = …</code></td><td>컬럼 그대로는 불가</td><td><strong>Expression index</strong>(어떤 인덱스든 + 식)</td></tr>
+      </tbody>
+    </table>
+    <div class="flow">
+      <strong>고르는 순서:</strong> ① WHERE의 <em>연산자</em>를 본다(<code>=</code>/범위 → B-Tree, <code>@&gt;</code>/<code>&amp;&amp;</code>/<code>?</code>/<code>@@</code> → GIN, 공간·범위·거리 → GiST·SP-GiST, <code>LIKE '%…%'</code> → pg_trgm).<br>
+      ② 항상 조건이 붙는 게 있으면 <strong>Partial</strong>로 줄이고, 함수 결과로 비교하면 <strong>Expression</strong>으로 맞춘다.<br>
+      ③ 크기와 쓰기 비용을 비교한다 — GIN은 키마다 항목이라 쓰기·유지 비용이 크고, BRIN은 <em>요약만</em> 저장해 아주 작지만 정확하지 않다(lossy).<br>
+      ④ <code>EXPLAIN (ANALYZE, BUFFERS)</code>에서 <code>Index Cond</code>·<code>Recheck Cond</code>·<code>Rows Removed by Index Recheck</code>·<code>Rows Removed by Filter</code>를 본다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. GIN — 값 안에 든 <em>요소(key)</em>마다 항목을 만드는 역인덱스</h2>
+    <p>GIN(Generalized Inverted Index)은 <strong>복합값 안의 요소</strong>를 찾는 인덱스입니다. 크게 기억할 것은 저장 구조입니다 — GIN 인덱스는 <strong>(key, posting list)</strong> 쌍이에요. key는 항목 값(배열의 원소, jsonb의 키·값, 단어)이고, posting list는 그 key가 들어 있는 <strong>행 ID의 집합</strong>입니다. 같은 key는 인덱스에 한 번만 저장되므로 같은 값이 많이 나오는 데이터에서는 아주 컴팩트합니다. 내부는 key 위의 B-Tree이고, leaf의 heap pointer들이 포스팅 리스트(한 튜플에 들어가면) 또는 포스팅 트리(크면)로 이어집니다. 여러 컬럼 GIN은 <code>(컬럼 번호, key)</code>의 복합 값 위에 단일 B-Tree를 만드는 방식입니다.</p>
+    <h3>GIN이 받는 연산자 — 기본 제공 연산자 클래스</h3>
+    <table>
+      <thead><tr><th>연산자 클래스</th><th>인덱스 되는 타입</th><th>인덱스가 받는 연산자</th></tr></thead>
+      <tbody>
+        <tr><td><code>array_ops</code></td><td><code>anyarray</code></td><td><code>&amp;&amp;</code>(겹침) · <code>@&gt;</code>(포함) · <code>&lt;@</code> · <code>=</code></td></tr>
+        <tr><td><code>jsonb_ops</code> (jsonb 기본)</td><td><code>jsonb</code></td><td><code>@&gt;</code> · <code>@?</code> · <code>@@</code> · <code>?</code> · <code>?|</code> · <code>?&amp;</code></td></tr>
+        <tr><td><code>jsonb_path_ops</code></td><td><code>jsonb</code></td><td><code>@&gt;</code> · <code>@?</code> · <code>@@</code> (키 존재 <code>?</code> 계열은 없음)</td></tr>
+        <tr><td><code>tsvector_ops</code></td><td><code>tsvector</code></td><td><code>@@</code>(전문 검색)</td></tr>
+        <tr><td><code>gin_trgm_ops</code> (확장)</td><td>text</td><td>trigram 기반 <code>LIKE</code>·<code>ILIKE</code>·<code>~</code>·<code>~*</code>·<code>=</code>·유사도 연산자</td></tr>
+      </tbody>
+    </table>
+    <pre><code>CREATE INDEX idx_orders_items  ON orders USING GIN (items);              -- int[]  (array_ops)
+CREATE INDEX idx_events_props  ON events USING GIN (props jsonb_path_ops);
+CREATE INDEX idx_events_tags   ON events USING GIN ((props -&gt; 'tags'));  -- 식 인덱스 + GIN
+CREATE INDEX idx_docs_search   ON docs   USING GIN (tsv);                -- tsvector
+
+SELECT id FROM orders WHERE items @&gt; ARRAY[42];
+SELECT id FROM events WHERE props @&gt; '{"region":"seoul"}';
+SELECT id FROM events WHERE props -&gt; 'tags' ? 'urgent';  -- 식 인덱스와 정확히 같은 식일 때</code></pre>
+    <h3>jsonb_ops vs jsonb_path_ops — 같은 jsonb라도 항목이 다르다</h3>
+    <div class="two">
+      <div>
+        <b>jsonb_ops (기본)</b>
+        데이터의 <strong>키와 값을 각각 독립된 항목</strong>으로 만듭니다. <code>{"foo":{"bar":"baz"}}</code>면 <code>foo</code>, <code>bar</code>, <code>baz</code> 세 항목. <code>?</code>·<code>?|</code>·<code>?&amp;</code> 키 존재 검색과 <code>.*</code>·<code>.**</code> jsonpath 접근자를 받습니다. 항목이 많아 인덱스가 크고, 자주 나오는 키가 있으면 검색이 덜 특정적입니다.
+      </div>
+      <div class="good">
+        <b>jsonb_path_ops</b>
+        <strong>값과 그 값까지의 키를 함께 해시한 항목 하나</strong>만 만듭니다(<code>{"foo":{"bar":"baz"}}</code> → 셋을 합친 해시 1개). 인덱스가 보통 훨씬 작고 <code>@&gt;</code> 검색이 훨씬 특정적·빠릅니다. 대신 키 존재(<code>?</code>) 검색은 불가, <code>{"a":{}}</code>처럼 <strong>값이 없는 구조는 항목이 없어</strong> 그런 검색은 전체 인덱스 스캔이 됩니다.
+      </div>
+    </div>
+    <p>그리고 <code>jdoc -&gt; 'tags' ? 'qui'</code>처럼 <strong>연산자가 인덱스 컬럼에 직접 걸리지 않으면</strong> GIN을 못 씁니다. 이때는 <code>CREATE INDEX ... USING GIN ((jdoc -&gt; 'tags'))</code> 식 인덱스를 만들거나, <code>jdoc @&gt; '{"tags":["qui"]}'</code> 포함 검색으로 바꿉니다. 전자는 <code>tags</code> 아래 데이터만 담아 작고 빠르고, 후자는 아무 키나 검색할 수 있어 유연합니다. <code>jsonb</code> 전체에 대한 <code>btree</code>·<code>hash</code> 인덱스도 있지만 문서 전체의 동등 비교용입니다.</p>
+
+    <h3>GIN의 진짜 약점 — 쓰기 증폭과 <code>fastupdate</code>·pending list</h3>
+    <p>역인덱스는 <strong>행 한 건을 INSERT/UPDATE해도 키마다 인덱스 항목을 하나씩 넣어야</strong> 합니다(값이 키를 여러 개 가지면 여러 번). 그래서 GIN 업데이트 자체가 느립니다. PostgreSQL은 이 일을 미루는 <strong>Fast Update</strong> 기법을 씁니다: 새 항목을 메인 트리에 바로 넣지 않고 <strong>정렬되지 않은 pending list</strong>에 먼저 넣어 두고, 다음 중 하나가 일어날 때 한꺼번에 merge합니다 — ① 테이블이 <strong>VACUUM 또는 autoanalyze</strong>될 때 ② <code>gin_clean_pending_list</code> 함수를 부를 때 ③ pending list가 <code>gin_pending_list_limit</code>을 넘을 때. merge는 최초 인덱스 생성과 같은 bulk insert 방식을 씁니다. 이 파라미터들은 이렇게 기본값이 잡혀 있습니다.</p>
+    <ul>
+      <li><code>fastupdate</code> 인덱스 storage parameter — 기본 <span class="num">ON</span>. <code>ALTER INDEX ... SET (fastupdate = off)</code>로 끌 수 있지만, 이미 쌓인 pending list는 자동으로 안 비워지므로 <code>VACUUM</code>이나 <code>gin_clean_pending_list</code>가 필요합니다.</li>
+      <li><code>gin_pending_list_limit</code> — 기본 <span class="num">4MB</span>(단위 생략 시 KB). 인덱스별로 <code>WITH (gin_pending_list_limit = 8192)</code>처럼 값을 KB 단위로 덮어쓸 수 있습니다.</li>
+      <li><code>gin_fuzzy_search_limit</code> — 기본 <span class="num">0</span>(제한 없음). 0이 아니면 결과 집합의 <em>일부만 무작위로</em> 돌려주는 소프트 상한이라, 너무 흔한 단어 검색이 디스크를 훑느라 오래 걸리는 것을 막는 용도입니다(수천~수만 값이 경험적으로 쓸 만하다고 문서가 말합니다).</li>
+    </ul>
+    <div class="two">
+      <div class="good">
+        <b>fastupdate ON의 이득</b>
+        대부분의 INSERT/UPDATE가 pending list 추가로 끝나 빠릅니다. merge는 VACUUM/autoanalyze 같은 <strong>백그라운드</strong>에서 할 수도 있습니다.
+      </div>
+      <div class="bad">
+        <b>fastupdate ON의 대가</b>
+        검색은 <strong>메인 인덱스 + pending list를 둘 다</strong> 훑어야 해서 pending list가 크면 검색이 눈에 띄게 느려집니다. 그리고 평소에 빠르던 UPDATE라도 pending list를 한도 넘게 만든 <strong>그 한 번</strong>은 즉시 cleanup을 일으켜 훨씬 느려져 — "대부분 빠른데 가끔 튀는" 지연 스파이크의 원인이 됩니다. 응답 시간 일관성이 더 중요하면 <code>fastupdate = off</code>가 낫고, <code>gin_pending_list_limit</code>을 올리면 foreground cleanup 빈도는 줄지만 그때 cleanup이 더 오래 걸립니다. 결국 autoanalyze·autovacuum을 잘 돌게 하는 게 양쪽을 함께 줄이는 길입니다.
+      </div>
+    </div>
+    <pre><code>EXPLAIN (ANALYZE, BUFFERS)
+SELECT id FROM orders WHERE items @&gt; ARRAY[42];
+
+ Bitmap Heap Scan on orders  (cost=24.15..512.30 rows=120 width=8) (actual time=0.412..2.318 rows=118.00 loops=1)
+   Recheck Cond: (items @&gt; '{42}'::integer[])
+   Heap Blocks: exact=96
+   Buffers: shared hit=101
+   -&gt;  Bitmap Index Scan on idx_orders_items  (cost=0.00..24.12 rows=120 width=0)
+                                             (actual time=0.301..0.302 rows=118.00 loops=1)
+         Index Cond: (items @&gt; '{42}'::integer[])
+ (숫자는 설명용 예시입니다 — 노드 모양과 항목을 보세요)</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> GIN = <strong>(key, posting list) 역인덱스</strong>. <code>@&gt;</code>·<code>&amp;&amp;</code>·<code>?</code>·<code>@@</code> 같은 "포함/존재" 조건을 받는다. 쓰기는 <code>fastupdate</code>(기본 ON)·<code>gin_pending_list_limit</code>(기본 <strong>4MB</strong>)의 pending list로 미루고, VACUUM·autoanalyze·<code>gin_clean_pending_list</code>·한도 초과로 merge한다. jsonb는 기본 <code>jsonb_ops</code>, <code>@&gt;</code>만 쓸 거면 <code>jsonb_path_ops</code>가 더 작고 빠르다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. GiST · SP-GiST — 손실(lossy)을 전제로 한 트리, 그리고 <code>EXCLUDE</code></h2>
+    <p><strong>GiST(Generalized Search Tree)</strong>는 B-Tree·R-Tree 같은 여러 트리 구조를 구현할 수 있는 <em>균형 잡힌 트리 프레임워크</em>입니다. B-Tree처럼 "정렬 가능한 값"만 다루지 않고, <strong>공간·범위·근접성</strong>처럼 "이 영역과 겹칠 수 있나?"를 빠르게 좁히는 데 강합니다. 내장 연산자 클래스가 2차원 기하 타입에 대해 <code>&lt;&lt;</code> <code>&amp;&lt;</code> <code>&amp;&gt;</code> <code>&gt;&gt;</code> <code>&lt;&lt;|</code> <code>&amp;&lt;|</code> <code>|&amp;&gt;</code> <code>|&gt;&gt;</code> <code>@&gt;</code> <code>&lt;@</code> <code>~=</code> <code>&amp;&amp;</code>를 받고, <code>ORDER BY location &lt;-&gt; point '…' LIMIT 10</code> 같은 <strong>최근접(nearest-neighbor) 검색</strong>을 받습니다. 범위 타입(<code>anyrange</code>)에 대해 <code>=</code> <code>&amp;&amp;</code> <code>@&gt;</code> <code>&lt;@</code> <code>&lt;&lt;</code> <code>&gt;&gt;</code> 등, <code>inet</code>에 <code>inet_ops</code>(명시해야 기본), <code>tsvector</code>에 <code>@@</code> 등이 있습니다.</p>
+    <p><strong>SP-GiST(Space-Partitioned GiST)</strong>는 <strong>균형을 맞추지 않는</strong> 분할 트리입니다 — quadtree, k-d tree, radix tree(trie)처럼 공간을 <em>같지 않은 크기로</em> 계속 나눕니다. 분할 규칙이 쿼리와 잘 맞으면 아주 빠르고(예: 포인트 <code>kd_point_ops</code>, <code>inet_ops</code>, 텍스트 접두사 radix 트리), 같은 접미사 패턴이 많은 데이터에서는 균형이 기울 수 있습니다. GiST와 마찬가지로 최근접 검색을 지원하는 연산자 클래스가 있습니다.</p>
+    <h3>lossy와 Recheck — GiST·BRIN·GIN이 "후보"를 돌려주는 이유</h3>
+    <p>GiST 연산자 클래스의 <code>consistent</code> 함수는 결과가 <strong>확실히 참</strong>인지(<code>recheck = false</code>) 아니면 <strong>참일 수도 있다</strong>인지(<code>recheck = true</code>)를 함께 돌려줍니다. 인덱스는 <em>줄일 수 있는 후보</em>만 좁히고, 정확한 판정은 heap 행을 읽어 원래 연산자로 다시 평가(recheck)합니다. 예를 들어 폴리곤 포함 검사 <code>f1 @&gt; polygon '…'</code>는 GiST에서 "겹치는 폴리곤"까지 후보로 돌려주고 정확한 포함은 recheck로 거릅니다. 그래서 실행계획에 이렇게 나옵니다.</p>
+    <pre><code>-- PostgreSQL 공식 문서 14.1.2 Using EXPLAIN 예시
+ Index Scan using gpolygonind on polygon_tbl  (cost=0.13..8.15 rows=1 width=85)
+                                              (actual time=0.074..0.074 rows=0.00 loops=1)
+   Index Cond: (f1 @&gt; '((0.5,2))'::polygon)
+   Rows Removed by Index Recheck: 1
+   Index Searches: 1
+   Buffers: shared hit=1</code></pre>
+    <p><code>Rows Removed by Index Recheck</code>가 크면 "인덱스가 후보를 많이 돌려주고 recheck에서 다 걸러졌다"는 뜻입니다 — 손실이 큰 조건·연산자 클래스라는 신호이고, 조건을 더 특정적으로 바꾸거나 다른 인덱스를 고려합니다. 비트맵 인덱스 스캔도 <code>work_mem</code>이 부족해 비트맵이 커지면 페이지 단위로 압축(<code>Heap Blocks: exact=… lossy=…</code>)되어 그 페이지의 모든 행을 다시 검사하므로, <code>Recheck Cond</code>와 함께 이 줄도 읽습니다. BRIN은 구조적으로 항상 손실입니다(다음 장).</p>
+    <h3><code>EXCLUDE USING gist</code> — 겹침을 DB가 막는다</h3>
+    <p>GiST의 대표 실무 용도가 <strong>배타 제약(exclusion constraint)</strong>입니다. 범위 타입에 대해 "어떤 두 행도 겹치면 안 된다"를 선언하면, <code>UNIQUE</code>처럼 인덱스로 강제합니다.</p>
+    <pre><code>-- 범위 하나만: 겹치면 에러
+CREATE TABLE reservation (
+    during tsrange,
+    EXCLUDE USING GIST (during WITH &amp;&amp;)
+);
+
+-- 방마다 따로: 같은 room끼리만 겹침 금지  (스칼라 = 는 btree_gist 확장 필요)
+CREATE EXTENSION btree_gist;
+CREATE TABLE room_reservation (
+    room   text,
+    during tsrange,
+    EXCLUDE USING GIST (room WITH =, during WITH &amp;&amp;)
+);
+
+INSERT INTO room_reservation VALUES ('123A', '[2026-12-25 14:00, 2026-12-25 15:00)');
+INSERT INTO room_reservation VALUES ('123A', '[2026-12-25 14:30, 2026-12-25 15:30)');
+-- ERROR: conflicting key value violates exclusion constraint "room_reservation_room_during_excl"</code></pre>
+    <ul>
+      <li><strong>문법과 의미:</strong> <code>EXCLUDE USING gist (열 WITH 연산자, …)</code>는 두 행을 비교해 지정한 연산자들이 <em>모두</em> TRUE면 충돌로 봅니다. 연산자는 교환 가능(commutative)이어야 합니다. 내부적으로 같은 이름의 인덱스를 만들고, <code>WHERE (predicate)</code>를 붙이면 <strong>부분 제약(partial)</strong>이 됩니다.</li>
+      <li><strong>어떤 인덱스가 되나:</strong> 제약을 구현하는 인덱스는 <code>amgettuple</code>을 지원해야 해서 <strong>GIN은 못 씁니다</strong>. 실무에서는 <strong>GiST 또는 SP-GiST</strong>입니다(B-Tree·hash로 하면 일반 UNIQUE보다 나을 게 없음).</li>
+      <li><strong>btree_gist:</strong> <code>int2/int4/int8, float, numeric, timestamp(tz), date, text, varchar, uuid, bool, enum</code> 등에 B-Tree 동등의 GiST 연산자 클래스를 제공합니다. <code>=</code>뿐 아니라 <code>&lt;&gt;</code>도 지원하지만 <strong>유일성 강제는 못 합니다</strong>. 이 확장이 있어야 "방 번호 같은 스칼라가 같고 시간 범위가 겹치면 금지"를 한 GiST 인덱스로 표현합니다.</li>
+      <li><strong>[) 반열린 구간을 쓰면:</strong> <code>[14:00, 15:00)</code>과 <code>[15:00, 16:00)</code>은 겹치지 않습니다(끝점이 제외). 같은 방의 연속 예약을 허용하려면 <code>tsrange(start, end, '[)')</code>가 표준입니다. <code>&&</code>는 두 범위가 공통점이 있을 때 참이므로 겹침 판정은 연산자 그대로가 맞습니다.</li>
+      <li><strong>동시성:</strong> 제약을 인덱스로 강제하므로 <code>SELECT ... </code> 후 <code>INSERT</code>하는 애플리케이션 체크와 달리 동시 요청 두 개가 같은 방에 동시에 들어가는 경쟁을 DB가 막습니다. 충돌은 삽입 시점의 에러로 돌아오므로 애플리케이션이 409/사용자 메시지로 매핑합니다.</li>
+    </ul>
+    <div class="callout green">
+      <strong>SP-GiST를 고르는 순간:</strong> 균형 트리가 굳이 필요 없을 만큼 자연스러운 분할이 있을 때입니다 — 예: <code>point</code>의 2차원 좌표(<code>kd_point_ops</code>), <code>inet</code> 대역(접두사 분할), 문자열 접두사(radix trie). GiST는 그 반대로 일반적인 겹침·범위·최근접을 범용으로 받칩니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. BRIN — 블록 범위마다 <em>요약</em>만 저장하는 초소형 인덱스</h2>
+    <p>BRIN(Block Range INdex)은 행 하나하나가 아니라 <strong>물리적으로 이웃한 페이지 묶음(block range)의 요약</strong>을 저장합니다. 예를 들어 <code>created_at</code>이 삽입 순서대로 커지는 주문 테이블이면, 각 페이지 범위의 <code>created_at</code> 최솟값·최댓값을 기록해 두고 <code>WHERE created_at &gt;= …</code>에서 "이 범위는 겹치지 않으니 건너뛰기"를 합니다. minmax 연산자 클래스는 <code>&lt; &lt;= = &gt;= &gt;</code>를 받고, 그 밖에 inclusion(값이 포함하는 영역), bloom(범위 값들의 Bloom 필터), minmax-multi(범위 안에 여러 최소·최대 쌍) 연산자 클래스가 있습니다.</p>
+    <div class="flow">
+      <strong>구조</strong> — 블록 범위 = 인접한 테이블 페이지 묶음. 범위마다 요약 튜플 1개.<br>
+      <strong>크기</strong> — 인덱스 항목 수 = 테이블 전체 페이지 수 ÷ <code>pages_per_range</code>. <code>pages_per_range</code> 기본값은 <span class="num">128</span>.<br>
+      <strong>작으면 좋은 점</strong> — 범위 값이 작을수록 인덱스가 커지고(항목↑) 요약이 정밀해져 건너뛰는 페이지가 많아짐. 크면 반대.<br>
+      <strong>항상 lossy</strong> — 요약이 조건과 맞는 범위의 <em>모든 튜플</em>을 돌려주고 실행기가 원래 조건으로 <strong>recheck</strong>해서 버립니다. 그래서 스캔은 <strong>Bitmap Heap Scan</strong>이고 <code>Rows Removed by Index Recheck</code>가 붙습니다.<br>
+      <strong>적합 조건</strong> — 컬럼 값이 물리적 저장 순서와 <strong>상관</strong>될 때. 상관도는 <code>pg_stats.correlation</code>(-1~+1)로 보고, ±1에 가까울수록 좋습니다.
+    </div>
+    <h3>유지보수 — 새 페이지 범위는 자동으로 요약되지 않는다</h3>
+    <ul>
+      <li><strong>이미 요약된 범위에 새 행이 들어오면</strong> 그 요약이 갱신됩니다. 하지만 <strong>새 페이지가 만들어져 지금까지 요약하지 않은 범위</strong>에 속하게 되면, 그 범위는 요약 튜플이 없어 <em>unsummarized</em>로 남습니다.</li>
+      <li>요약을 처음 만드는 방법은 ① <strong>VACUUM</strong>(수동이든 autovacuum이든) — 요약 안 된 모든 범위를 요약 ② 인덱스의 <code>autosummarize</code> 파라미터를 켜면(기본 <span class="warn">off</span>) autovacuum이 같은 DB에서 돌 때 채워진 미요약 범위를 요약(요청은 autovacuum 큐에 넣으며, 큐가 가득 차면 로그만 남고 다음 정식 vacuum·함수 호출을 기다림) ③ <code>brin_summarize_new_values(regclass)</code>(미요약 범위 전체) · <code>brin_summarize_range(regclass, bigint)</code>(지정 페이지가 든 범위 하나만) 함수.</li>
+      <li>반대로 값이 바뀌어 요약이 더 이상 좋은 표현이 아니면 <code>brin_desummarize_range(regclass, bigint)</code>로 요약을 지우고 다시 요약하게 할 수 있습니다.</li>
+    </ul>
+    <pre><code>CREATE INDEX idx_logs_created_brin
+    ON logs USING BRIN (created_at)
+    WITH (pages_per_range = 128, autosummarize = on);
+
+-- 데이터가 삽입 순서와 상관되는지 먼저 본다
+SELECT attname, correlation
+FROM pg_stats
+WHERE tablename = 'logs' AND attname = 'created_at';   -- ±1에 가까우면 BRIN 후보
+
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT count(*) FROM logs
+WHERE created_at &gt;= '2026-12-24 00:00+09' AND created_at &lt; '2026-12-25 00:00+09';
+
+ Aggregate  (actual time=14.712..14.713 rows=1.00 loops=1)
+   Buffers: shared hit=1103 read=9
+   -&gt;  Bitmap Heap Scan on logs  (cost=12.20..8804.10 rows=84500 width=0)
+                                  (actual time=1.204..12.905 rows=84213.00 loops=1)
+         Recheck Cond: ((created_at &gt;= '2026-12-24 00:00:00+09'::timestamp with time zone)
+                    AND (created_at &lt; '2026-12-25 00:00:00+09'::timestamp with time zone))
+         Rows Removed by Index Recheck: 16531
+         Heap Blocks: lossy=1112
+         -&gt;  Bitmap Index Scan on idx_logs_created_brin
+               Index Cond: ((created_at &gt;= …) AND (created_at &lt; …))
+ (숫자는 설명용 예시입니다 — BRIN은 Bitmap + Recheck로 나오는 모양을 보세요)</code></pre>
+    <div class="two">
+      <div class="good">
+        <b>BRIN이 정답인 경우</b>
+        append-only 로그·이벤트·시계열(값이 시간순으로 커짐) · 대용량 테이블에서 <strong>B-Tree 인덱스 크기가 부담</strong>될 때 · 지난 달/지난 주처럼 <strong>넓은 범위</strong> 조회 · 오래된 파티션을 자주 지우지 않고 쌓아 두는 테이블.
+      </div>
+      <div class="bad">
+        <b>BRIN이 안 맞는 경우</b>
+        값이 저장 순서와 무작위로 섞인 컬럼(상관도 0 근처) · <strong>한 건을 콕 찍는</strong> point lookup(요약 범위 전체를 recheck) · 자주 UPDATE되는 컬럼. 이런 건 B-Tree가 맞습니다.
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>6. Partial Index — 조건을 만족하는 행만 인덱스로</h2>
+    <p><code>CREATE INDEX ... WHERE predicate</code>는 테이블 전체가 아니라 <strong>조건을 만족하는 행만</strong> 인덱스에 넣습니다. 흔한 값을 빼 두면 인덱스가 작아져 검색이 빨라지고, 조건에 맞지 않는 행의 INSERT/UPDATE에서는 <strong>인덱스를 갱신하지 않아도 되니</strong> 쓰기도 빨라집니다. 예를 들어 전체 주문의 1%만 <code>PENDING</code>이고 그 1%만 자주 조회한다면, 전체 1억 행을 인덱스하는 대신 100만 행짜리 인덱스 하나면 됩니다.</p>
+    <pre><code>CREATE INDEX idx_orders_pending
+    ON orders (created_at)
+    WHERE status = 'PENDING';
+
+-- 이 쿼리는 인덱스를 쓴다 (WHERE가 predicate를 논리적으로 포함)
+SELECT * FROM orders
+WHERE status = 'PENDING' AND created_at &gt;= now() - interval '1 day';
+
+-- 부분 유니크 인덱스: 삭제되지 않은 행 중에서만 email 유일
+CREATE UNIQUE INDEX uq_users_active_email
+    ON users (email)
+    WHERE deleted_at IS NULL;</code></pre>
+    <h3>옵티마이저가 이 인덱스를 고르는 조건 — 더 까다롭다</h3>
+    <ul>
+      <li><strong>쿼리의 WHERE가 인덱스 predicate를 논리적으로 함의</strong>해야 합니다. PostgreSQL은 정교한 정리 증명기가 아니라서 <code>x &lt; 1</code>이 <code>x &lt; 2</code>를 함의한다 같은 간단한 부등호 관계 정도만 알아보고, 그 밖에는 <strong>predicate가 쿼리 WHERE의 일부와 정확히 같아야</strong> 인식합니다. <code>WHERE status = 'PENDING' AND …</code>처럼 predicate와 같은 조건이 쿼리에 있어야 합니다.</li>
+      <li>매칭은 <strong>쿼리 계획 시점</strong>에 일어납니다. 그래서 <strong>매개변수화된 조건(<code>prepared query</code>의 <code>x &lt; ?</code>)은 이 인덱스에 쓸 수 없습니다</strong> — "모든 ? 값에 대해 <code>x &lt; 2</code>를 함의한다"고 할 수 없기 때문입니다.</li>
+      <li>predicate에는 <strong>그 테이블의 컬럼만</strong> 쓸 수 있고(인덱스 컬럼이 아닌 컬럼도 가능), <strong>서브쿼리·집계는 금지</strong>, 쓰이는 함수는 모두 <strong>immutable</strong>이어야 합니다. 인덱스 컬럼과 predicate 컬럼이 달라도 됩니다(예: <code>billed IS NOT TRUE</code>로 거르고 <code>order_nr</code> 인덱스).</li>
+      <li>인덱스가 predicate 컬럼 없이도 쓸모 있을 수 있습니다. <code>WHERE billed IS NOT TRUE</code>만 있으면 <code>order_nr</code> 인덱스 전체를 스캔해서 그 조건의 행을 찾아 줄이는 정도의 이득은 있습니다(효율은 낮음).</li>
+      <li><strong>자주 바뀌는 분포에는 주의:</strong> "흔한 값"을 빼는 방식은 그 분포가 안정적이어야 합니다. 데이터가 바뀌면 predicate를 손봐 다시 만들어야 합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>7. Expression Index — 식 결과에 건 인덱스, <em>표현을 정확히 맞춰야</em> 탄다</h2>
+    <p>인덱스 컬럼은 테이블 컬럼이 아니라 <strong>함수·스칼라 식의 결과</strong>도 됩니다. 대소문자 구분 없는 이메일 검색이 대표 예입니다. <code>WHERE lower(email) = 'a@b.com'</code>에 인덱스를 태우려면 <code>lower(email)</code>에 인덱스를 만듭니다.</p>
+    <pre><code>CREATE INDEX idx_users_lower_email ON users (lower(email));
+SELECT * FROM users WHERE lower(email) = 'a@b.com';   -- 인덱스를 탄다
+SELECT * FROM users WHERE email = 'A@B.com';           -- 안 탄다 (식이 다름)
+
+-- 함수 호출이 아닌 식은 괄호가 필요
+CREATE INDEX idx_people_names ON people ((first_name || ' ' || last_name));
+
+-- timestamptz를 그대로 date_trunc 하면 인덱스를 못 만든다 (IMMUTABLE 아님)
+CREATE INDEX idx_orders_day ON orders ((created_at AT TIME ZONE 'UTC')::date);
+SELECT * FROM orders
+WHERE (created_at AT TIME ZONE 'UTC')::date = '2026-12-25'::date;   -- 같은 식이어야 인덱스</code></pre>
+    <ul>
+      <li><strong>식이 정확히 같아야 합니다:</strong> 인덱스는 <code>lower(email)</code>인데 쿼리가 <code>email</code>이나 <code>UPPER(email)</code>·<code>lower(trim(email))</code>이면 못 씁니다. 함수가 호출 전에 이미 인덱스에 저장돼 있으니, 검색 때는 <code>WHERE 인덱스값 = 상수</code>와 똑같이 동작해 빠릅니다.</li>
+      <li><strong>유지 비용:</strong> INSERT와 <em>HOT이 아닌 UPDATE</em>마다 식을 다시 계산해 인덱스를 갱신합니다. 검색 속도가 쓰기 속도보다 중요할 때 쓰는 도구입니다.</li>
+      <li><strong>immutable 함정:</strong> 인덱스 식과 predicate에 쓰는 모든 함수는 <code>IMMUTABLE</code>이어야 합니다. <code>date_trunc('day', created_at)</code>은 <code>created_at</code>이 <code>timestamptz</code>면 <strong>TimeZone 설정에 따라 결과가 달라져 STABLE</strong>이라 인덱스를 만들 수 없습니다(<code>ERROR: functions in index expression must be marked IMMUTABLE</code>). <code>AT TIME ZONE 'UTC'</code>처럼 <strong>고정한 시간대</strong>로 <code>timestamp without time zone</code>으로 바꾼 뒤 자르면 immutable이 됩니다(UTC든 다른 상수 시간대든 가능).</li>
+      <li><strong>조합:</strong> Expression + Partial을 함께 쓸 수 있고(<code>CREATE INDEX … ON orders (lower(email)) WHERE deleted_at IS NULL</code>), <code>lower(email)</code>에 <strong>UNIQUE</strong>를 걸면 대소문자만 다른 중복까지 막는 제약이 됩니다. 식 인덱스에 연산자 클래스를 지정하는 것도 가능합니다(<code>lower(name) text_pattern_ops</code>, <code>lower(name) gin_trgm_ops</code> 등).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>8. pg_trgm — trigram으로 <code>LIKE '%keyword%'</code>를 인덱스로</h2>
+    <p><code>pg_trgm</code> 확장은 문자열을 <strong>trigram(연속한 3글자)</strong>으로 잘라 유사도를 재고 인덱스를 만듭니다. 규칙이 하나 있습니다 — <strong>영숫자가 아닌 문자는 무시</strong>하고, 각 단어에는 <strong>앞에 공백 2개·뒤에 공백 1개</strong>를 붙여 trigram을 뽑습니다. 그래서 <code>'cat'</code>의 trigram은 <code>"  c"</code>, <code>" ca"</code>, <code>"cat"</code>, <code>"at "</code> 4개이고, <code>'foo|bar'</code>는 <code>" f"</code> <code>" fo"</code> <code>"foo"</code> <code>"oo "</code> <code>" b"</code> <code>"ba"</code> <code>"bar"</code> <code>"ar "</code>입니다(단어 경계마다 공백 패딩이 다시 들어감).</p>
+    <pre><code>CREATE EXTENSION pg_trgm;
+
+SELECT show_trgm('cat');   -- {"  c"," ca","cat","at "}
+
+CREATE INDEX idx_docs_title_trgm ON docs USING GIN (title gin_trgm_ops);
+-- 또는
+CREATE INDEX idx_docs_title_trgm ON docs USING GIST (title gist_trgm_ops(siglen = 32));
+
+SELECT id FROM docs WHERE title ILIKE '%refund%';     -- trigram 인덱스가 받는 패턴
+SELECT title, similarity(title, 'refund') FROM docs
+WHERE title % 'refund'                                -- 유사도 연산자
+ORDER BY title &lt;-&gt; 'refund' LIMIT 10;                 -- 거리 정렬(최근접)</code></pre>
+    <div class="flow">
+      <strong>인덱스가 받는 연산</strong> — <code>LIKE</code>, <code>ILIKE</code>, <code>~</code>, <code>~*</code>, <code>=</code>와 유사도 연산자 <code>%</code>, <code>&lt;%</code>, <code>%&gt;</code>, <code>&lt;&lt;%</code>, <code>%&gt;&gt;</code>.<br>
+      <strong>못 받는 것</strong> — 부등호(<code>&lt;</code>, <code>&gt;</code>)는 지원하지 않습니다. <code>=</code>는 되지만 일반 B-Tree만큼 효율적이진 않을 수 있습니다. 기본 빌드의 유사도 비교는 대소문자 무시입니다.<br>
+      <strong>GUC 기본값</strong> — <code>pg_trgm.similarity_threshold</code> <span class="num">0.3</span> (<code>%</code>), <code>pg_trgm.word_similarity_threshold</code> <span class="num">0.6</span> (<code>&lt;%</code>·<code>%&gt;</code>), <code>pg_trgm.strict_word_similarity_threshold</code> <span class="num">0.5</span> (<code>&lt;&lt;%</code>·<code>%&gt;&gt;</code>).<br>
+      <strong>거리 연산자</strong> — <code>&lt;-&gt;</code>는 <code>1 - similarity</code>. <code>ORDER BY … &lt;-&gt; 'word' LIMIT 10</code> 같은 최근접 정렬은 <strong>GiST에서 효율적이고 GIN은 못 합니다</strong>.
+    </div>
+    <table>
+      <thead><tr><th>비교</th><th><code>gin_trgm_ops</code> (GIN)</th><th><code>gist_trgm_ops</code> (GiST)</th></tr></thead>
+      <tbody>
+        <tr><td>LIKE/ILIKE 부분 문자열 검색</td><td>유리 — trigram별 포스팅 리스트로 후보를 좁힘</td><td>가능 — trigram 집합을 <strong>비트맵 서명</strong>으로 근사</td></tr>
+        <tr><td>근사 정확도</td><td>정확한 키 검색(후보 좁히기)</td><td>손실 — <code>siglen</code>(바이트)으로 서명 길이 조절. 기본 <span class="num">12</span>바이트, 1~2024. 길수록 정밀·인덱스 큼</td></tr>
+        <tr><td>거리 정렬 <code>ORDER BY col &lt;-&gt; 'x'</code></td><td><span class="warn">못 함</span></td><td>효율적으로 가능</td></tr>
+        <tr><td>쓰기·크기</td><td>trigram마다 항목 → 크고 쓰기 비용 있음(<code>fastupdate</code> 적용)</td><td>서명 단위로 압축, 일반적으로 더 작음</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>작게 기억:</strong> <code>LIKE '%refund%'</code>는 B-Tree가 못 받으니 <strong>pg_trgm</strong>이고, 검색만이면 <strong>GIN(<code>gin_trgm_ops</code>)</strong>, 유사도 거리 정렬 <code>&lt;-&gt;</code>이 필요하면 <strong>GiST(<code>gist_trgm_ops</code>, <code>siglen</code> 기본 12바이트)</strong>입니다. trigram을 뽑지 못하는 짧은 패턴은 인덱스 이점이 작다는 점도 기억해 두세요.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>9. 한 장 비교 — 적합 연산자 · 크기 · 쓰기 비용 · 주의점</h2>
+    <table>
+      <thead><tr><th>종류</th><th>잘 맞는 조건</th><th>크기</th><th>쓰기 비용</th><th>주의점</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>B-Tree</strong></td>
+          <td><code>=</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;=</code> <code>&gt;</code>, <code>BETWEEN</code>·<code>IN</code>, <code>IS NULL</code>, 접두사 <code>LIKE 'foo%'</code>(C 로케일/<code>text_pattern_ops</code>)</td>
+          <td>보통. 정렬된 균형 트리</td>
+          <td>낮음. 정렬 위치 한 곳만 갱신</td>
+          <td><code>LIKE '%bar'</code>·<code>@&gt;</code>·<code>&amp;&amp;</code>·공간·거리 연산 불가. <code>col LIKE '%…%'</code>는 못 탐</td>
+        </tr>
+        <tr>
+          <td><strong>GIN</strong></td>
+          <td>배열 <code>&amp;&amp; @&gt; &lt;@ =</code>, jsonb <code>@&gt; @? @@ ? ?| ?&amp;</code>, tsvector <code>@@</code>, trigram <code>LIKE/ILIKE</code></td>
+          <td>키마다 항목 + 포스팅 리스트. 같은 키가 많으면 컴팩트, 전체로는 큼</td>
+          <td>높음. 행 1건에 키 개수만큼 항목 → <code>fastupdate</code> pending list로 지연(<code>gin_pending_list_limit</code> 기본 4MB)</td>
+          <td>pending list가 크면 검색이 느려지고, 한도 초과 시 그 UPDATE가 cleanup으로 튐. <code>jsonb_path_ops</code>는 <code>?</code> 계열·값 없는 구조에 약함. 제약(<code>EXCLUDE</code>)에 못 씀</td>
+        </tr>
+        <tr>
+          <td><strong>GiST</strong></td>
+          <td>공간 <code>&amp;&amp; @&gt; &lt;@ &lt;&lt; …</code>, 범위 겹침 <code>&amp;&amp;</code>, 최근접 <code>&lt;-&gt;</code>, <code>EXCLUDE USING gist</code></td>
+          <td>중간. 손실 표현 가능</td>
+          <td>중간~높음. 트리 재조정·손실 recheck</td>
+          <td><strong>lossy</strong> — <code>recheck</code>로 heap을 다시 검사(<code>Rows Removed by Index Recheck</code>). 연산자 클래스에 따라 되는 연산자가 다름. 스칼라 <code>=</code>는 <code>btree_gist</code></td>
+        </tr>
+        <tr>
+          <td><strong>SP-GiST</strong></td>
+          <td>포인트·<code>inet</code>·접두사처럼 <strong>비균형 분할</strong>(quadtree·k-d tree·radix)이 자연스러운 데이터</td>
+          <td>보통 작음</td>
+          <td>중간</td>
+          <td>분할 규칙에 안 맞으면 오히려 느림. 연산자 클래스마다 지원 연산이 다름. 최근접은 지원 클래스만</td>
+        </tr>
+        <tr>
+          <td><strong>BRIN</strong></td>
+          <td>물리 순서와 <strong>상관</strong>된 범위형 컬럼(시계열·append-only)의 넓은 범위</td>
+          <td>매우 작음 — 항목 = 페이지 수 ÷ <code>pages_per_range</code>(기본 128)</td>
+          <td>매우 낮음 — 요약만 갱신. 새 범위 요약은 VACUUM·함수·<code>autosummarize</code>(기본 off)</td>
+          <td>항상 <strong>lossy</strong>(<code>Rows Removed by Index Recheck</code>). 상관도 낮으면 무용지물. point lookup에는 부적합</td>
+        </tr>
+        <tr>
+          <td><strong>Partial</strong><br>(+어떤 인덱스든)</td>
+          <td>항상 붙는 조건(<code>status = 'PENDING'</code>, <code>deleted_at IS NULL</code>)의 소수 부분집합</td>
+          <td>조건 만족 행 비율만큼 작아짐</td>
+          <td>낮음 — 조건 밖 행은 인덱스 갱신 안 함</td>
+          <td>쿼리 WHERE가 predicate를 <strong>함의</strong>해야 인식. <strong>매개변수 조건은 안됨</strong>. 서브쿼리·집계·volatile 함수 불가</td>
+        </tr>
+        <tr>
+          <td><strong>Expression</strong><br>(+어떤 인덱스든)</td>
+          <td><code>lower(email)</code>, 고정 시간대 변환 후 <code>date_trunc</code>, 문자열 연결 등</td>
+          <td>식 값 기준</td>
+          <td>INSERT·비HOT UPDATE마다 식 재계산</td>
+          <td>쿼리 식이 <strong>정확히</strong> 같아야 함. 함수는 <strong>IMMUTABLE</strong>만(<code>timestamptz</code> <code>date_trunc</code>는 불가)</td>
+        </tr>
+        <tr>
+          <td><strong>pg_trgm</strong><br>(GIN / GiST)</td>
+          <td><code>LIKE '%keyword%'</code>·<code>ILIKE</code>·<code>~</code>·<code>~*</code>·<code>%</code>·<code>&lt;-&gt;</code> 거리 정렬</td>
+          <td>GIN 큼 / GiST는 <code>siglen</code>(기본 12B)으로 조절</td>
+          <td>GIN 높음(pending list) / GiST 중간</td>
+          <td>부등호 불가. <code>=</code>는 B-Tree보다 못할 수 있음. <code>&lt;-&gt;</code> 정렬은 GiST만. 짧은 패턴은 이득 작음</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout green">
+      <strong>면접용 한 줄:</strong> "연산자를 먼저 본다 — 정렬·범위는 B-Tree, 다중값·포함은 GIN, 공간·겹침·거리는 GiST/SP-GiST, 상관된 대용량 시계열은 BRIN, 부분집합은 Partial, 함수 결과는 Expression, 부분 문자열은 pg_trgm. 그다음 크기와 쓰기 비용·lossy recheck를 따진다."
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>10. EXPLAIN에서 읽는 신호 · 운영 함정 체크리스트</h2>
+    <ul>
+      <li><strong><code>Index Cond</code> vs <code>Recheck Cond</code></strong> — <code>Index Cond</code>는 인덱스가 직접 평가한 조건, Bitmap Heap Scan의 <code>Recheck Cond</code>는 후보 페이지·행을 다시 검사하는 조건입니다. <code>Rows Removed by Index Recheck</code>가 크면 손실(BRIN·GiST·비트맵 압축)이 크다는 신호입니다.</li>
+      <li><strong><code>Heap Blocks: exact=… lossy=…</code></strong> — 비트맵이 <code>work_mem</code>을 넘어 페이지 단위로 뭉개진(lossy) 페이지 수입니다. lossy가 많으면 워크 메모리가 모자라거나 조건이 넓다는 뜻입니다.</li>
+      <li><strong><code>Rows Removed by Filter</code></strong> — 인덱스를 못 탄 조건이 필터로 남아 버린 행 수입니다. 큰 값이 보이면 식·predicate·타입이 인덱스와 어긋났는지 의심합니다.</li>
+      <li><strong><code>Bitmap Index Scan</code> vs <code>Index Scan</code></strong> — GIN·BRIN은 보통 Bitmap 경로로, GiST·B-Tree는 상황에 따라 Index Scan 또는 Bitmap으로 나옵니다. <code>Index Searches</code>도 함께 봅니다.</li>
+      <li><strong>GIN pending list 스파이크</strong> — 평소 빠른데 간헐적 지연: <code>fastupdate</code>(기본 ON)로 쌓인 pending list가 커졌거나, 한도(<code>gin_pending_list_limit</code> 4MB)를 넘긴 UPDATE가 foreground cleanup을 돌린 경우입니다. autovacuum·autoanalyze를 확인하고, 인덱스별 한도 조정·<code>fastupdate = off</code>를 검토합니다.</li>
+      <li><strong>BRIN이 안 먹을 때</strong> — <code>pg_stats.correlation</code>이 0에 가깝거나, <code>pages_per_range</code>가 너무 작아 인덱스가 커졌거나, 새 페이지 범위가 아직 unsummarized인 경우(vacuum·<code>brin_summarize_new_values</code>·<code>autosummarize</code>).</li>
+      <li><strong>Partial·Expression이 안 먹을 때</strong> — predicate·식이 쿼리와 <strong>글자 그대로 다르거나</strong>, 매개변수(<code>$1</code>) 조건이라 함의를 증명할 수 없거나, 함수가 immutable이 아니거나(또는 인덱스의 식과 쿼리의 식이 살짝 다름: <code>lower(email)</code> vs <code>email</code>).</li>
+      <li><strong>타입·로케일</strong> — <code>LIKE 'foo%'</code>가 B-Tree를 못 타면 C 로케일이 아닌 경우 <code>text_pattern_ops</code>가 필요합니다. <code>varchar</code>와 <code>text</code>는 같은 텍스트 패밀리지만 패턴 연산자 클래스는 따로 확인합니다.</li>
+      <li><strong>인덱스 만들 때는</strong> <code>CREATE INDEX CONCURRENTLY</code>(쓰기를 막지 않음 — 두 번 스캔, 트랜잭션 블록 불가, 실패 시 INVALID 인덱스가 남음)와 <code>ANALYZE</code>를 기억합니다. 표현식·부분 인덱스도 CONCURRENTLY로 만들 수 있습니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>11. 면접 예상 질문과 답변 뼈대</h2>
+    <details open>
+      <summary>Q1. 검색 화면에 <code>title ILIKE '%refund%'</code>, <code>attrs @&gt; '{"coupon": true}'</code>, 최근 30일 <code>created_at</code> 범위 조회가 있습니다. 각각 어떤 인덱스를 쓰고, B-Tree로는 왜 안 되는지, EXPLAIN에서 무엇을 확인하시겠습니까?</summary>
+      <p><strong>답변 뼈대</strong></p>
+      <ul>
+        <li><strong>B-Tree의 전제:</strong> 정렬 가능한 하나의 값에 대한 <code>=</code>·범위·<code>IN</code>과 <strong>앞이 고정된</strong> <code>LIKE 'foo%'</code>만 받습니다. <code>'%refund%'</code>는 중간부터 맞춰야 해서 B-Tree가 못 받습니다(비-C 로케일이면 <code>text_pattern_ops</code>도 필요).</li>
+        <li><strong>title:</strong> <code>pg_trgm</code> 확장으로 <code>gin_trgm_ops</code>(검색 위주) 또는 <code>gist_trgm_ops</code>(거리 정렬 <code>ORDER BY title &lt;-&gt; 'refund'</code>가 필요할 때, <code>siglen</code> 기본 12B). trigram은 3글자 단위로 뽑고 단어에 앞 2·뒤 1 공백을 붙여 만듭니다. 짧은 패턴은 trigram을 못 뽑아 이득이 작습니다.</li>
+        <li><strong>attrs:</strong> <code>GIN</code>으로 <code>@&gt;</code>를 받습니다. 키 존재(<code>?</code>·<code>?|</code>)도 쓸 거면 기본 <code>jsonb_ops</code>, <code>@&gt;</code>만 쓰고 <code>{"a":{}}</code> 같은 값 없는 구조 검색이 드물면 <code>jsonb_path_ops</code>가 더 작고 특정적입니다. <code>attrs-&gt;'tags' ? 'x'</code>처럼 연산자가 컬럼에 직접 안 걸리면 식 인덱스 <code>((attrs -&gt; 'tags'))</code>이거나 <code>@&gt;</code> 형태로 바꿉니다.</li>
+        <li><strong>created_at:</strong> 값이 삽입 순서와 상관되면(<code>pg_stats.correlation</code> ±1 근처) <code>BRIN</code>(<code>pages_per_range</code> 기본 128)이 초소형이고, 넓은 30일 범위에 적합합니다. 상관이 없거나 point lookup이면 B-Tree. BRIN은 항상 lossy라 <code>Rows Removed by Index Recheck</code>를 감수합니다.</li>
+        <li><strong>EXPLAIN (ANALYZE, BUFFERS):</strong> 인덱스를 탔는지(<code>Bitmap Index Scan</code>·<code>Index Cond</code>), 후보를 얼마나 버렸는지(<code>Rows Removed by Index Recheck</code>·<code>Heap Blocks: lossy=</code>), 못 탄 조건이 있는지(<code>Filter</code>·<code>Rows Removed by Filter</code>), 추정과 실제 행 수(<code>ANALYZE</code> 필요 여부), 버퍼 hit/read를 봅니다.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Q2. GIN 인덱스가 걸린 대형 테이블에 쓰기가 몰리자 대부분은 빠른데 가끔 쿼리가 10배 느려집니다. 원인과 대응, 그리고 같은 자원의 기간 겹침을 DB에서 막는 방법을 설명해 보세요.</summary>
+      <p><strong>답변 뼈대</strong></p>
+      <ul>
+        <li><strong>원인:</strong> GIN은 역인덱스라 행 1건 UPDATE에도 키마다 항목이 생긴다. <code>fastupdate</code> 기본 ON이면 새 항목을 <strong>pending list</strong>에 모았다가 VACUUM·autoanalyze·<code>gin_clean_pending_list</code>·<code>gin_pending_list_limit</code>(기본 <strong>4MB</strong>) 초과 시 한꺼번에 merge한다. 검색은 메인 인덱스 + pending list를 둘 다 훑으므로 list가 클 때 느려지고, 한도를 넘긴 <em>그 한 번의 UPDATE</em>가 즉시 cleanup을 돌려 지연이 튄다.</li>
+        <li><strong>대응:</strong> autoanalyze·autovacuum이 제때 돌게 한다(백그라운드 merge). 인덱스별 <code>WITH (gin_pending_list_limit = …)</code>(KB 단위)로 한도를 조정하거나, 응답 시간 일관성이 더 중요하면 <code>(fastupdate = off)</code>로 바꾼다(이미 쌓인 list는 <code>gin_clean_pending_list</code>·VACUUM으로 비움). jsonb라면 <code>jsonb_path_ops</code>로 항목 수를 줄이는 것도 방법이다. <code>gin_fuzzy_search_limit</code>(기본 0)는 흔한 검색이 디스크를 훑는 상황에만 소프트 상한으로 고려.</li>
+        <li><strong>겹침 제약:</strong> 방 번호 + 시간 범위면 <code>CREATE EXTENSION btree_gist;</code> 후 <code>EXCLUDE USING GIST (room_id WITH =, during WITH &amp;&amp;)</code>(<code>during</code>은 <code>tsrange</code>). 제약이 인덱스로 강제되므로 동시 INSERT 경쟁에서도 두 예약이 함께 들어가지 않고, 충돌은 에러로 돌아온다. <code>[start, end)</code> 반열린 구간이면 끝점이 맞닿은 연속 예약은 허용된다. <code>EXCLUDE</code>는 <code>amgettuple</code>이 필요한 인덱스(GiST·SP-GiST)만 쓸 수 있어 GIN은 안 된다.</li>
+        <li><strong>확인:</strong> 애플리케이션 <code>SELECT … </code> 후 <code>INSERT</code>는 경쟁 조건이 있어 DB 제약이 안전하다. 충돌 에러(제약 이름 <code>room_reservation_room_during_excl</code> 등)를 409로 매핑한다.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>12. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/24) — PostgreSQL 조인 알고리즘과 큰 IN 절 최적화.</strong> Nested Loop는 outer 행마다 inner를 탐색하며 EXPLAIN inner의 <code>loops</code>가 그 반복 횟수(actual rows·time은 1회 평균이라 loops를 곱함), Hash Join은 작은 쪽을 <code>Hash Cond</code>로 Build한 뒤 큰 쪽을 Probe하며 해시 예산은 <code>work_mem</code> 기본 4MB × <code>hash_mem_multiplier</code> PG15+ 기본 2.0 = <strong>8MB</strong>, 넘으면 <code>Batches</code>를 2배씩 늘려 나머지 배치를 temp 임시 파일로 spill합니다(<code>Batches: 1</code>이면 메모리 안). Merge Join은 정렬된 두 입력을 투 포인터로 병합하고, 큰 <code>IN</code> 상수 목록은 파서가 <code>ScalarArrayOpExpr</code>로 바꾸며 PG14+에서 <strong>원소 9개 이상</strong>이면 해시 SAOP로 한 번 해시 테이블을 만들어 O(1)로 찾습니다. <code>= ANY($1::int[])</code>처럼 파라미터 배열이면 해시가 안 돼 <code>unnest</code> 조인·임시 테이블로 바꾸는 게 낫고, <code>NOT IN</code>은 NULL이 하나라도 있으면 0행이 됩니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> 주문 100만 행과 고객 10만 행을 <code>customer_id</code>로 조인합니다. 옵티마이저가 Nested Loop·Hash Join·Merge Join 중 무엇을 고르는지, <code>EXPLAIN ANALYZE</code>에 <code>Batches: 4</code>와 <code>temp written</code>이 찍히면 원인과 대응이 무엇인지 설명해 보세요. 그리고 <code>id IN (?, ?, …)</code>에 1만 개 값을 넣는 쿼리를 PG14+에서 해시 SAOP가 타는 조건과, 파라미터 배열일 때의 대안을 말해 보세요.
+    </div>
+  </div>
+
+  <p class="src">기본값·동작 확인: PostgreSQL 공식 문서 19 — 11.2 Index Types, 11.7 Indexes on Expressions, 11.8 Partial Indexes, 14.1 Using EXPLAIN, 19.11 Client Connection Defaults, 65.2 GiST, 65.3 SP-GiST, 65.4 GIN, 65.5 BRIN, CREATE INDEX, CREATE TABLE(EXCLUDE), 8.14 JSON Types, 8.17 Range Types, 53.31 pg_stats, F.8 btree_gist, F.37 pg_trgm.</p>
+</div>
+</body>
+</html>

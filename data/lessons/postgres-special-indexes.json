@@ -1,0 +1,941 @@
+{
+ "id": "postgres-special-indexes",
+ "title": "B-Tree가 못 받는 조건 — GIN · GiST · BRIN · Partial · Expression · pg_trgm",
+ "subtitle": "LIKE '%refund%' → pg_trgm GIN · jsonb @> → GIN(jsonb_ops vs jsonb_path_ops) · pending list 4MB · EXCLUDE USING gist · BRIN 128페이지 · Partial/Expression",
+ "summary": "B-Tree가 못 받는 LIKE '%refund%'·jsonb @>·배열 &&·범위 겹침·상관된 대용량 시계열을 GIN·GiST·SP-GiST·BRIN·Partial·Expression·pg_trgm으로 넘기는 길을 9장면으로 봅니다. GIN의 (key, posting list)와 pending list(4MB) 스파이크, jsonb_ops·jsonb_path_ops, GiST의 lossy recheck와 EXCLUDE USING gist 겹침 제약, BRIN의 페이지 범위 요약과 상관도, Partial predicate 함의와 Expression 정확 일치, EXPLAIN에서 확인할 Index Cond·Recheck·Heap Blocks를 따라갑니다.",
+ "level": "advanced",
+ "minutes": 14,
+ "tags": [
+  "postgresql",
+  "gin",
+  "gist",
+  "brin",
+  "partial-index",
+  "expression-index",
+  "pg_trgm",
+  "jsonb",
+  "explain"
+ ],
+ "stage": {
+  "width": 1400,
+  "height": 760,
+  "nodes": [
+   {
+    "id": "query",
+    "label": "검색 쿼리",
+    "sub": "WHERE 조건",
+    "icon": "server",
+    "x": 60,
+    "y": 110
+   },
+   {
+    "id": "btree",
+    "label": "B-Tree",
+    "sub": "정렬·등호·범위",
+    "icon": "table",
+    "x": 280,
+    "y": 110
+   },
+   {
+    "id": "trgm",
+    "label": "pg_trgm GIN",
+    "sub": "gin_trgm_ops · trigram",
+    "icon": "tray",
+    "x": 500,
+    "y": 110
+   },
+   {
+    "id": "gin",
+    "label": "GIN 역인덱스",
+    "sub": "(key, posting list)",
+    "icon": "tray",
+    "x": 720,
+    "y": 110
+   },
+   {
+    "id": "jsonb",
+    "label": "jsonb 컬럼",
+    "sub": "attrs · @> · ?",
+    "icon": "database",
+    "x": 940,
+    "y": 110
+   },
+   {
+    "id": "pending",
+    "label": "pending list",
+    "sub": "gin_pending_list_limit 4MB",
+    "icon": "queue",
+    "x": 60,
+    "y": 380
+   },
+   {
+    "id": "gist",
+    "label": "GiST · EXCLUDE",
+    "sub": "room =, during &&",
+    "icon": "lock",
+    "x": 280,
+    "y": 380
+   },
+   {
+    "id": "brin",
+    "label": "BRIN",
+    "sub": "pages_per_range 128",
+    "icon": "table",
+    "x": 500,
+    "y": 380
+   },
+   {
+    "id": "partial",
+    "label": "Partial · Expression",
+    "sub": "WHERE · lower(email)",
+    "icon": "shield",
+    "x": 720,
+    "y": 380
+   },
+   {
+    "id": "plan",
+    "label": "EXPLAIN (ANALYZE, BUFFERS)",
+    "sub": "Recheck · Rows Removed",
+    "icon": "bell",
+    "x": 940,
+    "y": 380
+   }
+  ],
+  "edges": [
+   {
+    "id": "e-query-btree",
+    "from": "query",
+    "to": "btree",
+    "label": "LIKE 'foo%'",
+    "kind": "data"
+   },
+   {
+    "id": "e-query-trgm",
+    "from": "query",
+    "to": "trgm",
+    "label": "LIKE '%refund%'",
+    "kind": "data"
+   },
+   {
+    "id": "e-jsonb-gin",
+    "from": "jsonb",
+    "to": "gin",
+    "label": "@> · ?",
+    "kind": "data"
+   },
+   {
+    "id": "e-gin-pending",
+    "from": "gin",
+    "to": "pending",
+    "label": "fastupdate",
+    "kind": "async"
+   },
+   {
+    "id": "e-query-gist",
+    "from": "query",
+    "to": "gist",
+    "label": "겹침 &&",
+    "kind": "data"
+   },
+   {
+    "id": "e-query-brin",
+    "from": "query",
+    "to": "brin",
+    "label": "범위 조회",
+    "kind": "data"
+   },
+   {
+    "id": "e-query-partial",
+    "from": "query",
+    "to": "partial",
+    "label": "lower(email)",
+    "kind": "data"
+   },
+   {
+    "id": "e-btree-plan",
+    "from": "btree",
+    "to": "plan",
+    "label": "Index Cond",
+    "kind": "data"
+   },
+   {
+    "id": "e-trgm-plan",
+    "from": "trgm",
+    "to": "plan",
+    "label": "trigram 후보",
+    "kind": "data"
+   },
+   {
+    "id": "e-gin-plan",
+    "from": "gin",
+    "to": "plan",
+    "label": "Bitmap Scan",
+    "kind": "data"
+   },
+   {
+    "id": "e-brin-plan",
+    "from": "brin",
+    "to": "plan",
+    "label": "lossy recheck",
+    "kind": "data"
+   },
+   {
+    "id": "e-gist-plan",
+    "from": "gist",
+    "to": "plan",
+    "label": "recheck",
+    "kind": "data"
+   },
+   {
+    "id": "e-partial-plan",
+    "from": "partial",
+    "to": "plan",
+    "label": "Index Cond",
+    "kind": "data"
+   }
+  ]
+ },
+ "metrics": [
+  {
+   "id": "rows",
+   "label": "읽는 행",
+   "unit": "만 행",
+   "format": "int",
+   "max": 300,
+   "betterWhen": "lower",
+   "hint": "쿼리가 훑은 행 수(설명용 추정)"
+  },
+  {
+   "id": "size",
+   "label": "인덱스 크기",
+   "unit": "GB",
+   "format": "float1",
+   "max": 12,
+   "betterWhen": "lower",
+   "hint": "해당 인덱스가 차지한 크기(설명용 추정)"
+  },
+  {
+   "id": "write",
+   "label": "쓰기 비용",
+   "unit": "ms/건",
+   "format": "int",
+   "max": 30,
+   "betterWhen": "lower",
+   "hint": "행 1건 INSERT/UPDATE 시 인덱스 유지 비용(설명용 추정)"
+  },
+  {
+   "id": "latency",
+   "label": "조회 지연",
+   "unit": "ms",
+   "format": "int",
+   "max": 2500,
+   "betterWhen": "lower",
+   "hint": "대표 조회 한 번의 지연(설명용 추정)"
+  }
+ ],
+ "steps": [
+  {
+   "n": 1,
+   "title": "B-Tree는 '%refund%'를 못 받는다",
+   "shortTitle": "B-Tree 한계",
+   "subtitle": "LIKE '%refund%' → Seq Scan · 240만 행",
+   "narrative": "검색 화면의 title LIKE '%refund%'는 앞이 고정되지 않은(중간부터 맞추는) 패턴입니다. B-Tree는 정렬 가능한 값에 대한 =·범위와 앞이 고정된 'foo%'만 받아서 이 조건을 인덱스 키로 쓸 수 없고, 테이블을 통째로 훑는 Seq Scan과 Filter로 떨어집니다.",
+   "keyIdea": "B-Tree는 정렬 가능한 값의 =·범위와 앞이 고정된 LIKE 'foo%'만 받는다 — '%…%'는 못 받는다.",
+   "learn": [
+    "B-Tree 연산자: < <= = >= >, BETWEEN, IN, IS NULL, 앵커드 LIKE 'foo%'·~ '^foo'",
+    "LIKE '%bar'는 중간부터라 B-Tree 불가. 비-C 로케일이면 text_pattern_ops 필요",
+    "ILIKE·~*는 패턴이 비알파벳으로 시작할 때만 B-Tree 가능"
+   ],
+   "nodes": {
+    "query": "active",
+    "btree": "warn",
+    "trgm": "idle",
+    "gin": "idle",
+    "jsonb": "idle",
+    "pending": "idle",
+    "gist": "idle",
+    "brin": "idle",
+    "partial": "idle",
+    "plan": "idle"
+   },
+   "edges": {
+    "e-query-btree": "warn",
+    "e-query-trgm": "idle",
+    "e-jsonb-gin": "idle",
+    "e-gin-pending": "idle",
+    "e-query-gist": "idle",
+    "e-query-brin": "idle",
+    "e-query-partial": "idle",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "idle",
+    "e-gin-plan": "idle",
+    "e-brin-plan": "idle",
+    "e-gist-plan": "idle",
+    "e-partial-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-query-btree",
+     "count": 3,
+     "duration": 900,
+     "label": "LIKE %refund%",
+     "color": "warn"
+    }
+   ],
+   "metrics": {
+    "rows": 240,
+    "size": 2.1,
+    "write": 2,
+    "latency": 1850
+   },
+   "highlights": [
+    "query",
+    "btree"
+   ],
+   "callouts": [
+    {
+     "node": "btree",
+     "text": "LIKE '%refund%' 불가",
+     "tone": "warn"
+    },
+    {
+     "node": "query",
+     "text": "앞이 고정된 'foo%'만",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 8000
+  },
+  {
+   "n": 2,
+   "title": "pg_trgm — trigram으로 중간 검색을 인덱스로",
+   "shortTitle": "pg_trgm",
+   "subtitle": "gin_trgm_ops · 'cat' → trigram 4개 · 3만 행",
+   "narrative": "pg_trgm은 단어를 3글자 trigram으로 잘라 인덱스에 넣습니다. 'cat'은 앞에 공백 2개·뒤에 공백 1개를 붙여 '  c', ' ca', 'cat', 'at ' 4개가 되고, '%refund%'에서 뽑은 trigram과 겹치는 행만 먼저 찾아 후보를 좁힙니다. 검색이 중심이면 gin_trgm_ops, 거리 정렬 <->가 필요하면 gist_trgm_ops(siglen 기본 12B)입니다.",
+   "keyIdea": "LIKE '%…%'는 pg_trgm의 trigram 인덱스가 받는다 — 검색은 GIN, 거리 정렬은 GiST.",
+   "learn": [
+    "trigram = 연속 3글자, 영숫자 아닌 문자 무시, 단어 앞 공백 2·뒤 공백 1 패딩",
+    "gin_trgm_ops(GIN)는 LIKE·ILIKE·~·~*·=·유사도 검색, gist_trgm_ops는 <-> 정렬에 유리(siglen 기본 12B·1~2024)",
+    "pg_trgm.similarity_threshold 0.3 · word_similarity_threshold 0.6 · strict_word 0.5, 부등호는 미지원"
+   ],
+   "nodes": {
+    "query": "ok",
+    "btree": "warn",
+    "trgm": "active",
+    "gin": "idle",
+    "jsonb": "idle",
+    "pending": "idle",
+    "gist": "idle",
+    "brin": "idle",
+    "partial": "idle",
+    "plan": "ok"
+   },
+   "edges": {
+    "e-query-btree": "idle",
+    "e-query-trgm": "active",
+    "e-jsonb-gin": "idle",
+    "e-gin-pending": "idle",
+    "e-query-gist": "idle",
+    "e-query-brin": "idle",
+    "e-query-partial": "idle",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "active",
+    "e-gin-plan": "idle",
+    "e-brin-plan": "idle",
+    "e-gist-plan": "idle",
+    "e-partial-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-query-trgm",
+     "count": 3,
+     "duration": 600,
+     "label": "trigram",
+     "color": "accent"
+    },
+    {
+     "edge": "e-trgm-plan",
+     "count": 2,
+     "duration": 700,
+     "label": "후보 좁힘",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "rows": 3,
+    "size": 3.8,
+    "write": 7,
+    "latency": 18
+   },
+   "highlights": [
+    "trgm"
+   ],
+   "callouts": [
+    {
+     "node": "trgm",
+     "text": "gin_trgm_ops · 후보만",
+     "tone": "accent"
+    },
+    {
+     "node": "plan",
+     "text": "Bitmap Index Scan",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 8500
+  },
+  {
+   "n": 3,
+   "title": "GIN 역인덱스 — jsonb @>를 (key, posting list)로",
+   "shortTitle": "GIN·jsonb_ops",
+   "subtitle": "jsonb_ops 기본 · @> ? ?| ?& · 12만 행",
+   "narrative": "attrs @> '{\"coupon\": true}' 같은 포함 검색은 B-Tree가 못 받습니다. GIN은 jsonb 문서의 키와 값을 각각 항목으로 만들어 (key, posting list) 역인덱스에 넣고, 쿼리의 키가 모두 있는 행만 교집합으로 찾습니다. 기본 연산자 클래스 jsonb_ops는 @>·@?·@@뿐 아니라 키 존재 ?·?|·?&까지 받습니다.",
+   "keyIdea": "GIN은 요소(key)마다 항목을 만드는 역인덱스 — @>·&&·?·@@ 같은 포함·존재 조건을 받는다.",
+   "learn": [
+    "GIN = (key, posting list) 쌍, key 위 B-Tree + 포스팅 리스트/포스팅 트리",
+    "array_ops(&& @> <@ =) · jsonb_ops(@> @? @@ ? ?| ?&) · tsvector_ops(@@)",
+    "jsonb_ops는 키와 값을 독립 항목으로, ? 계열과 .*·.** jsonpath도 지원"
+   ],
+   "nodes": {
+    "query": "ok",
+    "btree": "idle",
+    "trgm": "idle",
+    "gin": "active",
+    "jsonb": "active",
+    "pending": "ok",
+    "gist": "idle",
+    "brin": "idle",
+    "partial": "idle",
+    "plan": "ok"
+   },
+   "edges": {
+    "e-query-btree": "idle",
+    "e-query-trgm": "idle",
+    "e-jsonb-gin": "active",
+    "e-gin-pending": "ok",
+    "e-query-gist": "idle",
+    "e-query-brin": "idle",
+    "e-query-partial": "idle",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "idle",
+    "e-gin-plan": "ok",
+    "e-brin-plan": "idle",
+    "e-gist-plan": "idle",
+    "e-partial-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-jsonb-gin",
+     "count": 3,
+     "duration": 700,
+     "label": "@> coupon",
+     "color": "accent"
+    },
+    {
+     "edge": "e-gin-plan",
+     "count": 2,
+     "duration": 800,
+     "label": "posting 교집합",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "rows": 12,
+    "size": 5.2,
+    "write": 9,
+    "latency": 46
+   },
+   "highlights": [
+    "gin",
+    "jsonb"
+   ],
+   "callouts": [
+    {
+     "node": "jsonb",
+     "text": "@> / ? / @?",
+     "tone": "accent"
+    },
+    {
+     "node": "gin",
+     "text": "key → posting list",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 8500
+  },
+  {
+   "n": 4,
+   "title": "jsonb_path_ops — 값과 경로를 합친 해시 1개",
+   "shortTitle": "jsonb_path_ops",
+   "subtitle": "@> 전용 · 인덱스 5.2 → 1.9GB · ? 불가",
+   "narrative": "같은 jsonb라도 jsonb_path_ops는 값과 그 값까지의 키를 함께 해시한 항목 하나만 만듭니다. 인덱스가 훨씬 작고 @> 검색이 훨씬 특정적이지만, 키 존재 ? 계열 검색은 못 하고 {\"a\":{}}처럼 값이 없는 구조는 항목이 없어 전체 인덱스 스캔이 됩니다. @>만 쓴다면 이쪽이 기본값보다 낫습니다.",
+   "keyIdea": "jsonb_path_ops는 값+경로 해시 항목 1개 — @>만 쓸 거면 더 작고 빠르고, ? 계열은 잃는다.",
+   "learn": [
+    "jsonb_ops: 키·값 독립 항목(예: foo·bar·baz 3개) → ?·?|·?&와 .*·.** 지원, 상대적으로 큼",
+    "jsonb_path_ops: 값+키 경로 해시 1개 → 보통 훨씬 작고 @>가 특정적·빠름, ? 계열·.*·.** 불가",
+    "{\"a\":{}} 같은 값 없는 구조는 항목이 없어 전체 인덱스 스캔. jsonb의 btree·hash는 문서 전체 동등 비교용"
+   ],
+   "nodes": {
+    "query": "ok",
+    "btree": "idle",
+    "trgm": "idle",
+    "gin": "active",
+    "jsonb": "ok",
+    "pending": "idle",
+    "gist": "idle",
+    "brin": "idle",
+    "partial": "idle",
+    "plan": "ok"
+   },
+   "edges": {
+    "e-query-btree": "idle",
+    "e-query-trgm": "idle",
+    "e-jsonb-gin": "ok",
+    "e-gin-pending": "idle",
+    "e-query-gist": "idle",
+    "e-query-brin": "idle",
+    "e-query-partial": "idle",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "idle",
+    "e-gin-plan": "ok",
+    "e-brin-plan": "idle",
+    "e-gist-plan": "idle",
+    "e-partial-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-jsonb-gin",
+     "count": 1,
+     "duration": 600,
+     "label": "경로 해시 1개",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "rows": 5,
+    "size": 1.9,
+    "write": 7,
+    "latency": 21
+   },
+   "highlights": [
+    "gin",
+    "jsonb"
+   ],
+   "callouts": [
+    {
+     "node": "jsonb",
+     "text": "해시 1개 · 작고 특정적",
+     "tone": "accent"
+    },
+    {
+     "node": "gin",
+     "text": "? 계열은 불가",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 8500
+  },
+  {
+   "n": 5,
+   "title": "GIN 쓰기 — pending list 4MB와 cleanup 스파이크",
+   "shortTitle": "pending list",
+   "subtitle": "fastupdate ON · gin_pending_list_limit 4MB · 380ms",
+   "narrative": "GIN은 행 1건을 바꿔도 키마다 항목이 생겨 쓰기가 느립니다. fastupdate(기본 ON)는 새 항목을 정렬되지 않은 pending list에 모았다가 VACUUM·autoanalyze·gin_clean_pending_list·한도(gin_pending_list_limit 기본 4MB) 초과 때 한꺼번에 merge합니다. 대신 검색은 메인 인덱스와 pending list를 둘 다 훑고, 한도를 넘긴 그 한 번의 UPDATE는 즉시 cleanup을 돌려 지연이 튑니다.",
+   "keyIdea": "GIN fastupdate는 pending list(기본 한도 4MB)로 쓰기를 미룬다 — list가 검색을 느리게 하고, 넘친 순간 cleanup 스파이크가 난다.",
+   "learn": [
+    "fastupdate storage parameter 기본 ON, gin_pending_list_limit 기본 4MB(인덱스별 KB로 덮어씀)",
+    "merge 트리거: VACUUM·autoanalyze·gin_clean_pending_list(regclass)·pending list가 한도 초과",
+    "응답 일관성 우선이면 fastupdate=off(기존 list는 VACUUM·함수로 비움). gin_fuzzy_search_limit 기본 0"
+   ],
+   "nodes": {
+    "query": "ok",
+    "btree": "idle",
+    "trgm": "idle",
+    "gin": "warn",
+    "jsonb": "ok",
+    "pending": "active",
+    "gist": "idle",
+    "brin": "idle",
+    "partial": "idle",
+    "plan": "ok"
+   },
+   "edges": {
+    "e-query-btree": "idle",
+    "e-query-trgm": "idle",
+    "e-jsonb-gin": "ok",
+    "e-gin-pending": "active",
+    "e-query-gist": "idle",
+    "e-query-brin": "idle",
+    "e-query-partial": "idle",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "idle",
+    "e-gin-plan": "active",
+    "e-brin-plan": "idle",
+    "e-gist-plan": "idle",
+    "e-partial-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-gin-pending",
+     "count": 4,
+     "duration": 500,
+     "label": "새 항목",
+     "color": "warn"
+    },
+    {
+     "edge": "e-gin-pending",
+     "direction": "reverse",
+     "count": 2,
+     "duration": 600,
+     "label": "검색도 스캔",
+     "color": "muted"
+    }
+   ],
+   "metrics": {
+    "rows": 6,
+    "size": 2.4,
+    "write": 11,
+    "latency": 380
+   },
+   "highlights": [
+    "pending",
+    "gin"
+   ],
+   "callouts": [
+    {
+     "node": "pending",
+     "text": "4MB 초과 → 즉시 merge",
+     "tone": "warn"
+    },
+    {
+     "node": "gin",
+     "text": "검색이 pending도 훑음",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 9500
+  },
+  {
+   "n": 6,
+   "title": "GiST — lossy recheck와 EXCLUDE 겹침 제약",
+   "shortTitle": "GiST·EXCLUDE",
+   "subtitle": "room =, during && · btree_gist · Recheck",
+   "narrative": "GiST는 공간·범위처럼 '겹칠 수 있나'를 좁히는 균형 트리입니다. 정확 판정을 못 하면 recheck=true로 후보만 돌려주고 heap에서 다시 검사합니다(EXPLAIN의 Rows Removed by Index Recheck). 범위 타입에는 EXCLUDE USING GIST (room WITH =, during WITH &&)로 같은 방의 겹치는 예약을 DB가 막게 할 수 있고, 스칼라 = 는 btree_gist 확장이 필요합니다.",
+   "keyIdea": "GiST는 공간·범위·겹침·근접의 범용 트리 — lossy면 recheck하고, EXCLUDE USING gist로 겹침 자체를 제약으로 막는다.",
+   "learn": [
+    "GiST = 균형 트리 프레임워크 — 기하 &&·@>·<<, 범위 &&, 최근접 <->, inet_ops, tsvector @@",
+    "consistent가 recheck=true면 후보만 — EXPLAIN Rows Removed by Index Recheck",
+    "EXCLUDE USING GIST (room WITH =, during WITH &&) + btree_gist, [start,end) 구간, GIN은 불가(amgettuple)",
+    "SP-GiST는 균형 없는 분할 트리(quadtree·k-d tree·radix) — 포인트·inet·접두사에 강점"
+   ],
+   "nodes": {
+    "query": "active",
+    "btree": "idle",
+    "trgm": "idle",
+    "gin": "idle",
+    "jsonb": "idle",
+    "pending": "idle",
+    "gist": "active",
+    "brin": "idle",
+    "partial": "idle",
+    "plan": "ok"
+   },
+   "edges": {
+    "e-query-btree": "idle",
+    "e-query-trgm": "idle",
+    "e-jsonb-gin": "idle",
+    "e-gin-pending": "idle",
+    "e-query-gist": "active",
+    "e-query-brin": "idle",
+    "e-query-partial": "idle",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "idle",
+    "e-gin-plan": "idle",
+    "e-brin-plan": "idle",
+    "e-gist-plan": "active",
+    "e-partial-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-query-gist",
+     "count": 2,
+     "duration": 700,
+     "label": "겹침 &&",
+     "color": "accent"
+    },
+    {
+     "edge": "e-gist-plan",
+     "count": 2,
+     "duration": 600,
+     "label": "recheck",
+     "color": "warn"
+    }
+   ],
+   "metrics": {
+    "rows": 1,
+    "size": 0.4,
+    "write": 5,
+    "latency": 9
+   },
+   "highlights": [
+    "gist"
+   ],
+   "callouts": [
+    {
+     "node": "gist",
+     "text": "EXCLUDE · room =, &&",
+     "tone": "accent"
+    },
+    {
+     "node": "plan",
+     "text": "Rows Removed by Recheck",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 9500
+  },
+  {
+   "n": 7,
+   "title": "BRIN — 128페이지 요약 하나로 초소형",
+   "shortTitle": "BRIN 128",
+   "subtitle": "pages_per_range 128 · lossy recheck · 상관도",
+   "narrative": "BRIN은 물리적으로 이웃한 페이지 묶음(block range)마다 최소·최대 요약만 저장합니다. 항목 수는 페이지 수 ÷ pages_per_range(기본 128)라 아주 작고, 값이 삽입 순서와 상관될 때 넓은 범위 조회에서 많은 페이지를 건너뜁니다. 대신 요약이 맞는 범위의 모든 튜플을 돌려주는 lossy 인덱스라 recheck가 붙고, 새 페이지 범위는 VACUUM이나 요약 함수·autosummarize(기본 off)가 있어야 요약됩니다.",
+   "keyIdea": "BRIN은 페이지 범위(기본 128)마다 요약만 저장하는 초소형 lossy 인덱스 — 물리 순서와 상관(pg_stats.correlation)돼야 효과가 있다.",
+   "learn": [
+    "항목 수 = 테이블 페이지 수 ÷ pages_per_range(기본 128), 작으면 인덱스 커지고 요약이 정밀",
+    "항상 lossy — Bitmap Heap Scan + Recheck Cond + Rows Removed by Index Recheck",
+    "새 페이지 범위는 VACUUM·brin_summarize_new_values·brin_summarize_range·autosummarize(기본 off)로 요약",
+    "pg_stats.correlation(-1~+1)이 ±1에 가까워야 효과. 상관 없는 컬럼·point lookup에는 B-Tree"
+   ],
+   "nodes": {
+    "query": "ok",
+    "btree": "idle",
+    "trgm": "idle",
+    "gin": "idle",
+    "jsonb": "idle",
+    "pending": "idle",
+    "gist": "idle",
+    "brin": "active",
+    "partial": "idle",
+    "plan": "ok"
+   },
+   "edges": {
+    "e-query-btree": "idle",
+    "e-query-trgm": "idle",
+    "e-jsonb-gin": "idle",
+    "e-gin-pending": "idle",
+    "e-query-gist": "idle",
+    "e-query-brin": "active",
+    "e-query-partial": "idle",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "idle",
+    "e-gin-plan": "idle",
+    "e-brin-plan": "active",
+    "e-gist-plan": "idle",
+    "e-partial-plan": "idle"
+   },
+   "packets": [
+    {
+     "edge": "e-query-brin",
+     "count": 2,
+     "duration": 800,
+     "label": "created_at 범위",
+     "color": "accent"
+    },
+    {
+     "edge": "e-brin-plan",
+     "count": 2,
+     "duration": 600,
+     "label": "요약 범위",
+     "color": "warn"
+    }
+   ],
+   "metrics": {
+    "rows": 8,
+    "size": 0.1,
+    "write": 1,
+    "latency": 140
+   },
+   "highlights": [
+    "brin"
+   ],
+   "callouts": [
+    {
+     "node": "brin",
+     "text": "pages_per_range 128",
+     "tone": "accent"
+    },
+    {
+     "node": "plan",
+     "text": "lossy recheck",
+     "tone": "warn"
+    }
+   ],
+   "dwell": 9000
+  },
+  {
+   "n": 8,
+   "title": "Partial · Expression — 작게 만들고 식을 맞춘다",
+   "shortTitle": "Partial·식 인덱스",
+   "subtitle": "WHERE 함의 · lower(email) 정확 일치 · immutable",
+   "narrative": "인덱스는 조건과 식을 정확히 맞출 때만 탑니다. 전체의 1%인 PENDING 주문만 조회하면 WHERE status = 'PENDING'인 부분 인덱스로 크기와 쓰기 비용을 줄이고, 쿼리 WHERE가 그 predicate를 논리적으로 함의해야 옵티마이저가 인식합니다. lower(email)에 인덱스를 걸면 쿼리도 lower(email)이어야 하고, 식의 함수는 immutable이어야 합니다(timestamptz date_trunc는 STABLE이라 불가).",
+   "keyIdea": "Partial은 predicate를 쿼리가 함의해야, Expression은 식이 정확히 같고 immutable이어야 인덱스를 탄다.",
+   "learn": [
+    "Partial: WHERE predicate를 만족하는 행만 인덱스 → 작아지고 조건 밖 행은 갱신 안 함, 부분 UNIQUE 가능",
+    "쿼리 WHERE가 predicate를 함의해야 인식(단순 부등호만 알아봄), 매개변수 조건 불가, 서브쿼리·집계·volatile 불가",
+    "Expression: lower(email) 등, 쿼리 식 정확 일치, INSERT·비HOT UPDATE마다 재계산",
+    "date_trunc(timestamptz)는 TimeZone 의존 STABLE → (created_at AT TIME ZONE 'UTC')::date처럼 고정"
+   ],
+   "nodes": {
+    "query": "ok",
+    "btree": "ok",
+    "trgm": "idle",
+    "gin": "idle",
+    "jsonb": "idle",
+    "pending": "idle",
+    "gist": "idle",
+    "brin": "idle",
+    "partial": "active",
+    "plan": "ok"
+   },
+   "edges": {
+    "e-query-btree": "ok",
+    "e-query-trgm": "idle",
+    "e-jsonb-gin": "idle",
+    "e-gin-pending": "idle",
+    "e-query-gist": "idle",
+    "e-query-brin": "idle",
+    "e-query-partial": "active",
+    "e-btree-plan": "idle",
+    "e-trgm-plan": "idle",
+    "e-gin-plan": "idle",
+    "e-brin-plan": "idle",
+    "e-gist-plan": "idle",
+    "e-partial-plan": "active"
+   },
+   "packets": [
+    {
+     "edge": "e-query-partial",
+     "count": 2,
+     "duration": 600,
+     "label": "status=PENDING",
+     "color": "accent"
+    },
+    {
+     "edge": "e-partial-plan",
+     "count": 2,
+     "duration": 500,
+     "label": "Index Cond",
+     "color": "ok"
+    }
+   ],
+   "metrics": {
+    "rows": 1,
+    "size": 0.3,
+    "write": 1,
+    "latency": 7
+   },
+   "highlights": [
+    "partial"
+   ],
+   "callouts": [
+    {
+     "node": "partial",
+     "text": "WHERE 함의 · 식 일치",
+     "tone": "accent"
+    },
+    {
+     "node": "btree",
+     "text": "lower(email) · immutable",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 9500
+  },
+  {
+   "n": 9,
+   "title": "EXPLAIN으로 인덱스가 일한지 확인한다",
+   "shortTitle": "EXPLAIN 확인",
+   "subtitle": "Index Cond · Recheck · Heap Blocks exact/lossy",
+   "narrative": "인덱스를 만들었는지보다 쿼리가 그 인덱스를 탔는지가 중요합니다. EXPLAIN (ANALYZE, BUFFERS)에서 Index Cond로 조건이 인덱스에 걸렸는지, Recheck Cond·Rows Removed by Index Recheck로 lossy 손실이 얼마인지, Heap Blocks exact/lossy와 Rows Removed by Filter로 못 탄 조건이 있는지, Buffers로 실제 읽은 페이지를 봅니다. 조건이 안 맞으면 인덱스를 더 만들기 전에 식·predicate·타입을 먼저 맞춥니다.",
+   "keyIdea": "EXPLAIN (ANALYZE, BUFFERS)에서 Index Cond·Recheck Cond·Rows Removed by Index Recheck·Rows Removed by Filter·Heap Blocks exact/lossy·Buffers를 읽는다.",
+   "learn": [
+    "Index Cond(인덱스가 직접 평가) vs Recheck Cond(비트맵·lossy 후보 재검사), Rows Removed by Index Recheck",
+    "Heap Blocks: exact/lossy — 비트맵이 work_mem을 넘어 페이지 단위로 압축된 수, Rows Removed by Filter — 못 탄 조건",
+    "Index Searches·Buffers(shared hit/read) 확인, 인덱스 생성은 CONCURRENTLY(INVALID 주의)"
+   ],
+   "nodes": {
+    "query": "ok",
+    "btree": "ok",
+    "trgm": "ok",
+    "gin": "ok",
+    "jsonb": "ok",
+    "pending": "idle",
+    "gist": "ok",
+    "brin": "ok",
+    "partial": "ok",
+    "plan": "active"
+   },
+   "edges": {
+    "e-query-btree": "ok",
+    "e-query-trgm": "ok",
+    "e-jsonb-gin": "ok",
+    "e-gin-pending": "idle",
+    "e-query-gist": "ok",
+    "e-query-brin": "ok",
+    "e-query-partial": "ok",
+    "e-btree-plan": "ok",
+    "e-trgm-plan": "ok",
+    "e-gin-plan": "ok",
+    "e-brin-plan": "ok",
+    "e-gist-plan": "ok",
+    "e-partial-plan": "ok"
+   },
+   "packets": [
+    {
+     "edge": "e-gin-plan",
+     "count": 2,
+     "duration": 600,
+     "label": "Index Cond",
+     "color": "ok"
+    },
+    {
+     "edge": "e-brin-plan",
+     "count": 2,
+     "duration": 600,
+     "label": "Recheck",
+     "color": "warn"
+    },
+    {
+     "edge": "e-btree-plan",
+     "count": 2,
+     "duration": 700,
+     "label": "Rows Removed by Filter",
+     "color": "warn"
+    }
+   ],
+   "metrics": {
+    "rows": 1,
+    "size": 2.1,
+    "write": 4,
+    "latency": 12
+   },
+   "highlights": [
+    "plan"
+   ],
+   "callouts": [
+    {
+     "node": "plan",
+     "text": "Recheck · Rows Removed",
+     "tone": "accent"
+    },
+    {
+     "node": "gin",
+     "text": "Bitmap Index Scan",
+     "tone": "accent"
+    }
+   ],
+   "dwell": 10000
+  }
+ ]
+}

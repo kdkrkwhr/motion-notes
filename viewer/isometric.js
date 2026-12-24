@@ -328,6 +328,17 @@ const storyboards={
   ["inl orders","상수 1만 개 → 9개↑ 해시 SAOP · Bitmap ANY"],
   ["sub hash","$1 배열은 해시가 아니다 → unnest 조인"],
   ["plan hash / semi","Batches·Buffers·Rows Removed를 숫자로 읽는다"]
+ ]},
+ "postgres-special-indexes":{accent:"#9cc8ff",shots:[
+  ["query btree","B-Tree는 앵커드 'foo%'만 — LIKE '%refund%'는 Seq Scan"],
+  ["query trgm plan","trigram 3글자 · gin_trgm_ops로 '%refund%' 후보 좁힘"],
+  ["jsonb gin","GIN (key, posting list) — jsonb @>를 키 교집합으로"],
+  ["jsonb gin","jsonb_path_ops 값+경로 해시 1개 — 작고 특정적, ? 불가"],
+  ["gin pending","fastupdate pending list 4MB — 넘치면 즉시 merge 스파이크"],
+  ["query gist plan","GiST lossy recheck · EXCLUDE (room =, during &&)"],
+  ["query brin plan","BRIN 128페이지 요약 · lossy recheck · 상관도"],
+  ["query partial plan","Partial WHERE 함의 · Expression lower(email) 일치"],
+  ["plan gin / brin","Index Cond · Recheck · Heap Blocks exact/lossy"]
  ]}
 };
 /* Isometric illustration set for the Motion Notes 3D view.
@@ -1556,6 +1567,74 @@ function artPgLoop(c) {
   return s;
 }
 
+/* pg_trgm: three adjacent 3-gram chips with a match span */
+function artPgTrgm(c) {
+  let s = ground(c, 28, 9) + bxg(22, 10, 6, BASE, { top: "url(#isoDeep)" });
+  [-9, 0, 9].forEach(function (x, i) {
+    s += cubeAt(x, -14, 5.2, 4.2, 6, { top: i === 1 ? "url(#isoPlate)" : "url(#isoTop)" });
+    s += led(x, -14 - 6 - 4, i === 1 ? "#8197b1" : c, 1.0);
+  });
+  s += '<path d="M-18 -46 H18" ' + sr(c, .7, 1.8) + "/>";
+  s += '<path d="M-14 -50 L-18 -46 L-14 -42 M14 -50 L18 -46 L14 -42" ' + sr(c, .7, 1.8) + "/>";
+  return s;
+}
+/* GIN: one key card pointing at a posting list of rows */
+function artPgGin(c) {
+  let s = ground(c, 30, 9) + bxg(24, 11, 6, BASE, { top: "url(#isoDeep)" });
+  s += cubeAt(-13, -14, 5.5, 3.8, 6, { top: "url(#isoPlate)" });
+  [0, 5, 10, 15].forEach(function (x, i) {
+    s += cubeAt(x, -14, 2.6, 2.4, i === 1 ? 5 : 3, { top: "url(#isoTop)" });
+  });
+  s += '<path d="M-17 -44 H-5 M-8 -48 L-5 -44 L-8 -40" ' + sr(c, .9, 2.0) + "/>";
+  s += '<path d="M0 -44 H20" ' + sr("#cfe4ff", .45, 1.3) + "/>";
+  s += led(-13, -30, c, 1.1);
+  return s;
+}
+/* pending list: queued entries merging into the main GIN structure */
+function artPgPending(c) {
+  let s = ground(c, 30, 9) + bxg(24, 10, 6, BASE, { top: "url(#isoDeep)" });
+  [-19, -13, -7].forEach(function (x) {
+    s += cubeAt(x, -12, 3.2, 2.6, 3.2, { top: "url(#isoTop)" });
+  });
+  s += cubeAt(11, -14, 9, 4.2, 5, { top: "url(#isoPlate)" });
+  s += '<path d="M-2 -24 H6 M3 -28 L7 -24 L3 -20" ' + sr(c, .9, 2.0) + "/>";
+  s += '<path d="M11 -44 V-30 M7 -35 L11 -29 L15 -35" ' + sr(c, .85, 2.0) + "/>";
+  for (let i = -1; i <= 1; i++) s += led(i * 7.5, -26, i === 1 ? "#8197b1" : c, 1.0);
+  return s;
+}
+/* GiST: overlapping shapes enclosed by a bounding box that gets rechecked */
+function artPgGist(c) {
+  let s = ground(c, 28, 9) + bxg(22, 10, 6, BASE, { top: "url(#isoDeep)" });
+  s += cubeAt(-10, -14, 9, 5, 4, { top: "url(#isoTop)" });
+  s += cubeAt(2, -18, 9, 5, 4, { top: "url(#isoPlate)" });
+  s += '<path d="M-20 -22 H18 V-44 H-20 Z" ' + sr(c, .8, 1.8) + "/>";
+  s += '<path d="M-20 -44 L18 -22" ' + sr("#cfe4ff", .3, 1.2) + "/>";
+  s += led(2, -44, c, 1.2);
+  return s;
+}
+/* BRIN: page slabs with one small summary marker per range */
+function artPgBrin(c) {
+  let s = ground(c, 32, 9) + bxg(26, 10, 5, BASE, { top: "url(#isoDeep)" });
+  for (let i = -3; i <= 3; i++) s += topLine(26, 10, BASE - 10 - 5, i * 7.5, "#cfe4ff", .14, 3);
+  [-18, -9, 0, 9, 18].forEach(function (x, i) {
+    s += cubeAt(x, -14, 3.2, 2.6, i === 2 ? 5 : 4, { top: i === 2 ? "url(#isoPlate)" : "url(#isoTop)" });
+  });
+  s += '<path d="M-22 -44 H22" ' + sr(c, .75, 1.8) + "/>";
+  [-18, 0, 18].forEach(function (x) { s += led(x, -44, c, 1.1); });
+  return s;
+}
+/* Partial index: a long row of bars with only the matching few tall */
+function artPgPartial(c) {
+  let s = ground(c, 30, 9) + bxg(24, 10, 6, BASE, { top: "url(#isoDeep)" });
+  [-20, -14, -8, -2, 4, 10, 16].forEach(function (x, i) {
+    const hot = i === 1 || i === 4;
+    s += cubeAt(x, -13, 3.2, 2.4, hot ? 7 : 3, { top: hot ? "url(#isoPlate)" : "url(#isoTop)" });
+  });
+  s += '<path d="M-14 -42 H4" ' + sr(c, .8, 1.8) + "/>";
+  s += led(-14, -42, c, 1.2);
+  return s;
+}
+
 const ART = {
   treePages:artTreePages, bloom:artBloom, sortedFiles:artSortedFiles, memory:artMemory,
   gpu:artAccelerator, model:artModel, bucket:artObjectBucket, replica:artReplica, deadLetter:artDeadLetter,
@@ -1565,6 +1644,7 @@ const ART = {
   pgHeap:artPgHeap, pgDead:artPgDead, pgVisMap:artPgVisMap, pgCost:artPgCost, pgBloat:artPgBloat, pgWrap:artPgWrap,
   innoBuf:artInnoBuf, innoLru:artInnoLru, innoCbuf:artInnoCbuf, innoLogbuf:artInnoLogbuf, innoRedo:artInnoRedo, innoUndo:artInnoUndo, innoDblwr:artInnoDblwr,
   pgHash:artPgHash, pgBatch:artPgBatch, pgSort:artPgSort, pgList:artPgList, pgLoop:artPgLoop,
+  pgTrgm:artPgTrgm, pgGin:artPgGin, pgPending:artPgPending, pgGist:artPgGist, pgBrin:artPgBrin, pgPartial:artPgPartial,
   server: artServer, database: artDatabase, cache: artCache, chip: artChip, table: artTable,
   queue: artQueue, globe: artGlobe, cloud: artCloud, shield: artShield, lock: artLock,
   bell: artBell, tray: artTray, refresh: artRefresh, user: artUser, phone: artPhone, browser: artBrowser,
@@ -1642,7 +1722,8 @@ const ART_OVERRIDE = {
  "linux-socket-epoll-tuning":{"client":"user","synq":"synQueue","acceptq":"acceptQueue","boss":"server","epoll":"epollSet","worker":"eventLoop","tw":"timeWait","mon":"monitor"},
  "postgres-vacuum-bloat-wraparound":{"heap":"pgHeap","dead":"pgDead","vm":"pgVisMap","vacuum":"refresh","autovac":"bell","cost":"pgCost","bloat":"pgBloat","wrap":"pgWrap"},
  "innodb-buffer-redo-doublewrite":{"buf":"innoBuf","lru":"innoLru","cbuf":"innoCbuf","cleaner":"refresh","redo":"innoRedo","logbuf":"innoLogbuf","undo":"innoUndo","dblwr":"innoDblwr","data":"database"},
- "postgres-join-algorithms-big-in":{"cust":"table","hash":"pgHash","orders":"table","semi":"shield","plan":"server","nl":"pgLoop","tmp":"pgBatch","sort":"pgSort","inl":"pgList","sub":"bell"}
+ "postgres-join-algorithms-big-in":{"cust":"table","hash":"pgHash","orders":"table","semi":"shield","plan":"server","nl":"pgLoop","tmp":"pgBatch","sort":"pgSort","inl":"pgList","sub":"bell"},
+ "postgres-special-indexes":{"query":"browser","btree":"table","trgm":"pgTrgm","gin":"pgGin","jsonb":"database","pending":"pgPending","gist":"pgGist","brin":"pgBrin","partial":"pgPartial","plan":"server"}
 };
 function kindOf(id, icon, custom, lessonId) {
   const ov = ART_OVERRIDE[lessonId];
@@ -1852,9 +1933,9 @@ function node3(id, c, icon, custom, lessonId, state) {
 
 // Object materials describe roles. The platform and packets carry the live step state.
 const finishes = [
-  ["#8dbbe7","server replica cluster infra container registry monitor console clock pgLoop"],
-  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel pgHeap pgDead pgVisMap innoBuf innoRedo pgBatch pgSort pgList"],
-  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue pgBloat innoCbuf innoLogbuf pgHash"],
+  ["#8dbbe7","server replica cluster infra container registry monitor console clock pgLoop pgGist"],
+  ["#e3b97e","database table log document index evidence sortedFiles treePages fileShelf columns tray bucket snapshot wallet eventStore readModel pgHeap pgDead pgVisMap innoBuf innoRedo pgBatch pgSort pgList pgBrin pgPartial"],
+  ["#78d3c0","queue cache memory globe cloud broker event balancer gateway collector links synQueue acceptQueue pgBloat innoCbuf innoLogbuf pgHash pgTrgm pgGin pgPending"],
   ["#c9adf0","model gpu chip bot vector score ranking extract search worker slider adapter epollSet eventLoop pgCost"],
   ["#f1ae8d","lock shield sealed breaker custodian deadLetter pgWrap innoUndo innoDblwr"],
   ["#b6d59e","user people browser phone checklist transaction state tag choice refresh bell bloom calendar timeWait innoLru"]

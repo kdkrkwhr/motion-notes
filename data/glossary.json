@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "terms": [
     {
       "term": "DNS",
@@ -4713,13 +4713,19 @@
     },
     {
       "term": "B-tree",
-      "aliases": [],
+      "aliases": [
+        "B-Tree"
+      ],
       "shortDef": "정렬된 키를 계층적으로 나눠 원하는 위치로 빠르게 이동합니다.",
       "detail": "범위 조회는 시작 키를 찾고 리프에서 필요한 항목을 이어서 읽습니다.",
       "lessons": [
         {
           "lessonId": "database",
           "step": 2
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 1
         }
       ]
     },
@@ -4921,13 +4927,23 @@
     },
     {
       "term": "Inverted Index",
-      "aliases": [],
+      "aliases": [
+        "역인덱스"
+      ],
       "shortDef": "토큰마다 그 토큰을 가진 문서 목록을 저장합니다.",
       "detail": "Postings를 교차하면 문서 전체를 훑지 않고 여러 조건의 후보를 구할 수 있습니다.",
       "lessons": [
         {
           "lessonId": "elasticsearch",
           "step": 5
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 4
         }
       ]
     },
@@ -6868,7 +6884,8 @@
       "term": "CREATE INDEX CONCURRENTLY",
       "aliases": [
         "concurrently",
-        "동시 인덱스 생성"
+        "동시 인덱스 생성",
+        "CONCURRENTLY"
       ],
       "shortDef": "쓰기를 막지 않고 인덱스를 만드는 PostgreSQL 문장.",
       "detail": "테이블을 두 번 스캔하고 기존 트랜잭션을 기다리므로 더 오래 걸리지만, SHARE UPDATE EXCLUSIVE만 잡아 읽기·쓰기가 계속된다.",
@@ -6876,6 +6893,10 @@
         {
           "lessonId": "online-ddl-expand-contract",
           "step": 4
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 9
         }
       ]
     },
@@ -10031,6 +10052,10 @@
         {
           "lessonId": "postgres-join-algorithms-big-in",
           "step": 8
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 9
         }
       ]
     },
@@ -10130,6 +10155,10 @@
         {
           "lessonId": "postgres-join-algorithms-big-in",
           "step": 10
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 9
         }
       ]
     },
@@ -10162,6 +10191,10 @@
         {
           "lessonId": "postgres-join-algorithms-big-in",
           "step": 10
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 9
         }
       ]
     },
@@ -10196,6 +10229,383 @@
         {
           "lessonId": "postgres-join-algorithms-big-in",
           "step": 10
+        }
+      ]
+    },
+    {
+      "term": "text_pattern_ops",
+      "aliases": [
+        "text_pattern_ops",
+        "패턴 연산자 클래스"
+      ],
+      "shortDef": "비-C 로케일에서 접두사 LIKE·정렬을 B-Tree로 받는 연산자 클래스.",
+      "detail": "B-Tree는 < <= = >= >·BETWEEN·IN·IS NULL과 패턴이 상수인 앵커드 LIKE 'foo%'·~ '^foo'만 받고 LIKE '%bar'는 못 받는다. C 로케일이 아니면 text_pattern_ops 같은 전용 연산자 클래스를 지정해야 패턴 인덱스를 쓴다. ILIKE·~*는 패턴이 알파벳이 아닌 문자로 시작할 때만 B-Tree가 받는다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "pg_trgm",
+      "aliases": [
+        "pg_trgm",
+        "pg_trgm.similarity_threshold"
+      ],
+      "shortDef": "trigram으로 유사도와 LIKE '%…%' 검색을 인덱스로 돕는 확장.",
+      "detail": "CREATE EXTENSION pg_trgm으로 설치한다. trigram(연속 3글자)으로 유사도를 재고 gin_trgm_ops·gist_trgm_ops 인덱스로 LIKE·ILIKE·~·~*·=·유사도 연산자를 받는다. 기본 빌드의 유사도 비교는 대소문자 무시이고 부등호는 지원하지 않는다. pg_trgm.similarity_threshold 기본 0.3, word_similarity_threshold 0.6, strict_word_similarity_threshold 0.5.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "trigram",
+      "aliases": [
+        "trigram",
+        "트라이그램"
+      ],
+      "shortDef": "문자열을 연속 3글자씩 잘라 만든 조각. 단어마다 앞뒤 공백으로 패딩한다.",
+      "detail": "pg_trgm은 영숫자가 아닌 문자를 무시하고 단어마다 앞에 공백 2개·뒤에 공백 1개를 붙여 trigram을 뽑는다. 'cat'은 \"  c\", \" ca\", \"cat\", \"at \"이고 'foo|bar'는 단어마다 패딩이 다시 들어간다. 짧은 패턴은 trigram을 못 뽑아 인덱스 이득이 작다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "gin_trgm_ops / gist_trgm_ops",
+      "aliases": [
+        "gin_trgm_ops",
+        "gist_trgm_ops",
+        "siglen"
+      ],
+      "shortDef": "trigram 인덱스의 연산자 클래스. 검색은 GIN, 거리 정렬은 GiST.",
+      "detail": "gin_trgm_ops(GIN)는 LIKE·ILIKE·~·~*·=·유사도 검색에 유리하고 크기·쓰기 비용이 크다. gist_trgm_ops(GiST)는 trigram 집합을 비트맵 서명으로 근사하며 siglen 파라미터(기본 12바이트, 1~2024, 길수록 정밀·큰 인덱스)로 조절하고 ORDER BY col <-> 'word' LIMIT 10 같은 최근접 정렬을 효율적으로 받는다(GIN은 못 함).",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "GIN",
+      "aliases": [
+        "GIN 인덱스",
+        "Generalized Inverted Index"
+      ],
+      "shortDef": "요소(key)마다 항목을 만드는 역인덱스. @>·&&·?·@@ 같은 포함·존재 조건을 받는다.",
+      "detail": "GIN = Generalized Inverted Index. (key, posting list) 쌍을 저장하고 key 위 B-Tree에 포스팅 리스트(작으면)·포스팅 트리(크면)를 단다. 같은 key는 한 번만 저장돼 컴팩트하고, 다중 컬럼 GIN은 (컬럼번호, key) 복합 값 위 단일 B-Tree다. array_ops(&& @> <@ =), jsonb_ops(@> @? @@ ? ?| ?&), tsvector_ops(@@) 등을 받는다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 3
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 4
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "jsonb_ops",
+      "aliases": [
+        "jsonb_ops"
+      ],
+      "shortDef": "jsonb 기본 GIN 연산자 클래스. 키와 값을 독립 항목으로 만들어 ? 계열까지 받는다.",
+      "detail": "jsonb 문서의 키와 값을 각각 독립된 인덱스 항목으로 만든다(예 {\"foo\":{\"bar\":\"baz\"}} → foo·bar·baz 3개). @>·@?·@@와 키 존재 ?·?|·?&, jsonpath의 .*·.** 접근자를 지원한다. 항목이 많아 jsonb_path_ops보다 크고 자주 나오는 키가 있으면 검색이 덜 특정적이다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "jsonb_path_ops",
+      "aliases": [
+        "jsonb_path_ops"
+      ],
+      "shortDef": "값과 키 경로를 합친 해시 항목 하나만 만드는 jsonb GIN 연산자 클래스.",
+      "detail": "값과 그 값까지의 키를 함께 해시한 항목만 만든다(예 {\"foo\":{\"bar\":\"baz\"}} → 셋을 합친 해시 1개). 보통 jsonb_ops보다 훨씬 작고 @> 검색이 특정적·빠르지만 키 존재 ?·?|·?&와 .*·.**는 지원하지 않는다. {\"a\":{}}처럼 값이 없는 구조는 항목이 없어 그런 검색은 전체 인덱스 스캔이 된다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "fastupdate",
+      "aliases": [
+        "fastupdate",
+        "fast update"
+      ],
+      "shortDef": "GIN이 새 항목을 pending list에 모아 두는 fast update 기법의 storage parameter. 기본 ON.",
+      "detail": "ON이면 새 항목을 정렬되지 않은 pending list에 먼저 넣어 쓰기를 빠르게 하고, VACUUM·autoanalyze·gin_clean_pending_list·pending list가 gin_pending_list_limit을 넘을 때 bulk merge한다. 검색은 pending list까지 훑어 느려질 수 있고, 한도를 넘긴 UPDATE가 즉시 cleanup을 돌려 지연 스파이크가 난다. OFF는 일관된 응답 시간을 원할 때 쓰며, 이미 쌓인 list는 VACUUM·gin_clean_pending_list로 비운다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "gin_pending_list_limit",
+      "aliases": [
+        "pending list",
+        "gin_pending_list_limit"
+      ],
+      "shortDef": "GIN pending list의 최대 크기. 기본 4MB, 넘으면 merge한다.",
+      "detail": "fastupdate가 ON일 때 pending list가 이 값보다 커지면 항목을 메인 GIN 구조로 bulk merge한다. 기본 4MB(단위 없으면 KB). 인덱스 storage parameter로도 지정할 수 있어(WITH (gin_pending_list_limit = …) KB) 인덱스별로 한도를 따로 둘 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "gin_clean_pending_list",
+      "aliases": [
+        "gin_clean_pending_list"
+      ],
+      "shortDef": "GIN의 pending list를 강제로 비워 메인 인덱스로 merge하는 함수.",
+      "detail": "gin_clean_pending_list(regclass)가 지정한 GIN 인덱스의 pending list를 병합한다. fastupdate를 off로 바꿨을 때 이미 쌓인 항목을 비우거나, 한도를 넘기 전에 미리 정리할 때 쓴다(테이블 VACUUM도 merge한다).",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "GiST",
+      "aliases": [
+        "GiST 인덱스",
+        "Generalized Search Tree"
+      ],
+      "shortDef": "균형 트리 프레임워크. 공간·범위·겹침·근접 검색을 위한 여러 인덱스 전략을 담는다.",
+      "detail": "공간·범위처럼 '겹칠 수 있나'를 좁히는 균형 트리다. 기하 && @> <@ << >>, 범위 && @> <@ << >>, 최근접 <->, inet_ops(명시해야 기본), tsvector @@ 등을 받는다. consistent가 recheck=true를 돌려주면 후보만 좁히고 heap에서 다시 검사한다(lossy). EXCLUDE USING gist 제약을 구현하는 인덱스로 쓰인다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "EXCLUDE 제약 (USING gist)",
+      "aliases": [
+        "EXCLUDE",
+        "exclusion constraint",
+        "배타 제약"
+      ],
+      "shortDef": "지정한 연산자들이 모두 TRUE면 두 행을 충돌로 보는 배타 제약.",
+      "detail": "EXCLUDE [USING gist] (열 WITH 연산자, …)는 두 행을 비교해 지정한 연산자들이 모두 TRUE면 충돌로 본다(연산자는 교환 가능해야 함). 예약 겹침은 EXCLUDE USING GIST (room WITH =, during WITH &&) + btree_gist. 같은 이름의 인덱스를 만들고, amgettuple이 필요한 인덱스만 쓸 수 있어 GIN은 불가 → GiST·SP-GiST. WHERE (predicate)를 붙이면 부분 제약이 된다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "btree_gist",
+      "aliases": [
+        "btree_gist"
+      ],
+      "shortDef": "스칼라 타입에 B-Tree 동등의 GiST 연산자 클래스를 제공하는 확장.",
+      "detail": "int4·timestamp(tz)·text·varchar·uuid·bool·enum 등에 =·<> 같은 GiST 연산자 클래스를 제공해, 스칼라 = 와 범위 &&를 한 GiST 인덱스(EXCLUDE 제약)로 묶을 수 있게 한다. 유일성은 강제하지 못한다. CREATE EXTENSION btree_gist로 설치한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "SP-GiST",
+      "aliases": [
+        "SP-GiST",
+        "Space-Partitioned GiST"
+      ],
+      "shortDef": "균형을 맞추지 않는 분할 트리. quadtree·k-d tree·radix tree를 구현한다.",
+      "detail": "Space-Partitioned GiST. 공간을 같지 않은 크기로 계속 나누는 비균형 트리로 quadtree·k-d tree·radix trie를 구현한다. 포인트(kd_point_ops), inet, 텍스트 접두사처럼 분할 규칙이 자연스러운 데이터에 강하고 최근접 검색을 지원하는 클래스도 있다. 분할 규칙이 안 맞으면 기울 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "lossy index scan (recheck)",
+      "aliases": [
+        "lossy",
+        "recheck",
+        "손실 인덱스"
+      ],
+      "shortDef": "인덱스가 후보만 돌려주고 heap 행에서 조건을 다시 검사하는 손실 스캔.",
+      "detail": "GiST·BRIN 등은 조건을 정확히 판정하지 못하면 후보만 돌려주고(recheck=true) 실행기가 heap에서 원래 연산자로 다시 검사한다. EXPLAIN ANALYZE에 Rows Removed by Index Recheck가 찍힌다. 비트맵이 work_mem을 넘어 페이지 단위로 압축되는 경우(Heap Blocks: lossy)도 같은 재검사를 한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 6
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 7
+        },
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "BRIN",
+      "aliases": [
+        "BRIN 인덱스",
+        "Block Range Index"
+      ],
+      "shortDef": "페이지 범위마다 요약만 저장하는 초소형 인덱스. 상관된 대용량 시계열용.",
+      "detail": "Block Range INdex. 물리적으로 인접한 페이지 묶음마다 최소·최대 등 요약을 저장한다. 항목 수 = 테이블 페이지 수 ÷ pages_per_range(기본 128). 항상 lossy라 조건이 맞는 범위의 모든 튜플을 Bitmap Heap Scan + Recheck Cond로 거르고, 값이 물리 저장 순서와 상관돼야(pg_stats.correlation) 효과가 있다. minmax < <= = >= >, inclusion, bloom, minmax-multi 클래스가 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "pages_per_range",
+      "aliases": [
+        "pages_per_range"
+      ],
+      "shortDef": "BRIN 블록 범위의 페이지 수. 기본 128.",
+      "detail": "BRIN 인덱스 항목 하나가 담당하는 인접 테이블 페이지 수다. 기본 128. 작으면 인덱스가 커지지만 요약이 정밀해 더 많은 블록을 건너뛴다. 항목 수는 테이블 페이지 수 ÷ pages_per_range다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "autosummarize",
+      "aliases": [
+        "autosummarize"
+      ],
+      "shortDef": "BRIN의 새 페이지 범위를 autovacuum이 요약할지 정하는 파라미터. 기본 off.",
+      "detail": "새 페이지가 생겨 아직 요약하지 않은 범위가 되면 자동으로 요약되지 않는다. autosummarize를 켜면 autovacuum이 같은 DB에서 돌 때 채워진 미요약 범위의 요약 요청을 처리한다(기본 off). VACUUM도 미요약 범위를 모두 요약하고, brin_summarize_new_values·brin_summarize_range 함수로도 요약한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "pg_stats.correlation",
+      "aliases": [
+        "correlation",
+        "상관도"
+      ],
+      "shortDef": "컬럼 값의 논리 순서와 물리 저장 순서의 상관도(-1~+1).",
+      "detail": "pg_stats의 correlation은 컬럼 값 순서와 물리적 행 순서의 통계적 상관으로 -1~+1이다. ±1에 가까우면 인덱스 스캔의 랜덤 접근이 적어 옵티마이저가 인덱스 비용을 낮게 본다. BRIN은 이 값이 높은(물리 순서와 상관된) 컬럼에 효과가 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "Partial Index",
+      "aliases": [
+        "Partial index",
+        "부분 인덱스"
+      ],
+      "shortDef": "WHERE predicate를 만족하는 행만 인덱스에 넣는 인덱스.",
+      "detail": "CREATE INDEX … WHERE predicate. 조건을 만족하는 행만 인덱스에 들어가 크기와 쓰기 비용이 줄어든다. 옵티마이저는 쿼리 WHERE가 predicate를 논리적으로 함의한다고 판단할 때만 쓴다(단순 부등호만 알아보고 그 외엔 정확히 같은 조건이 필요). 매개변수 조건은 불가, predicate는 그 테이블 컬럼만·서브쿼리/집계 금지·immutable 함수만. 부분 UNIQUE로 조건부 유일성도 강제한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Expression Index",
+      "aliases": [
+        "Expression index",
+        "functional index",
+        "식 인덱스"
+      ],
+      "shortDef": "함수·식 결과에 만드는 인덱스. 쿼리 식이 정확히 같아야 한다.",
+      "detail": "CREATE INDEX … (lower(email))처럼 식 결과에 인덱스를 만든다(함수 호출이 아닌 식은 괄호 필요). 쿼리의 식이 정확히 같아야 하고(email이나 upper(email)은 못 탐), INSERT·비HOT UPDATE마다 식을 다시 계산한다. 함수는 IMMUTABLE이어야 하며 유일성 제약도 표현할 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "함수 volatile (IMMUTABLE)",
+      "aliases": [
+        "IMMUTABLE",
+        "STABLE",
+        "VOLATILE",
+        "date_trunc immutable"
+      ],
+      "shortDef": "인덱스 식·predicate에 쓰려면 함수가 IMMUTABLE이어야 한다.",
+      "detail": "인덱스 식과 WHERE predicate의 함수는 결과가 인자에만 의존하는 IMMUTABLE이어야 한다. date_trunc('day', created_at)은 created_at이 timestamptz면 TimeZone 설정에 따라 결과가 달라 STABLE이라 ERROR: functions in index expression must be marked IMMUTABLE이 난다. (created_at AT TIME ZONE 'UTC')::date처럼 고정 시간대로 timestamp without time zone을 만든 뒤 자르면 immutable이다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Index Cond / Recheck Cond (EXPLAIN)",
+      "aliases": [
+        "Recheck Cond",
+        "Index Cond"
+      ],
+      "shortDef": "Index Cond는 인덱스가 직접 평가한 조건, Recheck Cond는 후보를 다시 검사하는 조건.",
+      "detail": "EXPLAIN에서 Index Cond는 인덱스 스캔이 직접 평가한 조건이고, Bitmap Heap Scan의 Recheck Cond는 후보 페이지·행을 heap에서 다시 검사하는 조건이다(lossy 인덱스·비트맵 압축). Rows Removed by Index Recheck는 recheck에서 걸러진 행 수다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "Heap Blocks exact / lossy (EXPLAIN)",
+      "aliases": [
+        "Heap Blocks",
+        "exact",
+        "lossy heap blocks"
+      ],
+      "shortDef": "Bitmap Heap Scan이 읽은 페이지 수. lossy는 페이지 단위로 뭉개진 블록.",
+      "detail": "Heap Blocks: exact=96 lossy=12처럼 표시된다. 비트맵이 work_mem을 넘어 페이지 단위로 압축되면(lossy) 그 페이지의 모든 행을 다시 검사해야 해서 Recheck Cond가 붙는다. lossy가 크면 work_mem·조건을 점검한다.",
+      "lessons": [
+        {
+          "lessonId": "postgres-special-indexes",
+          "step": 9
         }
       ]
     }

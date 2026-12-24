@@ -222,6 +222,14 @@
           "level": "advanced",
           "minutes": 13,
           "path": "data/lessons/postgres-join-algorithms-big-in.json"
+        },
+        {
+          "id": "postgres-special-indexes",
+          "title": "B-Tree가 못 받는 조건 — GIN · GiST · BRIN · Partial · Expression · pg_trgm",
+          "subtitle": "LIKE '%refund%' → pg_trgm GIN · jsonb @> → GIN(jsonb_ops vs jsonb_path_ops) · pending list 4MB · EXCLUDE USING gist · BRIN 128페이지 · Partial/Expression",
+          "level": "advanced",
+          "minutes": 14,
+          "path": "data/lessons/postgres-special-indexes.json"
         }
       ]
     },
