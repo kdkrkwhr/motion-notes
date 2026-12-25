@@ -230,6 +230,14 @@
           "level": "advanced",
           "minutes": 14,
           "path": "data/lessons/postgres-special-indexes.json"
+        },
+        {
+          "id": "redis-internals",
+          "title": "Redis 한 스레드 — RDB·AOF·Fork COW·만료·Eviction",
+          "subtitle": "io-threads 1 · save 3600/1 300/100 60/10000 · COW 2배 · appendfsync everysec · active expire 20키 · noeviction",
+          "level": "advanced",
+          "minutes": 14,
+          "path": "data/lessons/redis-internals.json"
         }
       ]
     },

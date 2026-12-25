@@ -1,8 +1,26 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~43일차",
-  "updated": "2026-12-25",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~44일차",
+  "updated": "2026-12-26",
   "reports": [
+    {
+      "day": 44,
+      "date": "2026-12-26",
+      "title": "Redis 내부 구조와 영속성·메모리 관리 · Single Thread·I/O Threads·RDB/AOF·Fork COW·만료·Eviction — io-threads 1·save 3600 1 300 100 60 10000·appendfsync everysec·active expire 20키·noeviction·samples 5",
+      "subtitle": "명령 실행 1스레드·io-threads 1(7.4 이하 io-threads-do-reads no → 8.0 deprecated)·O(N)(KEYS 1M 40ms·SCAN COUNT 10·UNLINK·FLUSHALL ASYNC)·RDB(save 3600 1 300 100 60 10000·BGSAVE fork·rdb-save-incremental-fsync 4MB·stop-writes-on-bgsave-error yes)·fork 페이지 테이블 24GB→48MB·Copy-on-Write 최대 2배·THP off·latest_fork_usec·AOF(appendonly no·appendfsync everysec 1초/always group commit/no 30초·no-appendfsync-on-rewrite no·aof-load-truncated yes·7.0 Multi-Part AOF base·incr·manifest·aof-use-rdb-preamble yes·auto rewrite 100%/64mb)·만료(lazy+active hz 10·20키/루프·stale 10%·slow 25% CPU·fast 1000µs·active-expire-effort 1·레플리카는 마스터 DEL·7.4 HEXPIRE)·Eviction(maxmemory 0·noeviction 기본·정책 8+8.6 LRM 2=10·maxmemory-samples 5·LFU lfu-log-factor 10·decay 1분·replica-ignore-maxmemory yes·maxmemory-clients 0)·단편화(mem_fragmentation_ratio·allocator_frag_ratio·activedefrag no)·listpack(hash 512/64·zset 128/64·set 128/64·list -2 8KB)·BIGKEY(--bigkeys·--memkeys·--keystats·--hotkeys LFU·MEMORY USAGE SAMPLES 5)",
+      "topic": "Redis 내부 구조와 영속성·메모리 관리 (Single Thread · I/O Threads · RDB/AOF · Fork COW · 만료 · Eviction)",
+      "summary": [
+        "명령 실행은 메인 스레드 1개가 이벤트 루프에서 하나씩 처리하고(6.0+ io-threads 기본 1=꺼짐·최대 128·재시작 필요 immutable은 소켓 read/write·파싱만 담당, 7.4 이하 io-threads-do-reads 기본 no(쓰기만) → 8.0 deprecated(io-threads>1이면 읽기·파싱 포함), 8.12 io-threads-client-types 기본 all; UNLINK·FLUSH ASYNC 해제와 AOF fsync는 백그라운드 스레드, RDB/AOF rewrite는 fork 자식). KEYS는 O(N)(공식 문서 1M 키≈40ms), HGETALL·SMEMBERS·ZRANGE O(N), SORT O(N+M log M), DEL O(N) 동기, FLUSHALL O(N) 기본 SYNC → SCAN(커서 0→0, COUNT 기본 10인 힌트·0개·중복 가능, 전체 순회 동안 계속 있던 원소는 전부 반환 보장, MATCH는 가져온 뒤 거르기, 압축 인코딩 컬렉션은 첫 호출에 전부)·HSCAN·SSCAN·ZSCAN, UNLINK(4.0+, 키당 O(1)+다른 스레드 해제), FLUSHALL/FLUSHDB ASYNC(4.0+)/SYNC(6.2), lazyfree-lazy-eviction/expire/server-del/user-del/user-flush·replica-lazy-flush 모두 no, SLOWLOG slowlog-log-slower-than 10000µs(10ms)·slowlog-max-len 128, latency-monitor-threshold 0(꺼짐)",
+        "RDB는 save 3600 1 300 100 60 10000(초·변경 수, save \"\"로 끔) 규칙을 만족하면 BGSAVE: fork한 자식이 임시 파일에 쓰고 기존 dump.rdb 교체(SAVE는 메인 블로킹), rdbcompression yes(LZF)·rdbchecksum yes(CRC64 약 10% 비용)·rdb-save-incremental-fsync yes(4MB마다)·aof-rewrite-incremental-fsync yes·stop-writes-on-bgsave-error yes. fork는 페이지 테이블 복사(Linux 4KB 페이지·8B 포인터 → 24GB면 48MB, latest_fork_usec), 이후 부모 쓰기가 페이지를 바꾸면 COW 복사로 저장·rewrite 중 메모리 최대 2배(current_cow_peak·rdb_last_cow_size), THP는 꺼야 함(echo never > /sys/kernel/mm/transparent_hugepage/enabled · 2MB huge page 단위 COW), 10GB 여유면 maxmemory 8~9GB, 복제·AOF 버퍼는 mem_not_counted_for_evict. AOF는 appendonly no 기본(실서버 CONFIG SET appendonly yes → CONFIG REWRITE → rewrite 완료 확인 후 재시작), appendfsync everysec(기본·약 1초 유실)/always(매 쓰기 group commit·매우 느림·거의 0)/no(OS 몫·Linux 약 30초), no-appendfsync-on-rewrite no(yes면 rewrite 중 no 수준·최대 30초 유실), aof-load-truncated yes(잘린 끝 버리고 기동, 중간 손상은 redis-check-aof --fix), RDB·AOF 둘 다면 기동 시 AOF 로드, 7.0+ Multi-Part AOF(appendonlydir/appendonly.aof.manifest + .1.base.rdb + .1.incr.aof, rewrite 중 부모는 새 incr에 append·자식이 base 작성·manifest 원자적 교체·실패는 느린 주기 재시도), aof-use-rdb-preamble yes, auto-aof-rewrite-percentage 100·min-size 64mb, aof-timestamp-enabled no, 7.0 이전은 메모리 버퍼·디스크 2중 쓰기·freeze",
+        "만료는 절대 Unix ms로 저장(RDB·AOF에도)되고 lazy(조회 시 삭제·DEL 전파) + active(serverCron hz 10·dynamic-hz yes, DB 루프당 20키, sampled stale 10% 초과면 반복, slow 사이클 25% CPU·fast 1000µs, active-expire-effort 1(1~10), 기본 약 200키/초) 둘로 지우며 EXPIREAT로 같은 시각에 몰면 스파이크, 레플리카는 스스로 만료하지 않고 마스터 DEL을 따르고, expired_keys·expired_stale_perc·expired_time_cap_reached_count로 본다(7.4+ 해시 필드 만료 HEXPIRE·HPEXPIRE). Eviction은 maxmemory 0(64비트 제한 없음, 32비트 3GB)일 때 데이터를 추가하는 명령에서만 검사하고, 기본 maxmemory-policy noeviction은 쓰기만 \"-OOM command not allowed when used memory > 'maxmemory'.\"로 거부·읽기 OK이며, 정책은 8가지(noeviction·allkeys/volatile × lru·lfu·random·volatile-ttl) + 8.6 allkeys-lrm·volatile-lrm(쓰기만 갱신) = 10가지, volatile-*는 TTL 키가 없으면 noeviction처럼, approximate LRU maxmemory-samples 5(1~64, 10≈true LRU)·3.0 eviction pool, LFU(4.0+ Morris 8비트 0~255·lfu-log-factor 10(100회 10·1000회 18·10만 142·100만 255)·lfu-decay-time 1분), maxmemory-eviction-tenacity 10(0~100), replica-ignore-maxmemory yes(5.0+), maxmemory-clients 0(기본 꺼짐·값 또는 %), 큰 명령은 일시적 초과. 메모리는 Linux 기본 jemalloc(jemalloc-bg-thread yes), mem_fragmentation_ratio = used_memory_rss/used_memory(오버헤드 포함·mem_fragmentation_bytes가 몇 MB로 작으면 1.5+도 정상·used>>rss면 스왑), allocator_frag_ratio = allocator_active/allocator_allocated(진짜 외부 단편화), activedefrag no 기본(jemalloc 빌드만·ignore-bytes 100mb·threshold 10~100·cycle 1~25%·max-scan-fields 1000), 인코딩(listpack: hash 512/64·zset 128/64·set intset 512→listpack 128/64(7.2+)·list quicklist -2=8KB, 6.2 이하 ziplist, OBJECT ENCODING), BIGKEY(--bigkeys·--memkeys·--keystats·--hotkeys는 LFU만·--count 10·-i 100회마다·MEMORY USAGE SAMPLES 기본 5) 대응은 HSCAN·SSCAN·UNLINK·FLUSHALL ASYNC"
+      ],
+      "questions": [
+        "Redis는 싱글 스레드라는데 io-threads를 8로 늘려도 KEYS *로 인한 지연이 그대로입니다. 왜인지, 그리고 운영에서 KEYS *·큰 HGETALL·큰 DEL을 어떻게 바꿔야 하는지 설명해 보세요.",
+        "RDB와 AOF를 함께 켜 둔 Redis가 트래픽 피크에 BGSAVE를 시작했습니다. 지연과 메모리가 왜 튀는지(fork·COW·THP), 장애 시 얼마나 잃을 수 있는지(appendfsync), 그리고 maxmemory-policy를 allkeys-lru로 바꿨는데도 OOM·지연이 남을 때 무엇을 보시겠습니까?"
+      ],
+      "html": "reports/day-44.html",
+      "lessonId": "redis-internals"
+    },
     {
       "day": 43,
       "date": "2026-12-25",

@@ -41,7 +41,7 @@ python3 -m http.server 8080
 레슨 JSON은 `fetch`로 읽기 때문에 `file://`로 열면 동작하지 않습니다. 위처럼 정적 서버로 열거나,
 배포된 Pages 주소를 쓰세요. (오프라인 단일 HTML은 아래 `build_standalone.py` 참고)
 
-2026-12-25 기준 레슨 68개, 데일리 리포트 43회차, 용어 667개가 들어 있습니다.
+2026-12-26 기준 레슨 69개, 데일리 리포트 44회차, 용어 708개가 들어 있습니다.
 
 ## 레슨 목록
 
@@ -78,6 +78,7 @@ python3 -m http.server 8080
 | 02. 백엔드 설계 · 장애 대응 | [InnoDB는 커밋을 어디에 적는가 — Buffer Pool · Redo/Undo · Doublewrite](data/lessons/innodb-buffer-redo-doublewrite.json) | 8 |
 | 02. 백엔드 설계 · 장애 대응 | [조인은 어떻게 고르나 — Nested Loop · Hash Join · Merge Join과 큰 IN 목록](data/lessons/postgres-join-algorithms-big-in.json) | 10 |
 | 02. 백엔드 설계 · 장애 대응 | [B-Tree가 못 받는 조건 — GIN · GiST · BRIN · Partial · Expression · pg_trgm](data/lessons/postgres-special-indexes.json) | 9 |
+| 02. 백엔드 설계 · 장애 대응 | [Redis 한 스레드 — RDB·AOF·Fork COW·만료·Eviction](data/lessons/redis-internals.json) | 10 |
 | 03. AI 시스템 설계 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |
 | 03. AI 시스템 설계 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
 | 03. AI 시스템 설계 | [멀티 AI 에이전트 오케스트레이션과 Git SSoT](data/lessons/multi-agent-ssot-llm-wiki.json) | 7 |
@@ -132,7 +133,7 @@ python3 -m http.server 8080
 상단의 **📋 데일리 리포트** 버튼이나 `D` 키로 최신 리포트를 엽니다. 버튼은 **📖 용어 사전** 옆에 있습니다.
 
 - 창 상단에서 회차를 선택하면 해당 날짜의 **핵심 요약**과 **면접 예상 질문**을 읽을 수 있습니다.
-- **📄 HTML 리포트**로 원문(`reports/day-19.html`부터 `reports/day-43.html`까지 25회차)을 같은 자리에서 열고, **↗ 새 탭**으로 크게 볼 수 있습니다. 첫 회차부터 18일차까지는 요약·질문만 있습니다.
+- **📄 HTML 리포트**로 원문(`reports/day-19.html`부터 `reports/day-44.html`까지 26회차)을 같은 자리에서 열고, **↗ 새 탭**으로 크게 볼 수 있습니다. 첫 회차부터 18일차까지는 요약·질문만 있습니다.
 - **▶ 단계별 구조**를 누르면 해당 회차에 연결된 레슨의 3D 장면이 열립니다. 닫기 버튼이나 `Esc`를 누르면 보던 레슨 단계로 돌아갑니다.
 - 목록 데이터는 [`data/daily-reports.json`](data/daily-reports.json)이고, `day · date · title · summary · questions · html · lessonId`를 담습니다.
 
@@ -172,7 +173,7 @@ data/
   catalog.json                 단원별 레슨 목록 (뷰어가 읽는 유일한 인덱스)
   daily-reports.json           데일리 리포트 요약·질문 · HTML · 3D 레슨 연결
   lessons/*.json               레슨 본문 (파일명 == 레슨 id)
-reports/day-19.html ... day-43.html   데일리 리포트 원문 (19일차부터 43일차까지)
+reports/day-19.html ... day-44.html   데일리 리포트 원문 (19일차부터 44일차까지)
 schema/lesson.schema.json      레슨 JSON 스키마 (JSON Schema 2020-12)
 scripts/
   validate.py                  카탈로그·레슨·참조 무결성 검증 (exit 1 on error)
