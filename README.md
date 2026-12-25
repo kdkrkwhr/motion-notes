@@ -6,7 +6,7 @@
 
 Designed to Scale 스타일의 3단 레이아웃(레슨 목록 · 애니메이션 스테이지 · 해설)을 쓰며, 레슨은 **JSON 파일 하나**입니다. AI 코딩 에이전트(Claude Code, Codex, Cursor)에게 주제를 주면 이 저장소의 규칙에 맞는 레슨을 만들어 검증까지 통과시키도록 하네스가 갖춰져 있습니다.
 
-[![Motion Notes — 라이트 테마 뷰어 화면](docs/preview-light.png)](https://kdkrkwhr.github.io/motion-notes/)
+[![Motion Notes 라이트 테마 뷰어 화면](docs/preview-light.png)](https://kdkrkwhr.github.io/motion-notes/)
 
 [같은 뷰어의 다크 테마 화면](docs/preview-dark.png)
 
@@ -41,6 +41,8 @@ python3 -m http.server 8080
 레슨 JSON은 `fetch`로 읽기 때문에 `file://`로 열면 동작하지 않습니다. 위처럼 정적 서버로 열거나,
 배포된 Pages 주소를 쓰세요. (오프라인 단일 HTML은 아래 `build_standalone.py` 참고)
 
+2026-12-25 기준 레슨 68개, 데일리 리포트 43회차, 용어 667개가 들어 있습니다.
+
 ## 레슨 목록
 
 왼쪽 **시스템 설계**는 요청 흐름, 설계 판단, 운영 사례를 다룹니다. **기술 도감**은 특정 기술이나 패턴의 동작과 사용법을 다룹니다. 같은 주제라도 서비스 설계 사례와 기술 자체를 설명하는 레슨은 구분합니다. 기존 레슨 링크는 그대로 사용할 수 있습니다.
@@ -61,6 +63,21 @@ python3 -m http.server 8080
 | 02. 백엔드 설계 · 장애 대응 | [주문을 취소했는데 감사 기록도 사라졌다](data/lessons/spring-transaction-proxy.json) | 6 |
 | 02. 백엔드 설계 · 장애 대응 | [GC가 끝나도 힙 사용량이 내려가지 않는다](data/lessons/jvm-retained-heap.json) | 6 |
 | 02. 백엔드 설계 · 장애 대응 | [파드는 살아 있는데 요청이 느리고 배포 때 끊긴다](data/lessons/pod-limits-graceful-shutdown.json) | 6 |
+| 02. 백엔드 설계 · 장애 대응 | [gRPC와 게이트웨이 — 이진 계약이 만든 빠름과 사고](data/lessons/grpc-protobuf-api-gateway.json) | 9 |
+| 02. 백엔드 설계 · 장애 대응 | [결제 PG가 느려진 날 · 서킷 브레이커와 벌크헤드](data/lessons/circuit-breaker-bulkhead.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [STRICT를 켠 순간 배치가 멈췄다 · 서비스 메시 mTLS](data/lessons/service-mesh-mtls-rollout.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [네트워크가 갈라져도 리더는 하나다 · Raft와 Quorum](data/lessons/raft-quorum-consensus.json) | 7 |
+| 02. 백엔드 설계 · 장애 대응 | [멀티 리전 아키텍처와 데이터 정합성](data/lessons/multi-region-consistency.json) | 7 |
+| 02. 백엔드 설계 · 장애 대응 | [스토리지 엔진과 LSM-Tree·B+Tree](data/lessons/lsm-tree-btree.json) | 7 |
+| 02. 백엔드 설계 · 장애 대응 | [배포 버튼을 눌렀는데 옛 파드가 계속 응답할 때](data/lessons/zero-downtime-deployment.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [10GB 파일이 서버를 비켜 가는 길](data/lessons/presigned-multipart-upload.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [같은 메시지가 세 번 오는 이유](data/lessons/worker-queue-dlq-backoff.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [상태를 지우지 않고 이벤트로 쌓는다면](data/lessons/event-sourcing-cqrs.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [연결이 1초 늦게 붙는 이유 — 소켓 큐와 epoll](data/lessons/linux-socket-epoll-tuning.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [테이블이 3배로 커지는 이유 — VACUUM과 21억의 한도](data/lessons/postgres-vacuum-bloat-wraparound.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [InnoDB는 커밋을 어디에 적는가 — Buffer Pool · Redo/Undo · Doublewrite](data/lessons/innodb-buffer-redo-doublewrite.json) | 8 |
+| 02. 백엔드 설계 · 장애 대응 | [조인은 어떻게 고르나 — Nested Loop · Hash Join · Merge Join과 큰 IN 목록](data/lessons/postgres-join-algorithms-big-in.json) | 10 |
+| 02. 백엔드 설계 · 장애 대응 | [B-Tree가 못 받는 조건 — GIN · GiST · BRIN · Partial · Expression · pg_trgm](data/lessons/postgres-special-indexes.json) | 9 |
 | 03. AI 시스템 설계 | [도메인 하이브리드 RAG와 표준 코드 매핑](data/lessons/domain-hybrid-rag-mapping.json) | 8 |
 | 03. AI 시스템 설계 | [RAG: F1은 올랐는데 왜 응답이 느려졌을까?](data/lessons/rag-quality-vs-latency.json) | 7 |
 | 03. AI 시스템 설계 | [멀티 AI 에이전트 오케스트레이션과 Git SSoT](data/lessons/multi-agent-ssot-llm-wiki.json) | 7 |
@@ -70,6 +87,9 @@ python3 -m http.server 8080
 | 04. 데이터 처리 · 동시성 | [지난달 주문만 찾는데 모든 파티션을 읽는다](data/lessons/query-stats-partition-pruning.json) | 6 |
 | 04. 데이터 처리 · 동시성 | [락을 풀었는데 마지막 표가 두 번 팔렸다](data/lessons/inventory-lock-lease.json) | 6 |
 | 04. 데이터 처리 · 동시성 | [배치가 중단돼도 다음 주문부터 이어 읽기](data/lessons/keyset-batch-checkpoint.json) | 6 |
+| 04. 데이터 처리 · 동시성 | [샤드 키와 무중단 리샤딩](data/lessons/shard-key-resharding.json) | 8 |
+| 04. 데이터 처리 · 동시성 | [복제본이 낡은 데이터를 줄 때](data/lessons/replication-lag-read-your-writes.json) | 9 |
+| 04. 데이터 처리 · 동시성 | [DDL 하나로 서비스가 멈출 때](data/lessons/online-ddl-expand-contract.json) | 8 |
 
 ### 기술 도감
 
@@ -112,7 +132,7 @@ python3 -m http.server 8080
 상단의 **📋 데일리 리포트** 버튼이나 `D` 키로 최신 리포트를 엽니다. 버튼은 **📖 용어 사전** 옆에 있습니다.
 
 - 창 상단에서 회차를 선택하면 해당 날짜의 **핵심 요약**과 **면접 예상 질문**을 읽을 수 있습니다.
-- **📄 HTML 리포트**로 원문(`reports/day-19.html`, `reports/day-20.html`)을 같은 자리에서 열고, **↗ 새 탭**으로 크게 볼 수 있습니다.
+- **📄 HTML 리포트**로 원문(`reports/day-19.html`부터 `reports/day-43.html`까지 25회차)을 같은 자리에서 열고, **↗ 새 탭**으로 크게 볼 수 있습니다. 첫 회차부터 18일차까지는 요약·질문만 있습니다.
 - **▶ 단계별 구조**를 누르면 해당 회차에 연결된 레슨의 3D 장면이 열립니다. 닫기 버튼이나 `Esc`를 누르면 보던 레슨 단계로 돌아갑니다.
 - 목록 데이터는 [`data/daily-reports.json`](data/daily-reports.json)이고, `day · date · title · summary · questions · html · lessonId`를 담습니다.
 
@@ -144,31 +164,32 @@ index.html                     뷰어 셸 (3단 레이아웃)
 viewer/
   app.js                       스테이지 렌더링 · 패킷 애니메이션 · 메트릭 트윈 · 마지막 스텝 저장
   lesson-map.js                레슨별 구역 배치 · 3D 카메라 · 블록과 패킷의 움직임
+  isometric.js                 일부 레슨의 등각 그림과 장면 캡션
+  atlas-visuals.js             기술 도감 레슨의 그림과 도형
   styles.css                   다크/라이트 테마, 반응형
 data/
   glossary.json                단계별 핵심 용어 사전 (term · shortDef · detail · lessons)
-  catalog.json                 단원 → 레슨 목록 (뷰어가 읽는 유일한 인덱스)
+  catalog.json                 단원별 레슨 목록 (뷰어가 읽는 유일한 인덱스)
   daily-reports.json           데일리 리포트 요약·질문 · HTML · 3D 레슨 연결
   lessons/*.json               레슨 본문 (파일명 == 레슨 id)
-reports/day-19.html            데일리 리포트 19일차 원문
-reports/day-20.html            데일리 리포트 20일차 원문
+reports/day-19.html ... day-43.html   데일리 리포트 원문 (19일차부터 43일차까지)
 schema/lesson.schema.json      레슨 JSON 스키마 (JSON Schema 2020-12)
 scripts/
   validate.py                  카탈로그·레슨·참조 무결성 검증 (exit 1 on error)
-  build_standalone.py          레슨 1개 → 오프라인 단일 HTML
+  build_standalone.py          레슨 1개를 오프라인 단일 HTML로 변환
+  build_glossary.py            data/glossary.json 생성 스크립트 (결과 JSON만 커밋)
 skills/interactive-lesson/
   SKILL.md                     AI 에이전트용 레슨 제작 워크플로
 AGENTS.md / CLAUDE.md          에이전트 하네스 규칙
-.github/workflows/deploy.yml   검증 → GitHub Pages 배포
 ```
 
 ## 레슨 만들기 (사람이 직접)
 
 1. `data/lessons/<my-lesson-id>.json`을 만들고 `schema/lesson.schema.json`에 맞춰 씁니다.
-2. `python3 scripts/validate.py` — 참조 무결성, 스텝 번호, 스테이지 경계까지 검사합니다.
+2. `python3 scripts/validate.py`로 참조 무결성, 스텝 번호, 스테이지 경계까지 검사합니다.
 3. `data/catalog.json`의 단원 아래에 등록합니다 (`id`, `title`, `level`, `minutes`, `path`).
 4. `python3 -m http.server 8080`으로 열어 스텝을 넘겨보며 확인합니다.
-5. 커밋 & 푸시하면 워크플로가 검증 후 Pages에 배포합니다.
+5. 커밋하고 푸시하면 Pages에 배포됩니다.
 
 레슨 하나의 최소 골격:
 
@@ -255,19 +276,13 @@ CSS·JS·레슨 데이터를 한 파일에 인라인합니다. 발표, 사내 �
 
 ## 배포
 
-`main` 브랜치에 푸시하면 GitHub Pages(**Deploy from a branch → main / (root)**)가 정적 사이트를 그대로 게시합니다.
+`main` 브랜치에 푸시하면 GitHub Pages(**Deploy from a branch**, `main / (root)**)가 정적 사이트를 그대로 게시합니다.
 빌드 단계가 없으므로 레슨 JSON을 추가하고 푸시하면 곧바로 반영됩니다.
 
-커밋 전에는 `python3 scripts/validate.py`를 돌려 검증하세요. CI에서 같은 검사를 돌리고 싶다면
-`.github/workflows/`에 아래 두 줄짜리 워크플로를 추가하면 됩니다.
-
-```yaml
-- uses: actions/checkout@v4
-- run: python3 scripts/validate.py
-```
+저장소에는 CI 워크플로가 따로 없습니다. 레슨을 바꿨다면 커밋 전에 `python3 scripts/validate.py`를 직접 실행하세요.
 
 ## 라이선스
 
-MIT — [LICENSE](LICENSE)
+MIT 라이선스. [LICENSE](LICENSE)
 
 [기술 도감 브랜드 출처](docs/brand-assets.md) · [관측·전송 레슨 참고 자료](docs/observability-delivery-lessons.md) · [데이터 레슨 참고 자료](docs/data-lessons.md)
