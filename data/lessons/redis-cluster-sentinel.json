@@ -1,0 +1,1306 @@
+{
+  "id": "redis-cluster-sentinel",
+  "title": "Redis Cluster와 Sentinel — 슬롯·리다이렉트·페일오버",
+  "subtitle": "16,384 슬롯 · MOVED/ASK · PFAIL/FAIL · Sentinel quorum · split brain 유실 창",
+  "summary": "해시 슬롯 16,384개와 클라이언트 리다이렉트(MOVED/ASK)에서 출발해, 리샤딩과 해시 태그, 복제본 읽기(READONLY), PFAIL→FAIL→복제본 선거, split brain의 쓰기 유실 창과 min-replicas·WAIT, Sentinel의 SDOWN/ODOWN·quorum vs majority·복제본 선택과 설정 전파까지 열 장면으로 따라갑니다. 수치는 설명을 위한 예시이고 기본값은 Redis 공식 문서와 redis.conf·sentinel.conf로 확인했습니다.",
+  "level": "advanced",
+  "minutes": 14,
+  "tags": [
+    "redis",
+    "cluster",
+    "sentinel",
+    "hash-slot",
+    "failover",
+    "quorum",
+    "split-brain",
+    "high-availability"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "client",
+        "label": "클라이언트",
+        "sub": "슬롯 맵 캐시",
+        "icon": "user",
+        "x": 40,
+        "y": 70
+      },
+      {
+        "id": "slot",
+        "label": "해시 슬롯",
+        "sub": "16,384 · CRC16",
+        "icon": "table",
+        "x": 260,
+        "y": 70
+      },
+      {
+        "id": "m1",
+        "label": "마스터 A",
+        "sub": "슬롯 0–5460",
+        "icon": "server",
+        "x": 480,
+        "y": 70
+      },
+      {
+        "id": "m2",
+        "label": "마스터 B",
+        "sub": "5461–10922",
+        "icon": "server",
+        "x": 700,
+        "y": 70
+      },
+      {
+        "id": "m3",
+        "label": "마스터 C",
+        "sub": "10923–16383",
+        "icon": "server",
+        "x": 920,
+        "y": 70
+      },
+      {
+        "id": "bus",
+        "label": "클러스터 버스",
+        "sub": "포트 +10000",
+        "icon": "queue",
+        "x": 1140,
+        "y": 70
+      },
+      {
+        "id": "redirect",
+        "label": "MOVED · ASK",
+        "sub": "리다이렉트 응답",
+        "icon": "refresh",
+        "x": 40,
+        "y": 270
+      },
+      {
+        "id": "reshard",
+        "label": "리샤딩",
+        "sub": "MIGRATING/IMPORTING",
+        "icon": "tray",
+        "x": 260,
+        "y": 270
+      },
+      {
+        "id": "r1",
+        "label": "복제본 A1",
+        "sub": "비동기 복제",
+        "icon": "database",
+        "x": 480,
+        "y": 270
+      },
+      {
+        "id": "r2",
+        "label": "복제본 B1",
+        "sub": "비동기 복제",
+        "icon": "database",
+        "x": 700,
+        "y": 270
+      },
+      {
+        "id": "r3",
+        "label": "복제본 C1",
+        "sub": "비동기 복제",
+        "icon": "database",
+        "x": 920,
+        "y": 270
+      },
+      {
+        "id": "sentinel",
+        "label": "Sentinel ×3",
+        "sub": "26379 · quorum 2",
+        "icon": "shield",
+        "x": 1140,
+        "y": 270
+      },
+      {
+        "id": "window",
+        "label": "쓰기 유실 창",
+        "sub": "NODE_TIMEOUT 15s",
+        "icon": "lock",
+        "x": 40,
+        "y": 470
+      },
+      {
+        "id": "election",
+        "label": "복제본 승격",
+        "sub": "과반수 투표 · epoch",
+        "icon": "bell",
+        "x": 260,
+        "y": 470
+      },
+      {
+        "id": "minrepl",
+        "label": "min-replicas",
+        "sub": "to-write 0 · lag 10",
+        "icon": "shield",
+        "x": 480,
+        "y": 470
+      },
+      {
+        "id": "sdown",
+        "label": "SDOWN → ODOWN",
+        "sub": "down-after 30s",
+        "icon": "bell",
+        "x": 700,
+        "y": 470
+      },
+      {
+        "id": "pick",
+        "label": "복제본 선택",
+        "sub": "priority·offset",
+        "icon": "shield",
+        "x": 920,
+        "y": 470
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-client-slot",
+        "from": "client",
+        "to": "slot",
+        "label": "CRC16 mod 16384",
+        "kind": "data"
+      },
+      {
+        "id": "e-client-m1",
+        "from": "client",
+        "to": "m1",
+        "label": "키 명령",
+        "kind": "data",
+        "curve": {
+          "c1": [
+            225,
+            235
+          ],
+          "c2": [
+            430,
+            235
+          ]
+        }
+      },
+      {
+        "id": "e-m1-r1",
+        "from": "m1",
+        "to": "r1",
+        "label": "비동기 복제",
+        "kind": "async"
+      },
+      {
+        "id": "e-m2-r2",
+        "from": "m2",
+        "to": "r2",
+        "label": "비동기 복제",
+        "kind": "async"
+      },
+      {
+        "id": "e-m3-r3",
+        "from": "m3",
+        "to": "r3",
+        "label": "비동기 복제",
+        "kind": "async"
+      },
+      {
+        "id": "e-m3-bus",
+        "from": "m3",
+        "to": "bus",
+        "label": "gossip · PING",
+        "kind": "sync"
+      },
+      {
+        "id": "e-sentinel-m3",
+        "from": "sentinel",
+        "to": "m3",
+        "label": "PING",
+        "kind": "sync"
+      },
+      {
+        "id": "e-client-redirect",
+        "from": "client",
+        "to": "redirect",
+        "label": "리다이렉트",
+        "kind": "error"
+      },
+      {
+        "id": "e-slot-reshard",
+        "from": "slot",
+        "to": "reshard",
+        "label": "슬롯 이동",
+        "kind": "sync"
+      },
+      {
+        "id": "e-reshard-redirect",
+        "from": "reshard",
+        "to": "redirect",
+        "label": "ASK · MOVED",
+        "kind": "data"
+      },
+      {
+        "id": "e-r1-election",
+        "from": "r1",
+        "to": "election",
+        "label": "승격 후보",
+        "kind": "sync"
+      },
+      {
+        "id": "e-election-window",
+        "from": "election",
+        "to": "window",
+        "label": "유실 창",
+        "kind": "error"
+      },
+      {
+        "id": "e-sentinel-sdown",
+        "from": "sentinel",
+        "to": "sdown",
+        "label": "SDOWN 보고",
+        "kind": "sync"
+      },
+      {
+        "id": "e-sdown-pick",
+        "from": "sdown",
+        "to": "pick",
+        "label": "ODOWN → 선택",
+        "kind": "sync"
+      },
+      {
+        "id": "e-minrepl-r1",
+        "from": "minrepl",
+        "to": "r1",
+        "label": "복제본 확인",
+        "kind": "sync"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "latency",
+      "label": "장애 시 쓰기 대기",
+      "unit": "ms",
+      "format": "int",
+      "max": 40000,
+      "betterWhen": "lower",
+      "hint": "장애·페일오버 동안 쓰기가 멈추는 시간(설명용 예시)"
+    },
+    {
+      "id": "lost",
+      "label": "유실 위험 쓰기",
+      "unit": "건",
+      "format": "int",
+      "max": 500,
+      "betterWhen": "lower",
+      "hint": "분할·페일오버에서 잃을 수 있는 쓰기(설명용 예시)"
+    },
+    {
+      "id": "rejected",
+      "label": "거부된 쓰기",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "lower",
+      "hint": "바쁜 시간에 거부된 쓰기 비율(설명용 예시)"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "shortTitle": "슬롯 매핑",
+      "title": "키는 슬롯으로 나뉜다 — CRC16(key) mod 16384",
+      "subtitle": "16,384 슬롯 · 클라이언트가 맵을 캐시 · -MOVED",
+      "narrative": "Redis Cluster는 일관성 해시를 쓰지 않고 키스페이스를 16,384개 해시 슬롯으로 나눕니다. 클라이언트는 키의 슬롯을 계산해 맞는 마스터로 직접 보내고, 처음에 틀린 노드에 보내면 -MOVED로 주소를 받아 슬롯 맵을 갱신합니다. 슬롯을 노드에 배정만 하므로 노드 추가·제거가 슬롯 이동만으로 이뤄집니다.",
+      "keyIdea": "키는 CRC16(key) mod 16384 슬롯에 매핑되고, 클라이언트는 슬롯 맵을 캐시해 맞는 마스터로 직접 보낸다.",
+      "learn": [
+        "HASH_SLOT = CRC16(key) mod 16384 — 16,384 슬롯, CRC16 XMODEM(0x1021), 16비트 중 14비트 사용",
+        "노드는 프록시가 아니다 — 틀린 노드면 -MOVED <slot> <endpoint:port>",
+        "클라이언트는 슬롯→노드 맵을 캐시하고 MOVED를 받으면 CLUSTER SHARDS/SLOTS로 맵을 갱신",
+        "최소 마스터 3대, 권장 6노드(마스터 3+복제본 3) · DB 0만 지원"
+      ],
+      "packets": [
+        {
+          "edge": "e-client-slot",
+          "count": 4,
+          "duration": 500,
+          "label": "CRC16",
+          "color": "accent"
+        },
+        {
+          "edge": "e-client-m1",
+          "count": 2,
+          "duration": 700,
+          "label": "GET·SET",
+          "color": "ok"
+        },
+        {
+          "edge": "e-client-redirect",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 600,
+          "label": "-MOVED 3999",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "latency": 3,
+        "lost": 0,
+        "rejected": 0
+      },
+      "highlights": [
+        "slot"
+      ],
+      "callouts": [
+        {
+          "node": "slot",
+          "text": "CRC16(key) mod 16384",
+          "tone": "accent"
+        },
+        {
+          "node": "redirect",
+          "text": "-MOVED 3999 :6381",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000,
+      "nodes": {
+        "client": "active",
+        "slot": "active",
+        "m1": "ok",
+        "m2": "ok",
+        "m3": "ok",
+        "bus": "idle",
+        "redirect": "warn",
+        "reshard": "idle",
+        "r1": "idle",
+        "r2": "idle",
+        "r3": "idle",
+        "sentinel": "idle",
+        "window": "idle",
+        "election": "idle",
+        "minrepl": "idle",
+        "sdown": "idle",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "active",
+        "e-client-m1": "ok",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "idle",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "warn",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 2,
+      "shortTitle": "해시 태그",
+      "title": "해시 태그 — 멀티키를 한 슬롯에 모은다",
+      "subtitle": "MGET·MSET·Lua는 같은 슬롯 · {hash_tag} · CROSSSLOT",
+      "narrative": "MGET·MSET·MULTI/EXEC·Lua 스크립트는 모든 키가 같은 슬롯에 있어야 합니다. user:1과 user:2는 슬롯이 달라 CROSSSLOT 오류가 나고, user:{42}:profile과 user:{42}:cart처럼 중괄호 안의 공통 부분으로 묶으면 같은 슬롯에 들어갑니다. 태그를 넓게 묶으면 슬롯 하나가 뜨거워지므로 같이 연산해야 하는 단위로만 씁니다.",
+      "keyIdea": "멀티키를 쓰려면 {hash_tag}로 같은 슬롯에 모은다 — 넓은 태그는 hot slot을 만든다.",
+      "learn": [
+        "멀티키·MULTI/EXEC·Lua는 모든 키가 같은 슬롯 — 아니면 (error) CROSSSLOT Keys in request don't hash to the same slot",
+        "{ } 안에 1글자 이상이면 그 부분만 해시 — user:{123}:profile·user:{123}:account는 같은 슬롯",
+        "foo{}{bar}는 전체 키, foo{{bar}}zap→{bar, foo{bar}{zap}→bar, {}로 시작하면 전체 키",
+        "해법은 해시 태그나 명령 분리(mget_nonatomic — 원자성 상실). {users} 같은 넓은 태그는 hot slot"
+      ],
+      "packets": [
+        {
+          "edge": "e-client-slot",
+          "count": 2,
+          "duration": 600,
+          "label": "MGET user:1 user:2",
+          "color": "error"
+        },
+        {
+          "edge": "e-client-slot",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 500,
+          "label": "CROSSSLOT",
+          "color": "error"
+        },
+        {
+          "edge": "e-client-m1",
+          "count": 2,
+          "duration": 500,
+          "label": "MSET {42}:…",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 4,
+        "lost": 0,
+        "rejected": 8
+      },
+      "highlights": [
+        "redirect",
+        "slot"
+      ],
+      "callouts": [
+        {
+          "node": "slot",
+          "text": "CROSSSLOT → 태그로 묶기",
+          "tone": "accent"
+        },
+        {
+          "node": "redirect",
+          "text": "CROSSSLOT 오류",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9000,
+      "nodes": {
+        "client": "active",
+        "slot": "active",
+        "m1": "active",
+        "m2": "ok",
+        "m3": "ok",
+        "bus": "idle",
+        "redirect": "warn",
+        "reshard": "idle",
+        "r1": "idle",
+        "r2": "idle",
+        "r3": "idle",
+        "sentinel": "idle",
+        "window": "idle",
+        "election": "idle",
+        "minrepl": "idle",
+        "sdown": "idle",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "active",
+        "e-client-m1": "ok",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "idle",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "error",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 3,
+      "shortTitle": "MOVED vs ASK",
+      "title": "리샤딩 — MOVED는 영구, ASK는 이번 한 번",
+      "subtitle": "MIGRATING/IMPORTING · ASKING · TRYAGAIN",
+      "narrative": "슬롯 8을 A에서 B로 옮기는 동안 출발 노드는 MIGRATING, 도착 노드는 IMPORTING이 됩니다. A에 있는 키는 A가 처리하고 A에 없는 키는 -ASK로 B에 보냅니다. 클라이언트는 이동 중에는 ASKING을 먼저 붙여 그 명령만 B로 보내고 슬롯 맵은 바꾸지 않습니다. 이동이 끝나면 A가 -MOVED를 주고 그때 맵을 갱신하며, 멀티키가 두 노드에 나뉘면 -TRYAGAIN입니다.",
+      "keyIdea": "MOVED는 '이제 영구히 저 노드' — 맵을 갱신한다. ASK는 '이번 명령만' — ASKING을 붙여 보내고 맵은 그대로 둔다.",
+      "learn": [
+        "출발 노드 MIGRATING(가진 키만 처리, 없는 키는 -ASK) · 도착 노드 IMPORTING(ASKING 없으면 -MOVED)",
+        "ASK를 받으면 그 명령만 ASKING을 먼저 보내 대상 노드로 보내고 슬롯 맵은 갱신하지 않는다",
+        "리샤딩: SETSLOT IMPORTING/MIGRATING → GETKEYSINSLOT + MIGRATE → SETSLOT NODE",
+        "이동이 끝나면 -MOVED — CLUSTER SHARDS/SLOTS로 맵 갱신. 멀티키가 두 노드에 나뉘면 -TRYAGAIN",
+        "redis-cli --cluster reshard가 이 과정을 대신하고 --cluster check로 확인한다"
+      ],
+      "packets": [
+        {
+          "edge": "e-slot-reshard",
+          "count": 2,
+          "duration": 700,
+          "label": "슬롯 8 이동",
+          "color": "accent"
+        },
+        {
+          "edge": "e-reshard-redirect",
+          "count": 2,
+          "duration": 500,
+          "label": "ASK 8 :7001",
+          "color": "warn"
+        },
+        {
+          "edge": "e-client-redirect",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 500,
+          "label": "ASKING",
+          "color": "accent"
+        },
+        {
+          "edge": "e-client-m1",
+          "count": 1,
+          "duration": 600,
+          "label": "MIGRATE 키",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 6,
+        "lost": 0,
+        "rejected": 2
+      },
+      "highlights": [
+        "reshard",
+        "redirect"
+      ],
+      "callouts": [
+        {
+          "node": "reshard",
+          "text": "MIGRATING/IMPORTING",
+          "tone": "accent"
+        },
+        {
+          "node": "redirect",
+          "text": "ASK 1회 · MOVED 영구",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 10000,
+      "nodes": {
+        "client": "active",
+        "slot": "ok",
+        "m1": "active",
+        "m2": "ok",
+        "m3": "idle",
+        "bus": "ok",
+        "redirect": "active",
+        "reshard": "active",
+        "r1": "ok",
+        "r2": "ok",
+        "r3": "idle",
+        "sentinel": "idle",
+        "window": "idle",
+        "election": "idle",
+        "minrepl": "idle",
+        "sdown": "idle",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "ok",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "idle",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "active",
+        "e-slot-reshard": "active",
+        "e-reshard-redirect": "active",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 4,
+      "shortTitle": "READONLY 읽기",
+      "title": "복제본으로 읽기 분산 — READONLY",
+      "subtitle": "기본은 마스터로 리다이렉트 · READONLY · READWRITE",
+      "narrative": "Cluster 복제본은 보통 슬롯의 주인인 마스터로 클라이언트를 리다이렉트합니다. 연결에 READONLY를 보내면 그 복제본의 마스터가 맡은 슬롯에 한해 낡은 데이터일 수 있는 읽기를 복제본이 직접 처리합니다. READWRITE로 해제하고, replica-read-only yes·replica-serve-stale-data yes가 기본입니다.",
+      "keyIdea": "복제본 읽기는 READONLY 연결에서만 — 마스터 슬롯 한정, 낡은 데이터를 감수한다.",
+      "learn": [
+        "Cluster 복제본은 기본적으로 마스터로 리다이렉트 — READONLY를 보낸 연결만 읽기를 처리한다",
+        "복제본 마스터의 슬롯이 아닌 키는 그대로 리다이렉트 · READWRITE로 해제",
+        "replica-read-only yes · replica-serve-stale-data yes — 복제 지연만큼 낡은 값",
+        "Sentinel 구성에서는 SENTINEL REPLICAS로 복제본 주소를 얻는다"
+      ],
+      "packets": [
+        {
+          "edge": "e-client-m1",
+          "count": 2,
+          "duration": 500,
+          "label": "읽기·쓰기",
+          "color": "muted"
+        },
+        {
+          "edge": "e-m1-r1",
+          "count": 2,
+          "duration": 600,
+          "label": "비동기 복제",
+          "color": "ok"
+        },
+        {
+          "edge": "e-m1-r1",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 450,
+          "label": "READONLY 읽기",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "latency": 2,
+        "lost": 0,
+        "rejected": 1
+      },
+      "highlights": [
+        "r1",
+        "client"
+      ],
+      "callouts": [
+        {
+          "node": "r1",
+          "text": "READONLY · stale ok",
+          "tone": "accent"
+        },
+        {
+          "node": "client",
+          "text": "READONLY / READWRITE",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500,
+      "nodes": {
+        "client": "active",
+        "slot": "ok",
+        "m1": "ok",
+        "m2": "ok",
+        "m3": "ok",
+        "bus": "idle",
+        "redirect": "idle",
+        "reshard": "ok",
+        "r1": "active",
+        "r2": "ok",
+        "r3": "ok",
+        "sentinel": "idle",
+        "window": "idle",
+        "election": "idle",
+        "minrepl": "idle",
+        "sdown": "idle",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "ok",
+        "e-m1-r1": "ok",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "idle",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "idle",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 5,
+      "shortTitle": "PFAIL → FAIL",
+      "title": "마스터가 죽는다 — PFAIL → FAIL",
+      "subtitle": "cluster-node-timeout 15000ms · 과반수 보고 · ×2",
+      "narrative": "마스터 A가 응답하지 않으면 다른 노드들은 cluster-node-timeout 기본 15000ms 동안 기다린 뒤 로컬에서 PFAIL을 붙입니다. 마스터 과반수가 2×NODE_TIMEOUT(30초) 안에 PFAIL/FAIL을 보고하면 FAIL로 확정되고 FAIL 메시지가 퍼집니다. 이때 cluster-require-full-coverage yes 기본이면 슬롯이 하나라도 FAIL이라 클러스터 전체가 쓰기를 멈춥니다.",
+      "keyIdea": "PFAIL은 내가 못 본 것, FAIL은 마스터 과반수가 2×NODE_TIMEOUT 안에 확인한 것.",
+      "learn": [
+        "cluster-node-timeout 기본 15000ms 동안 응답이 없으면 PFAIL(로컬) · 절반이 지나면 TCP 재연결 시도",
+        "마스터 과반수가 NODE_TIMEOUT×2(FAIL_REPORT_VALIDITY_MULT=2) 안에 PFAIL/FAIL을 보고하면 FAIL + FAIL 메시지 전파",
+        "cluster_state는 슬롯 미할당·FAIL이거나 과반수 마스터에 못 닿으면 fail",
+        "cluster-require-full-coverage yes 기본 — 슬롯 하나가 FAIL이어도 전체 쓰기 중단"
+      ],
+      "packets": [
+        {
+          "edge": "e-m3-bus",
+          "count": 2,
+          "duration": 600,
+          "label": "PFAIL·FAIL",
+          "color": "warn"
+        },
+        {
+          "edge": "e-client-m1",
+          "count": 1,
+          "duration": 900,
+          "label": "timeout",
+          "color": "error"
+        },
+        {
+          "edge": "e-m2-r2",
+          "count": 1,
+          "duration": 700,
+          "label": "복제 끊김",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "latency": 15000,
+        "lost": 120,
+        "rejected": 40
+      },
+      "highlights": [
+        "m1",
+        "window"
+      ],
+      "callouts": [
+        {
+          "node": "m1",
+          "text": "PFAIL → FAIL",
+          "tone": "error"
+        },
+        {
+          "node": "window",
+          "text": "NODE_TIMEOUT 15s",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500,
+      "nodes": {
+        "client": "warn",
+        "slot": "ok",
+        "m1": "error",
+        "m2": "warn",
+        "m3": "warn",
+        "bus": "active",
+        "redirect": "idle",
+        "reshard": "idle",
+        "r1": "warn",
+        "r2": "ok",
+        "r3": "ok",
+        "sentinel": "idle",
+        "window": "active",
+        "election": "idle",
+        "minrepl": "idle",
+        "sdown": "idle",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "warn",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "error",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "active",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "error",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 6,
+      "shortTitle": "복제본 선거",
+      "title": "복제본 승격 — rank 대기 후 과반수 투표",
+      "subtitle": "DELAY = 500ms + random + rank×1000ms · configEpoch",
+      "narrative": "A의 복제본 A1은 마스터가 FAIL이고 연결 끊김이 허용 시간 안이면 선거에 나섭니다. 복제 오프셋이 가장 앞선 복제본이 rank 0으로 먼저 시작하고 DELAY만큼 기다린 뒤 currentEpoch을 올려 FAILOVER_AUTH_REQUEST를 보냅니다. 마스터 과반수의 ACK를 받으면 새 configEpoch로 승격합니다. 보통 1~2초이고, 옛 마스터가 돌아오면 새 마스터의 복제본이 됩니다.",
+      "keyIdea": "가장 최신 오프셋 복제본이 rank 0으로 먼저 선거를 시작하고, 마스터 과반수의 투표로 새 configEpoch를 받는다.",
+      "learn": [
+        "후보 조건: 마스터 FAIL · 슬롯 보유 · 연결 끊김이 (node-timeout×replica-validity-factor 10)+repl-ping 10초 이내",
+        "DELAY = 500ms + random(0~500ms) + REPLICA_RANK×1000ms(최신 오프셋 = rank 0)",
+        "currentEpoch↑ → FAILOVER_AUTH_REQUEST → 과반수 ACK → 새 configEpoch(보통 1~2초, 실패 시 4×NODE_TIMEOUT)",
+        "수동 CLUSTER FAILOVER는 마스터를 잠시 멈춰 오프셋을 맞춘 뒤 승격(무손실). FORCE·TAKEOVER 옵션",
+        "옛 마스터가 복귀하면 마지막 슬롯을 가져간 노드의 복제본 — last failover wins"
+      ],
+      "packets": [
+        {
+          "edge": "e-r1-election",
+          "count": 2,
+          "duration": 500,
+          "label": "승격 후보",
+          "color": "accent"
+        },
+        {
+          "edge": "e-r1-election",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 600,
+          "label": "configEpoch",
+          "color": "ok"
+        },
+        {
+          "edge": "e-m3-bus",
+          "count": 2,
+          "duration": 450,
+          "label": "투표 요청",
+          "color": "accent"
+        },
+        {
+          "edge": "e-client-redirect",
+          "direction": "reverse",
+          "count": 3,
+          "duration": 500,
+          "label": "MOVED 맵 갱신",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "latency": 2000,
+        "lost": 118,
+        "rejected": 12
+      },
+      "highlights": [
+        "election",
+        "r1"
+      ],
+      "callouts": [
+        {
+          "node": "r1",
+          "text": "rank 0 · 먼저 시작",
+          "tone": "accent"
+        },
+        {
+          "node": "election",
+          "text": "과반수 ACK → 승격",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 10000,
+      "nodes": {
+        "client": "ok",
+        "slot": "ok",
+        "m1": "error",
+        "m2": "ok",
+        "m3": "ok",
+        "bus": "active",
+        "redirect": "active",
+        "reshard": "idle",
+        "r1": "active",
+        "r2": "ok",
+        "r3": "ok",
+        "sentinel": "idle",
+        "window": "warn",
+        "election": "active",
+        "minrepl": "idle",
+        "sdown": "idle",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "idle",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "active",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "ok",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "active",
+        "e-election-window": "warn",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 7,
+      "shortTitle": "Split Brain",
+      "title": "Split brain — 소수 쪽은 15초 뒤 쓰기를 멈춘다",
+      "subtitle": "NODE_TIMEOUT 15초 유실 창 · 읽기 중단 · last failover wins",
+      "narrative": "네트워크가 갈라져 옛 마스터 A와 클라이언트가 소수 쪽에 남으면, 분리가 cluster-node-timeout(15초)보다 짧을 때는 쓰기 유실이 없습니다. 15초가 지나면 A는 과반수에 못 닿아 쓰기를 거부하고 과반 쪽은 복제본을 승격합니다. 그 전까지 A가 받은 쓰기는 영원히 유실될 수 있고, 분리가 풀리면 A는 새 마스터의 복제본이 되어 데이터를 버립니다.",
+      "keyIdea": "소수 쪽 옛 마스터는 NODE_TIMEOUT(15초) 동안만 쓰기를 받는다 — 그 뒤로는 거부, 그동안의 쓰기는 잃을 수 있다.",
+      "learn": [
+        "비동기 복제: 마스터 OK 응답 후 복제 전 크래시·분리 → ack된 쓰기가 사라질 수 있다",
+        "분리가 NODE_TIMEOUT(15초)보다 짧으면 무손실, 지나면 소수 쪽 마스터가 쓰기 거부(최대 15초 유실 창)",
+        "과반 쪽은 NODE_TIMEOUT + 선거(1~2초) 뒤 가용 · 옛 마스터는 복귀 시 복제본이 되며 데이터 폐기",
+        "cluster-allow-reads-when-down no 기본 — fail 상태에서 읽기도 중단, yes면 자기 슬롯 읽기는 허용"
+      ],
+      "packets": [
+        {
+          "edge": "e-election-window",
+          "count": 2,
+          "duration": 600,
+          "label": "유실 창 15s",
+          "color": "error"
+        },
+        {
+          "edge": "e-m1-r1",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 900,
+          "label": "쓰기 거부",
+          "color": "error"
+        },
+        {
+          "edge": "e-client-m1",
+          "count": 2,
+          "duration": 800,
+          "label": "분리된 쓰기",
+          "color": "warn"
+        },
+        {
+          "edge": "e-client-redirect",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 600,
+          "label": "MOVED",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "latency": 15000,
+        "lost": 380,
+        "rejected": 100
+      },
+      "highlights": [
+        "window",
+        "m1"
+      ],
+      "callouts": [
+        {
+          "node": "window",
+          "text": "최대 15초 유실 창",
+          "tone": "error"
+        },
+        {
+          "node": "m1",
+          "text": "과반수 못 닿음 → 거부",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 10000,
+      "nodes": {
+        "client": "warn",
+        "slot": "ok",
+        "m1": "error",
+        "m2": "ok",
+        "m3": "ok",
+        "bus": "ok",
+        "redirect": "ok",
+        "reshard": "idle",
+        "r1": "active",
+        "r2": "ok",
+        "r3": "ok",
+        "sentinel": "idle",
+        "window": "active",
+        "election": "ok",
+        "minrepl": "idle",
+        "sdown": "idle",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "warn",
+        "e-m1-r1": "error",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "idle",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "ok",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "active",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 8,
+      "shortTitle": "SDOWN → ODOWN",
+      "title": "Sentinel — SDOWN에서 ODOWN으로",
+      "subtitle": "down-after 30000ms · quorum 감지 · majority 승인",
+      "narrative": "Sentinel은 클러스터가 아닌 Redis(마스터 1대+복제본)의 HA입니다. Sentinel 3대를 독립 실패 박스에 두고 26379 포트로 PING합니다. 한 대가 down-after-milliseconds 기본 30초 동안 유효한 답(+PONG·-LOADING·-MASTERDOWN)을 못 받으면 SDOWN, quorum개가 SDOWN을 보고해 확인하면 ODOWN이 되어 페일오버를 촉발합니다. quorum은 감지 문턱이고 실제 실행은 Sentinel 과반수의 승인이 필요합니다.",
+      "keyIdea": "SDOWN은 한 대의 판단(30초), ODOWN은 quorum개가 확인한 상태 — 실행은 별도의 Sentinel 과반수(majority) 승인이 필요하다.",
+      "learn": [
+        "Sentinel 최소 3대를 서로 독립적으로 실패하는 박스/다른 AZ에 · 기본 포트 26379 · 쓰기 가능한 설정 파일 필수",
+        "SDOWN: down-after-milliseconds 기본 30000ms 동안 PING에 유효한 답(+PONG·-LOADING·-MASTERDOWN)이 없음",
+        "ODOWN: 적어도 quorum개 Sentinel이 SDOWN 보고(SENTINEL is-master-down-by-addr) — 마스터에만, 페일오버 촉발",
+        "quorum은 감지 문턱, majority는 리더 Sentinel 승인 표 — 5대에 quorum 2면 2대가 ODOWN, 실행은 3표. 소수 파티션은 절대 안 함"
+      ],
+      "packets": [
+        {
+          "edge": "e-sentinel-m3",
+          "count": 2,
+          "duration": 900,
+          "label": "PING 1초",
+          "color": "accent"
+        },
+        {
+          "edge": "e-sentinel-m3",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 700,
+          "label": "timeout 30s",
+          "color": "error"
+        },
+        {
+          "edge": "e-sentinel-sdown",
+          "count": 2,
+          "duration": 500,
+          "label": "SDOWN → ODOWN",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "latency": 30000,
+        "lost": 20,
+        "rejected": 5
+      },
+      "highlights": [
+        "sentinel",
+        "sdown"
+      ],
+      "callouts": [
+        {
+          "node": "sentinel",
+          "text": "26379 · 최소 3대",
+          "tone": "accent"
+        },
+        {
+          "node": "sdown",
+          "text": "SDOWN → ODOWN",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500,
+      "nodes": {
+        "client": "idle",
+        "slot": "idle",
+        "m1": "idle",
+        "m2": "idle",
+        "m3": "idle",
+        "bus": "idle",
+        "redirect": "idle",
+        "reshard": "idle",
+        "r1": "idle",
+        "r2": "idle",
+        "r3": "ok",
+        "sentinel": "active",
+        "window": "idle",
+        "election": "idle",
+        "minrepl": "idle",
+        "sdown": "active",
+        "pick": "idle"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "idle",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "idle",
+        "e-sentinel-m3": "active",
+        "e-client-redirect": "idle",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "active",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 9,
+      "shortTitle": "Sentinel 페일오버",
+      "title": "Sentinel 페일오버 — 선출 · 복제본 선택 · 설정 전파",
+      "subtitle": "replica-priority → offset → run ID · failover-timeout 180000ms",
+      "narrative": "ODOWN이 되면 Sentinel 하나가 과반수 승인으로 리더가 되어 복제본을 고릅니다. 너무 오래 끊긴 복제본은 빼고 replica-priority가 낮은 순(기본 100, 0은 승격 불가) → 복제 오프셋 큰 순 → run ID 작은 순으로 고릅니다. REPLICAOF NO ONE으로 승격하고 나머지 복제본을 parallel-syncs 1대로 한 대씩 붙입니다. 새 설정은 epoch이 큰 쪽이 이기고 클라이언트는 +switch-master로 새 주소를 받습니다.",
+      "keyIdea": "리더 Sentinel이 replica-priority → 오프셋 → run ID 순으로 복제본을 고르고, 새 설정은 epoch이 큰 쪽이 이긴다.",
+      "learn": [
+        "복제본 선택: 너무 오래 끊긴 것 제외 → replica-priority 낮은 순(기본 100, 0은 승격 불가) → 복제 오프셋 큰 순 → run ID 사전순",
+        "리더는 과반수 승인 + 유일한 설정 epoch. 투표한 Sentinel은 같은 마스터 페일오버를 2×failover-timeout 뒤에 재시도",
+        "REPLICAOF NO ONE → INFO에서 master 확인 → 나머지 복제본 REPLICAOF(parallel-syncs 1=한 대씩) → 설정 epoch 방송",
+        "failover-timeout 기본 180000ms · 클라이언트는 SENTINEL GET-MASTER-ADDR-BY-NAME 또는 +switch-master",
+        "SENTINEL CKQUORUM·SENTINEL FAILOVER · TILT는 2초 이상 지연 시 진입, 30초 정상이면 해제"
+      ],
+      "packets": [
+        {
+          "edge": "e-sdown-pick",
+          "count": 2,
+          "duration": 500,
+          "label": "ODOWN → 선택",
+          "color": "accent"
+        },
+        {
+          "edge": "e-sentinel-sdown",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 500,
+          "label": "과반수 승인",
+          "color": "ok"
+        },
+        {
+          "edge": "e-sentinel-m3",
+          "count": 1,
+          "duration": 600,
+          "label": "REPLICAOF NO ONE",
+          "color": "accent"
+        },
+        {
+          "edge": "e-m3-r3",
+          "count": 2,
+          "duration": 500,
+          "label": "새 마스터",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 33000,
+        "lost": 22,
+        "rejected": 3
+      },
+      "highlights": [
+        "pick",
+        "sentinel"
+      ],
+      "callouts": [
+        {
+          "node": "pick",
+          "text": "priority 100 순",
+          "tone": "accent"
+        },
+        {
+          "node": "sentinel",
+          "text": "+switch-master 전파",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 10000,
+      "nodes": {
+        "client": "ok",
+        "slot": "idle",
+        "m1": "idle",
+        "m2": "idle",
+        "m3": "ok",
+        "bus": "idle",
+        "redirect": "ok",
+        "reshard": "idle",
+        "r1": "idle",
+        "r2": "idle",
+        "r3": "ok",
+        "sentinel": "active",
+        "window": "idle",
+        "election": "idle",
+        "minrepl": "idle",
+        "sdown": "ok",
+        "pick": "active"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "idle",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "ok",
+        "e-m3-bus": "idle",
+        "e-sentinel-m3": "active",
+        "e-client-redirect": "ok",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "active",
+        "e-sdown-pick": "active",
+        "e-minrepl-r1": "idle"
+      }
+    },
+    {
+      "n": 10,
+      "shortTitle": "min-replicas",
+      "title": "쓰기 유실 창 줄이기 — min-replicas · WAIT",
+      "subtitle": "min-replicas-to-write 0 · max-lag 10초 · WAIT",
+      "narrative": "둘 다 비동기 복제라 유실 창을 없앨 수는 없습니다. min-replicas-to-write 1과 min-replicas-max-lag 10을 두면 마스터는 온라인·지연 10초 이내 복제본이 1대 미만일 때 쓰기를 거부해 옛 마스터의 유실 창을 10초로 묶습니다. WAIT numreplicas timeout은 지정 수 복제본의 ack까지 기다리지만 강한 일관성은 아닙니다. 대가는 복제본이 모두 죽으면 마스터도 쓰기를 거부한다는 것입니다.",
+      "keyIdea": "min-replicas-to-write 1 · min-replicas-max-lag 10(기본 0·10초)이 옛 마스터의 유실 창을 10초로 묶는다 — 대가는 복제본 장애 시 쓰기 거부.",
+      "learn": [
+        "min-replicas-to-write 기본 0(꺼짐) · min-replicas-max-lag 기본 10초 — 온라인·지연 10초 이내 복제본이 N대 미만이면 마스터가 쓰기 거부",
+        "옛 마스터의 유실 창을 10초로 묶는다 · 대가는 복제본이 모두 죽으면 마스터도 쓰기를 거부",
+        "WAIT numreplicas timeout(ms)은 앞선 쓰기의 복제본 ack까지 대기·ack 수 반환, 강한 일관성은 아니다(MULTI·스크립트에서 비블로킹)",
+        "완전 차단은 동기 복제(합의)나 CRDT가 필요한 영역 — Redis는 last failover wins"
+      ],
+      "packets": [
+        {
+          "edge": "e-minrepl-r1",
+          "count": 2,
+          "duration": 500,
+          "label": "복제본 1대 확인",
+          "color": "accent"
+        },
+        {
+          "edge": "e-minrepl-r1",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 450,
+          "label": "lag 10s 초과 → 거부",
+          "color": "error"
+        },
+        {
+          "edge": "e-m3-bus",
+          "count": 2,
+          "duration": 500,
+          "label": "gossip 정상",
+          "color": "ok"
+        },
+        {
+          "edge": "e-client-m1",
+          "count": 1,
+          "duration": 500,
+          "label": "WAIT 1 500",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "latency": 10,
+        "lost": 2,
+        "rejected": 15
+      },
+      "highlights": [
+        "minrepl",
+        "window"
+      ],
+      "callouts": [
+        {
+          "node": "minrepl",
+          "text": "0이면 꺼짐 · 10초 lag",
+          "tone": "accent"
+        },
+        {
+          "node": "window",
+          "text": "15초 → 10초로 묶음",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500,
+      "nodes": {
+        "client": "ok",
+        "slot": "ok",
+        "m1": "ok",
+        "m2": "ok",
+        "m3": "ok",
+        "bus": "ok",
+        "redirect": "ok",
+        "reshard": "ok",
+        "r1": "ok",
+        "r2": "ok",
+        "r3": "ok",
+        "sentinel": "ok",
+        "window": "warn",
+        "election": "ok",
+        "minrepl": "active",
+        "sdown": "ok",
+        "pick": "ok"
+      },
+      "edges": {
+        "e-client-slot": "idle",
+        "e-client-m1": "ok",
+        "e-m1-r1": "idle",
+        "e-m2-r2": "idle",
+        "e-m3-r3": "idle",
+        "e-m3-bus": "ok",
+        "e-sentinel-m3": "idle",
+        "e-client-redirect": "ok",
+        "e-slot-reshard": "idle",
+        "e-reshard-redirect": "idle",
+        "e-r1-election": "idle",
+        "e-election-window": "idle",
+        "e-sentinel-sdown": "idle",
+        "e-sdown-pick": "idle",
+        "e-minrepl-r1": "active"
+      }
+    }
+  ]
+}

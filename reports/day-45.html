@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/27 (45일차) · Redis Cluster와 Sentinel 고가용성</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  .ok { font-weight: 700; color: #16a34a; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+  .src { font-size: 11.5px; color: #94a3b8; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/27 · 45일차 백엔드 핵심 리포트</span>
+    <h1>Redis Cluster와 Sentinel 고가용성 — Hash Slot · MOVED/ASK · Quorum · Failover · Split Brain</h1>
+    <p>Redis Cluster는 일관성 해시가 아니라 <strong>16,384개 해시 슬롯(CRC16(key) mod 16384)</strong>으로 키를 나누고, 노드는 프록시가 아니라 <strong>MOVED·ASK 리다이렉트</strong>로 클라이언트를 보냅니다. 장애는 <strong>PFAIL → FAIL → 복제본 선거(과반수)</strong>로 넘어가고, Sentinel은 한 마스터·복제본에서 <strong>SDOWN → ODOWN(quorum) → 과반수 승인</strong>으로 페일오버합니다. 둘 다 비동기 복제라 <strong>NODE_TIMEOUT 15초</strong> 동안 소수 쪽 마스터가 받은 쓰기는 잃을 수 있습니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>11/25 캐시 전략, 11/26 분산 락, 12/08 Raft·Quorum, 12/12 샤딩과 리샤딩, 12/26 Redis 내부 구조까지 왔습니다. 오늘은 <strong>Redis가 데이터를 어떻게 나누고(Cluster) 장애 때 어떻게 살아남는가(Sentinel)</strong>를 봅니다. ① 해시 슬롯(<code>CRC16(key) mod 16384</code>)과 <code>{hash_tag}</code> ② <code>MOVED</code> vs <code>ASK</code>·리샤딩(<code>MIGRATING/IMPORTING</code>·<code>ASKING</code>·<code>CROSSSLOT</code>·<code>TRYAGAIN</code>) ③ Cluster 장애 감지 <code>PFAIL</code>→<code>FAIL</code>·복제본 선거·<code>configEpoch</code> ④ split brain에서의 쓰기 유실 창과 <code>min-replicas-to-write</code>·<code>WAIT</code> ⑤ 읽기 분산 <code>READONLY</code> ⑥ Sentinel의 <code>SDOWN</code>/<code>ODOWN</code>·<strong>quorum vs majority</strong>·복제본 선택·설정 전파.</p>
+    <div class="callout">
+      <strong>면접에서 왜 나오나:</strong> "Redis Cluster는 일관성 해시를 안 쓰죠?", "MOVED와 ASK는 뭐가 다르고 클라이언트는 어떻게 처리해야 하나요?", "Sentinel <code>quorum</code>과 과반수(majority)는 뭐가 다른가요?", "마스터가 갈라진 네트워크 분리(split brain)에서 Redis는 쓰기를 잃나요?" — 이런 질문은 <em>기본값(16,384·15,000ms·30,000ms·180,000ms)과 어느 쪽이 얼마나 쓰기를 받는지</em>를 숫자로 말할 수 있느냐로 갈립니다. 수치는 Redis 공식 문서(Scale with Redis Cluster, High availability with Redis Sentinel, Redis cluster specification, 명령 페이지)와 현재 <code>redis.conf</code>·<code>sentinel.conf</code>로 확인한 값만 썼습니다.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Cluster vs Sentinel — 무엇을 해결하는가</h2>
+    <p>이름이 비슷해 보이지만 해결하는 문제가 다릅니다. <strong>Redis Cluster</strong>는 데이터가 한 대에 안 들어갈 때 <em>자동 샤딩</em>과 장애 시 <em>내장 페일오버</em>를 함께 주고, <strong>Redis Sentinel</strong>은 클러스터가 아닌 Redis(마스터 1대 + 복제본 N대)에서 고가용성·모니터링·설정 제공자 역할을 합니다. Sentinel은 Redis Cluster를 위한 HA 장치가 아닙니다 — Cluster는 복제본 승격을 스스로 합니다.</p>
+    <table>
+      <thead><tr><th></th><th>Redis Cluster</th><th>Redis Sentinel</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>해결하는 문제</b></td>
+          <td>데이터 자동 샤딩(여러 마스터)<br>+ 일부 노드/파티션 장애 시 자동 페일오버</td>
+          <td>클러스터가 아닌 Redis의 고가용성<br>(모니터링 · 알림 · 자동 페일오버 · 클라이언트 설정 제공)</td>
+        </tr>
+        <tr>
+          <td><b>구성</b></td>
+          <td>16,384 슬롯을 마스터들이 나눠 가짐. 각 마스터에 1~N 복제본. 최소 <b>마스터 3대</b>, 공식 문서는 <b>6노드(마스터 3 + 복제본 3)</b>를 권장</td>
+          <td>Sentinel 프로세스 최소 <b>3대</b>(서로 독립적으로 실패하는 박스/서로 다른 AZ) + 마스터 1 + 복제본 N. 짝수보다 홀수(3·5) 구성</td>
+        </tr>
+        <tr>
+          <td><b>포트</b></td>
+          <td>클라이언트 포트(예: 6379) + <b>클러스터 버스 포트</b>(클라이언트 포트 + 10000, <code>cluster-port 0</code> 기본)</td>
+          <td>Sentinel 기본 <b>26379</b> (Redis 프로토콜로 명령을 받음)</td>
+        </tr>
+        <tr>
+          <td><b>클라이언트가 마스터를 찾는 법</b></td>
+          <td>클러스터 인지 클라이언트가 슬롯→노드 맵을 캐시. 틀린 노드면 <code>-MOVED</code>/<code>-ASK</code>를 받아 다시 보냄</td>
+          <td>Sentinel 지원 클라이언트가 <code>SENTINEL get-master-addr-by-name</code>로 주소를 묻거나 <code>+switch-master</code>를 구독</td>
+        </tr>
+        <tr>
+          <td><b>장애 감지·페일오버</b></td>
+          <td><code>PFAIL</code>→<code>FAIL</code>(마스터 과반수 보고) → 복제본 선거(마스터 과반수 투표) → <code>configEpoch</code> 증가</td>
+          <td><code>SDOWN</code>(각자)→<code>ODOWN</code>(quorum) → 선거로 리더 1대 선출(과반수 승인) → 복제본 승격 → 설정 전파</td>
+        </tr>
+        <tr>
+          <td><b>데이터베이스</b></td>
+          <td>DB <b>0만</b> 지원. <code>SELECT</code> 불가</td>
+          <td>일반 Redis 인스턴스 그대로(DB 여러 개 가능)</td>
+        </tr>
+        <tr>
+          <td><b>일관성</b></td>
+          <td colspan="2">둘 다 <b>비동기 복제</b> — ack된 쓰기도 장애 시 잃을 수 있음. "last failover wins"로 옛 마스터 데이터는 버려짐</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>작게 기억:</strong> 샤딩이 필요하면 <b>Cluster</b>, 샤딩 없이 한 마스터를 지키려면 <b>Sentinel</b>. 둘 다 "과반수"가 핵심이고, 둘 다 <b>비동기 복제의 유실 창</b>을 안고 있습니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Hash Slot — 16,384개, CRC16(key) mod 16384</h2>
+    <p>Redis Cluster는 일관성 해시(consistent hashing)를 쓰지 않습니다. 대신 키스페이스를 <strong>해시 슬롯 16,384개</strong>로 나누고, 각 마스터가 슬롯의 일부를 맡습니다. 키의 슬롯은 <code>CRC16(key) mod 16384</code>입니다. CRC16은 <strong>XMODEM</strong> 변형(16비트, 다항식 0x1021, 초기화 0000, 입력·출력 반사 없음, xorout 0000; <code>"123456789"</code> → <code>0x31C3</code>)이고, 16비트 중 <strong>14비트</strong>만 써서 mod 16384를 합니다.</p>
+    <pre><code>HASH_SLOT = CRC16(key) mod 16384      # 16,384개 슬롯 · CRC16 XMODEM · 14비트 사용
+# 슬롯 상한 = 마스터 16,384대지만, 문서 권장 규모는 약 1,000노드 수준
+# 예: A=0~5500, B=5501~11000, C=11001~16383
+# 슬롯을 옮기면 키가 옮겨질 뿐, 슬롯 이동 중에도 서비스는 멈추지 않는다(무중단)
+
+redis-cli --cluster create 127.0.0.1:7000 ... 127.0.0.1:7005 --cluster-replicas 1
+# [OK] All 16384 slots covered
+
+redis-cli -p 7000 CLUSTER KEYSLOT user:1              # 키가 어느 슬롯인지
+redis-cli -p 7000 CLUSTER COUNTKEYSINSLOT 8000        # 슬롯에 키가 몇 개인지
+redis-cli -p 7000 CLUSTER GETKEYSINSLOT 8000 10       # 슬롯의 키 목록(리샤딩 때 사용)</code></pre>
+    <h3>해시 태그 — <code>{ }</code> 안의 부분만 해시한다</h3>
+    <p>멀티키 명령·트랜잭션·Lua 스크립트의 모든 키가 같은 슬롯에 있어야 합니다. 키에 <code>{...}</code>가 있으면 <strong>중괄호 안의 부분만</strong> 해시해 여러 키를 한 슬롯에 모을 수 있습니다. 규칙과 예외가 문서에 명확히 정해져 있습니다:</p>
+    <ul>
+      <li>키에 <code>{</code>가 있고, 그 <strong>오른쪽에 <code>}</code></strong>가 있으며, <strong>첫 <code>{</code>와 그 오른쪽 첫 <code>}</code> 사이에 1글자 이상</strong>이면 → 그 사이 문자열만 해시합니다.</li>
+      <li><code>user:{123}:profile</code>과 <code>user:{123}:account</code> → 둘 다 <code>123</code>을 해시 → <strong>같은 슬롯</strong>.</li>
+      <li><code>{user1000}.following</code>과 <code>{user1000}.followers</code> → <code>user1000</code>만 해시 → 같은 슬롯.</li>
+      <li><code>foo{}{bar}</code> → <code>{</code> 바로 뒤가 <code>}</code>(빈 문자열)라 <strong>전체 키</strong>를 해시.</li>
+      <li><code>foo{{bar}}zap</code> → 첫 <code>{</code>부터 첫 <code>}</code> 사이 <code>{bar</code>를 해시. <code>foo{bar}{zap}</code> → <code>bar</code>를 해시.</li>
+      <li>키가 <code>{}</code>로 시작하면 항상 전체 키를 해시합니다(바이너리 키에 유용).</li>
+      <li>Redis 8.0+: <code>SCAN 0 MATCH {abc}*</code>처럼 패턴이 해시 태그로 한 슬롯으로 좁혀지면(앞에 와일드카드·이스케이프 없고 중괄호 안에 와일드카드 없음) <strong>그 슬롯만</strong> 스캔합니다. <code>*{abc}</code>·<code>{a*c}</code>는 전체 슬롯을 스캔합니다.</li>
+    </ul>
+    <div class="callout red">
+      <strong>함정:</strong> 같은 해시 태그를 단 키는 <strong>전부 한 노드·한 슬롯</strong>에 갑니다. <code>{users}:1</code>, <code>{users}:2</code>처럼 너무 넓게 묶으면 슬롯 하나가 뜨거워집니다(hot slot). 사용자·주문처럼 <strong>같이 연산해야 하는 단위</strong>로만 묶습니다. <code>{user:42}</code>는 되고 <code>{users}</code>는 안 됩니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. MOVED vs ASK — 리다이렉트와 리샤딩</h2>
+    <p>Cluster 노드는 프록시처럼 다른 노드로 명령을 넘기지 않습니다. 대신 "네가 찾는 슬롯은 저기다"라며 클라이언트를 <strong>리다이렉트</strong>합니다. 두 에러의 차이는 "영구"냐 "이번 한 번"이냐입니다.</p>
+    <table>
+      <thead><tr><th></th><th><code>MOVED</code></th><th><code>ASK</code></th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>뜻</b></td>
+          <td>이 슬롯은 <b>이제 영구히</b> 다른 노드가 맡는다</td>
+          <td>이 슬롯은 <b>지금 이동 중</b>이다 — <b>이번 명령만</b> 저 노드로 보내라</td>
+        </tr>
+        <tr>
+          <td><b>예</b></td>
+          <td><code>-MOVED 3999 127.0.0.1:6381</code><br>(슬롯 번호 + 새 노드의 endpoint:port)</td>
+          <td><code>-ASK 8 127.0.0.1:7001</code></td>
+        </tr>
+        <tr>
+          <td><b>클라이언트 동작</b></td>
+          <td>새 노드로 다시 보내고 <b>슬롯 맵을 갱신</b>. 보통 슬롯 여러 개가 한꺼번에 바뀌므로(페일오버는 옛 마스터의 슬롯 전체) <code>CLUSTER SHARDS</code>(또는 deprecated <code>CLUSTER SLOTS</code>)로 맵 전체를 다시 받는 편이 낫다</td>
+          <td>그 명령만 <b><code>ASKING</code>을 먼저 붙여</b> 대상 노드로 보낸다. <b>맵은 갱신하지 않는다</b>. 다음 명령은 다시 원래 노드로 보낸다</td>
+        </tr>
+        <tr>
+          <td><b>노드 상태</b></td>
+          <td>슬롯 소유권이 넘어간 뒤(<code>CLUSTER SETSLOT &lt;slot&gt; NODE &lt;id&gt;</code>)</td>
+          <td>출발 노드 <code>MIGRATING</code>, 도착 노드 <code>IMPORTING</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="flow">
+      <strong>리샤딩 한 슬롯(8번)을 A → B로 옮기는 흐름</strong><br>
+      ① B: <code>CLUSTER SETSLOT 8 IMPORTING A</code> ② A: <code>CLUSTER SETSLOT 8 MIGRATING B</code><br>
+      → <em>A에 있는 기존 키</em>는 A가 처리, <em>A에 없는 키</em>는 A가 <code>-ASK</code>로 B에 보냄(새 키를 A에 만들지 않음). B는 <code>IMPORTING</code> 슬롯을 <code>ASKING</code>이 앞에 온 요청만 처리하고, 아니면 실제 소유자 A로 <code>-MOVED</code>.<br>
+      → <code>CLUSTER GETKEYSINSLOT 8 count</code>로 키를 꺼내 <code>MIGRATE host port "" 0 timeout KEYS key ...</code>로 옮김. MIGRATE는 두 인스턴스를 잠깐 잠그며 키를 원자적으로 옮기고 OK 후 원본에서 삭제 — 외부에서 보면 키는 A 또는 B <strong>한곳에만</strong> 존재.<br>
+      → 끝나면 <code>CLUSTER SETSLOT 8 NODE &lt;B-id&gt;</code>를 양쪽(보통 전체 노드)에 보내 정상 상태로. 이제 A는 <code>-MOVED</code>를 돌려줌.<br>
+      <code>redis-cli --cluster reshard 127.0.0.1:7000</code>이 이 과정을 대신하고, <code>--cluster check</code>로 상태를 확인합니다.
+    </div>
+    <h3>멀티키 제약 — CROSSSLOT · TRYAGAIN</h3>
+    <pre><code>redis-cli CLUSTER KEYSLOT user:1    → 10778
+redis-cli CLUSTER KEYSLOT user:2    → 6777
+MGET user:1 user:2
+(error) CROSSSLOT Keys in request don't hash to the same slot
+
+MSET user:{42}:profile "..." user:{42}:cart "..."    # 해시 태그로 같은 슬롯 → OK
+# 또는 명령을 키별로 쪼갠다(원자성은 잃음 — redis-py의 mget_nonatomic 등)</code></pre>
+    <ul>
+      <li>한 명령·<code>MULTI/EXEC</code>·Lua 스크립트의 모든 키가 같은 슬롯이어야 합니다. 아니면 <code>CROSSSLOT</code>. 해법은 <strong>해시 태그</strong>나 <strong>명령 분리</strong>입니다.</li>
+      <li>리샤딩 중 같은 슬롯의 키가 출발·도착 노드에 <strong>나뉘어</strong> 있는 상태에서 멀티키 명령이 오면 <code>-TRYAGAIN</code>(일시적) — 잠시 뒤 재시도합니다. 모두 존재하고 한쪽 노드에 다 있는 키라면 리샤딩 중에도 동작하고, 슬롯 이동이 끝나면 다시 정상입니다.</li>
+      <li>리샤딩 중 멀티키 연산은 일부(슬롯이 쪼개진 동안) 잠시 불가할 수 있지만, <strong>단일 키 명령은 항상</strong> 가능합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>5. Cluster 페일오버 — PFAIL → FAIL → 복제본 선거</h2>
+    <p>Cluster 노드들은 클러스터 버스(기본 <strong>포트 + 10000</strong>, <code>cluster-port 0</code>)로 <strong>전체 메시(full mesh, N-1개 연결)</strong>를 맺고 gossip으로 서로 상태를 나눕니다. 노드 ID는 160비트 난수의 hex이며 <code>nodes.conf</code>(<code>cluster-config-file</code>)에 유지됩니다. <code>currentEpoch</code>·<code>configEpoch</code>는 64비트 논리 시계로, 슬롯 소유권 분쟁에서 <strong>더 큰 epoch이 이깁니다(last failover wins)</strong>.</p>
+    <div class="flow">
+      <strong>① PFAIL(가능 실패)</strong> — 어떤 노드가 다른 노드에 <code>NODE_TIMEOUT</code>(<code>cluster-node-timeout</code> 기본 <span class="num">15000ms</span>) 동안 응답이 없으면 로컬에서 <code>PFAIL</code> 표시. <code>NODE_TIMEOUT</code>의 절반이 지나면 TCP 재연결을 시도합니다.<br>
+      <strong>② FAIL(확정 실패)</strong> — 마스터 <strong>과반수</strong>가 <code>NODE_TIMEOUT × FAIL_REPORT_VALIDITY_MULT</code>(구현상 2배, 즉 30초) 안에 <code>PFAIL</code>/<code>FAIL</code>을 보고하면 <code>FAIL</code>로 승격하고 <code>FAIL</code> 메시지를 퍼뜨립니다.<br>
+      <strong>③ 복제본 선거</strong> — 마스터가 <code>FAIL</code>이고, 슬롯을 1개 이상 갖고 있었고, 마스터와의 연결이 끊긴 지 허용 시간 이내인 복제본이 후보.
+    </div>
+    <ul>
+      <li><strong>유효 시간:</strong> <code>cluster-replica-validity-factor</code> 기본 <span class="num">10</span>. 마지막 교신 후 <code>(node-timeout × factor) + repl-ping-replica-period(10초)</code>가 지나면 페일오버하지 않습니다(기본 15초×10+10초 = 160초). <code>0</code>이면 항상 시도합니다.</li>
+      <li><strong>rank 대기:</strong> 복제본들은 복제 오프셋으로 순위를 정하고(가장 최신 = rank 0), <code>DELAY = 500ms + random(0~500ms) + REPLICA_RANK × 1000ms</code>만큼 기다립니다. 최신 복제본이 먼저 선거를 시작합니다.</li>
+      <li><strong>투표:</strong> <code>currentEpoch</code>를 올리고 마스터들에게 <code>FAILOVER_AUTH_REQUEST</code>를 보내 최대 <code>2 × NODE_TIMEOUT</code>(최소 2초) 기다립니다. 마스터 <strong>과반수</strong>의 ACK를 받으면 승리 → 새 <code>configEpoch</code>(기존 어떤 마스터보다 큰 값)로 슬롯을 광고합니다. 실패하면 <code>4 × NODE_TIMEOUT</code>(최소 4초) 뒤 재시도.</li>
+      <li><strong>마스터의 투표 규칙:</strong> 한 epoch에는 한 번만 투표, 더 오래된 epoch은 거부. 같은 마스터의 다른 복제본에게는 <code>2 × NODE_TIMEOUT</code> 동안 다시 투표하지 않습니다. 복제본이 보낸 <code>configEpoch</code>가 슬롯의 현재 값보다 오래되면 투표하지 않습니다.</li>
+      <li><strong>걸리는 시간:</strong> 공식 문서 기준 페일오버는 보통 <strong>1~2초</strong>. 과반 쪽은 <code>NODE_TIMEOUT</code> + 몇 초 뒤 다시 가용해집니다.</li>
+      <li><strong>옛 마스터 복귀:</strong> 다시 붙으면 <strong>자기 마지막 슬롯을 가져간 노드의 복제본</strong>으로 재설정됩니다. 복제본 마이그레이션(<code>cluster-migration-barrier 1</code>, <code>cluster-allow-replica-migration yes</code>)이 고아 마스터에 여분 복제본을 보내기도 합니다.</li>
+    </ul>
+    <h3>수동 페일오버 — <code>CLUSTER FAILOVER</code></h3>
+    <pre><code># 복제본에서 실행. 마스터가 살아 있어도 무손실로 승격한다(업그레이드에 사용)
+redis-cli -p 7005 CLUSTER FAILOVER
+#  1) 복제본이 마스터에 클라이언트 요청 중지를 요청
+#  2) 마스터가 현재 복제 오프셋을 전달 → 복제본이 그 오프셋까지 따라잡음
+#  3) 선거 시작 → 과반수 마스터에게서 새 configEpoch 획득 → 새 설정 방송
+#  4) 옛 마스터가 클라이언트를 풀고 새 마스터로 리다이렉트
+CLUSTER FAILOVER FORCE      # 마스터에 연락이 안 될 때(과반수 승인은 필요)
+CLUSTER FAILOVER TAKEOVER   # 과반수 합의까지 건너뜀(데이터센터 전환 등 특수 상황)</code></pre>
+    <div class="callout">
+      <strong>작게 기억:</strong> <code>PFAIL</code>은 내가 못 본 것, <code>FAIL</code>은 <b>마스터 과반수</b>가 본 것, 승격은 <b>마스터 과반수 투표</b>로 결정. 기본 <code>cluster-node-timeout</code>은 <b>15,000ms</b>이고, 소수 쪽 마스터는 이 시간이 지나면 <b>쓰기를 거부</b>합니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>6. Split Brain과 쓰기 유실 — 어느 쪽이 얼마나 받는가</h2>
+    <p>Redis Cluster는 <strong>강한 일관성을 보장하지 않습니다</strong>. 비동기 복제라서 마스터가 클라이언트에 OK를 보낸 뒤 복제본으로 전파하기 전에 죽으면, 그 쓰기를 받지 못한 복제본이 승격되어 <strong>ack된 쓰기가 사라질 수</strong> 있습니다. 네트워크 분리에서는 어느 쪽에 붙어 있느냐가 유실 창을 가릅니다.</p>
+    <div class="two">
+      <div class="bad">
+        <b>소수(마이너리티) 쪽 — 옛 마스터 + 일부 클라이언트</b>
+        · 분리가 <code>NODE_TIMEOUT</code>(기본 15초)보다 짧으면 들어온 쓰기는 잃지 않음<br>
+        · 15초가 지나면 소수 쪽 마스터는 <strong>쓰기를 거부</strong>(과반수에 못 닿았기 때문) → <strong>최대 15초</strong> 동안 받은 쓰기가 영원히 유실될 수 있음<br>
+        · 분리가 풀리면 옛 마스터는 새 마스터의 복제본이 되고, 그동안의 데이터는 버려짐
+      </div>
+      <div class="good">
+        <b>과반(마이너리티가 아닌) 쪽</b>
+        · <code>NODE_TIMEOUT</code> + 선거(보통 1~2초) 뒤 다시 가용<br>
+        · 이 구간의 오류·리다이렉트는 정상 동작이고, 쓰기 유실은 "마스터 응답 후 복제 전 크래시"라는 좁은 창에서만<br>
+        · <code>cluster-require-full-coverage yes</code>면 슬롯 하나라도 비었을 때 <strong>클러스터 전체가 쓰기 중단</strong>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>설정 / 명령</th><th>기본값</th><th>동작</th></tr></thead>
+      <tbody>
+        <tr><td><code>cluster-node-timeout</code></td><td><span class="num">15000</span> ms</td><td>이 시간 동안 응답 없으면 <code>PFAIL</code>, 소수 쪽 마스터는 이 시간 뒤 쓰기 거부. 이 시간이 유실 창의 상한</td></tr>
+        <tr><td><code>cluster-require-full-coverage</code></td><td><span class="ok">yes</span></td><td>슬롯이 하나라도 안 덮이면(노드 <code>FAIL</code>·미할당) 클러스터 전체가 <code>cluster_state:fail</code>로 쓰기 거부. <code>no</code>면 덮인 부분은 계속 서비스</td></tr>
+        <tr><td><code>cluster-allow-reads-when-down</code></td><td><span class="warn">no</span></td><td><code>fail</code> 상태에서 노드가 <b>모든</b> 트래픽을 멈춤(읽기 포함). <code>yes</code>면 자기 슬롯을 믿고 읽기는 서비스(일관성 약화, 캐시·1~2샤드에 유용)</td></tr>
+        <tr><td><code>cluster-allow-pubsubshard-when-down</code></td><td><span class="ok">yes</span></td><td><code>fail</code> 상태에서도 Pub/Sub shard 트래픽은 서비스</td></tr>
+        <tr><td><code>min-replicas-to-write</code></td><td><span class="num">0</span> (꺼짐)</td><td>이 수보다 "온라인" 복제본이 적으면 마스터가 <b>쓰기 거부</b></td></tr>
+        <tr><td><code>min-replicas-max-lag</code></td><td><span class="num">10</span> 초</td><td>복제본 지연(마지막 ping 기준, 보통 1초마다)이 이보다 크면 그 복제본은 개수에 안 셈</td></tr>
+        <tr><td><code>WAIT numreplicas timeout</code></td><td>—</td><td>앞선 쓰기가 지정한 수의 복제본에 <b>전달·ack</b>될 때까지 클라이언트를 대기(ms, 타임아웃까지). ack한 복제본 수를 반환. <code>MULTI</code>·스크립트 안에서는 블로킹하지 않음</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong><code>min-replicas-to-write 1</code> + <code>min-replicas-max-lag 10</code></strong>이 Sentinel 문서의 대표 처방입니다. 분리된 옛 마스터가 복제본과 10초 이상 교신이 없으면 쓰기를 거부해 유실 창을 10초로 묶습니다. 대가는 복제본이 모두 죽으면 마스터도 쓰기를 거부한다는 것 — "no free lunch".</li>
+      <li><strong><code>WAIT</code>는 강한 일관성이 아닙니다.</strong> 지정한 수의 복제본이 받았다는 것까지만 보장하고, 더 복잡한 장애 시나리오에서는 그 쓰기를 못 받은 복제본이 마스터로 뽑힐 수 있습니다. Cluster 문서도 "동기 복제를 써도 강한 일관성은 구현하지 않는다"고 못 박습니다.</li>
+      <li><strong>왜 완전히 못 막나:</strong> 동기 복제(합의) 또는 병합 가능한 자료구조(CRDT)가 필요합니다. Redis의 복제는 비동기이고, 충돌 시 "마지막 페일오버가 이긴다"라서 옛 마스터의 데이터는 버려집니다.</li>
+      <li><strong>복제본 읽기:</strong> 기본 <code>replica-read-only yes</code>, <code>replica-serve-stale-data yes</code>. Cluster에서 복제본은 원래 마스터로 리다이렉트하지만, 연결에 <code>READONLY</code>를 보내면 <em>복제본의 마스터가 맡은 슬롯</em>에 한해 <strong>낡은 데이터일 수 있는 읽기</strong>를 허용합니다. <code>READWRITE</code>로 해제합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>7. Sentinel — 한 마스터·복제본을 지키는 세 번째 프로세스</h2>
+    <p>Sentinel은 <strong>여러 프로세스가 협력하는 분산 시스템</strong>입니다. 최소 <strong>3대</strong>를 서로 독립적으로 실패하는 박스(다른 서버·다른 AZ)에 두고, 하나가 죽어도 나머지가 동작하게 합니다. 기본 포트는 <strong>26379</strong>, 반드시 <strong>쓰기 가능한 설정 파일</strong>이 필요하며(상태가 바뀔 때마다 다시 씀) 파일이 없으면 시작을 거부합니다. 해주는 일은 <em>모니터링 · 알림 · 자동 페일오버 · 클라이언트 설정 제공자</em>입니다.</p>
+    <pre><code># sentinel.conf (공식 예시)
+port 26379
+sentinel monitor mymaster 10.0.0.10 6379 2           # 이름 ip port quorum
+sentinel down-after-milliseconds mymaster 30000     # 기본 30초
+sentinel failover-timeout mymaster 180000           # 기본 3분(180,000ms)
+sentinel parallel-syncs mymaster 1                  # 한 번에 다시 붙일 복제본 수
+sentinel auth-pass mymaster &lt;password&gt;
+# redis-sentinel /path/sentinel.conf   또는   redis-server /path/sentinel.conf --sentinel</code></pre>
+    <h3>SDOWN vs ODOWN, 그리고 quorum vs majority</h3>
+    <table>
+      <thead><tr><th>개념</th><th>정의</th><th>주는 영향</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>SDOWN</code><br>(주관적 다운)</td>
+          <td><b>한 Sentinel</b>이 <code>down-after-milliseconds</code>(기본 30,000ms) 동안 PING에 <b>유효한 답</b>을 못 받음. 유효한 답 = <code>+PONG</code>, <code>-LOADING</code>, <code>-MASTERDOWN</code>. 그 외·무응답은 무효. <em>INFO에서 자기가 복제본이라고 말하는 마스터</em>도 다운으로 봄</td>
+          <td>로컬 판단. 이것만으로는 페일오버 안 함. 복제본·Sentinel에도 생기지만, <code>SDOWN</code>인 복제본은 승격 후보에서 빠짐</td>
+        </tr>
+        <tr>
+          <td><code>ODOWN</code><br>(객관적 다운)</td>
+          <td>적어도 <b><code>quorum</code></b>개의 Sentinel이 SDOWN이라는 보고(<code>SENTINEL is-master-down-by-addr</code>)를 모은 상태. 강한 합의는 아니고 gossip 형태로 승격·해제</td>
+          <td>ODOWN이 <b>페일오버를 촉발</b>. <b>마스터에만</b> 적용</td>
+        </tr>
+        <tr>
+          <td><b>quorum</b></td>
+          <td>마스터를 ODOWN으로 표시하는 데 필요한 Sentinel 수(<code>sentinel monitor ... &lt;quorum&gt;</code>)</td>
+          <td>"이만큼이 동의하면 장애로 본다" — 감지의 문턱</td>
+        </tr>
+        <tr>
+          <td><b>majority</b><br>(과반수)</td>
+          <td>페일오버를 실제로 실행할 <b>리더 Sentinel을 승인</b>하는 데 필요한 표. Sentinel 전체의 <b>과반수</b>(quorum이 과반수보다 크면 그 수)</td>
+          <td>소수 파티션에서는 절대 페일오버하지 않음. 5대에 quorum 2면: 2대가 감지해 ODOWN → 리더 후보가 <b>3표</b>를 받아야 실행</td>
+        </tr>
+      </tbody>
+    </table>
+    <ul>
+      <li><strong>여러 Sentinel·복제본 자동 발견:</strong> 각 Sentinel이 2초마다 마스터·복제본의 <code>__sentinel__:hello</code> 채널에 ip·port·runid·현재 설정을 발행하고 구독하며 서로를 찾습니다. 복제본 목록은 마스터의 <code>INFO</code>에서 자동으로 얻습니다. 설정 파일에 다른 Sentinel 주소를 적지 않아도 됩니다.</li>
+      <li><strong>설정 epoch:</strong> 과반수 승인을 받은 Sentinel은 그 마스터 페일오버에 <strong>유일한 설정 epoch</strong>을 받습니다. 새 설정은 <code>__sentinel__:hello</code>로 방송되고 <strong>더 큰 epoch이 이깁니다</strong>. 한 Sentinel이 어떤 Sentinel에게 표를 줬다면, 같은 마스터의 다음 페일오버 시도는 <code>2 × failover-timeout</code>만큼 기다립니다.</li>
+      <li><strong>TILT 모드:</strong> Sentinel은 시계에 의존합니다(타이머가 보통 10회/초 ≈ 100ms 간격). 간격이 <strong>2초 이상</strong>이거나 시간이 뒤로 가면 <code>TILT</code>에 들어가 <em>아무 행동도 하지 않고</em> <code>is-master-down-by-addr</code>에도 부정적으로 답합니다. 30초간 정상이면 빠져나옵니다. <code>INFO</code>의 <code>sentinel_tilt</code>·<code>sentinel_tilt_since_seconds</code>로 봅니다.</li>
+      <li><strong>Docker/NAT 함정:</strong> 포트 리매핑이 있으면 hello의 주소·복제본 포트가 어긋나 자동 발견이 깨집니다. 호스트 네트워킹을 쓰거나 <code>sentinel announce-ip/port</code>, <code>replica-announce-ip</code>를 지정합니다. 6.2+는 호스트명 지원(<code>resolve-hostnames no</code>, <code>announce-hostnames no</code> 기본).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>8. Sentinel 페일오버 — 선출 · 복제본 선택 · 설정 전파</h2>
+    <p>ODOWN이 뜨면 Sentinel 하나가 리더로 선출되어(과반수 승인) 복제본을 고르고, <code>REPLICAOF NO ONE</code>을 보내 마스터로 올립니다. <code>INFO</code>에서 역할이 <code>master</code>로 바뀐 것이 보이면 페일오버 <strong>성공</strong>으로 보고 새 설정을 방송합니다. 권장 설정 파일의 <code>failover-timeout</code> 기본값은 <strong>180,000ms(3분)</strong>입니다.</p>
+    <h3>복제본 선택 순서 — 기본 <code>replica-priority 100</code></h3>
+    <ol>
+      <li><strong>너무 오래 끊긴 복제본은 제외:</strong> 마스터와의 연결이 <code>(down-after-milliseconds × 10) + 마스터가 SDOWN이 된 뒤 지난 시간</code>보다 길게 끊긴 복제본은 중복 절차에서 빠집니다.</li>
+      <li><strong><code>replica-priority</code>가 낮은 순</strong>(기본 <span class="num">100</span>, <strong>0이면 절대 승격하지 않음</strong>). 같은 데이터센터 복제본을 우선하려면 10 vs 100처럼 다르게 둡니다. 마스터였던 인스턴스도 나중에 복제본이 될 수 있으니 <strong>모든 인스턴스에</strong> 설정합니다.</li>
+      <li><strong>처리한 복제 오프셋이 큰 복제본</strong>(데이터를 더 많이 받은 쪽).</li>
+      <li>그래도 같으면 <strong>run ID가 사전순으로 작은</strong> 복제본(무작위 대신 결정적 선택).</li>
+    </ol>
+    <h3>복제본 재설정과 <code>parallel-syncs</code></h3>
+    <p>새 마스터를 정하면 나머지 복제본에 <code>REPLICAOF</code>를 보내 새 마스터를 따르게 합니다. <code>parallel-syncs</code> 기본 <strong>1</strong>은 "한 번에 1대씩"입니다. 복제본은 초기 전체 동기화 때 잠깐 멈춰 데이터를 읽으므로, <strong>1로 두면 그 순간에도 트래픽을 받을 복제본이 남습니다</strong>. <code>failover-timeout</code>은 ① 같은 마스터 페일오버 재시도 전 대기 <code>2×</code>, ② 잘못된 마스터를 따르는 복제본을 강제 재설정하는 시간, ③ 설정 변경 없이 끝난 진행 중 페일오버 취소, ④ 모든 복제본 재설정을 기다리는 최대 시간에 쓰입니다.</p>
+    <table>
+      <thead><tr><th>명령 (포트 26379)</th><th>하는 일</th></tr></thead>
+      <tbody>
+        <tr><td><code>SENTINEL MASTER mymaster</code></td><td>마스터 상태·flags(<code>s_down</code>·<code>o_down</code>), quorum·failover-timeout·parallel-syncs·num-slaves·num-other-sentinels</td></tr>
+        <tr><td><code>SENTINEL REPLICAS mymaster</code> / <code>SENTINEL SENTINELS mymaster</code></td><td>복제본·다른 Sentinel 목록과 상태</td></tr>
+        <tr><td><code>SENTINEL GET-MASTER-ADDR-BY-NAME mymaster</code></td><td>현재 마스터 ip·port(클라이언트가 묻는 주소)</td></tr>
+        <tr><td><code>SENTINEL CKQUORUM mymaster</code></td><td>quorum·과반수에 닿을 수 있는지 점검(모니터링용)</td></tr>
+        <tr><td><code>SENTINEL FAILOVER mymaster</code></td><td>다른 Sentinel 동의 없이 강제 페일오버(새 설정은 방송됨)</td></tr>
+        <tr><td><code>SENTINEL SET mymaster down-after-milliseconds 5000</code></td><td>런타임에 마스터별 설정 변경(+<code>SENTINEL CONFIG SET</code>는 전역, 6.2+)</td></tr>
+        <tr><td><code>SENTINEL FLUSHCONFIG</code> / <code>SENTINEL RESET &lt;pattern&gt;</code></td><td>설정 파일 강제 재작성 / 마스터 상태·발견 정보 초기화</td></tr>
+        <tr><td>Pub/Sub 이벤트</td><td><code>+sdown</code>·<code>-sdown</code>·<code>+odown</code>·<code>+try-failover</code>·<code>+elected-leader</code>·<code>+selected-slave</code>·<code>+failover-end</code>·<code>+switch-master</code>·<code>+tilt</code></td></tr>
+      </tbody>
+    </table>
+    <div class="callout red">
+      <strong>Split brain in Sentinel:</strong> 옛 마스터가 클라이언트와 함께 소수 파티션에 남으면, 새 마스터가 과반 쪽에서 승격돼도 <strong>옛 마스터는 계속 쓰기를 받습니다</strong>. 분리가 풀리면 옛 마스터는 새 마스터의 복제본이 되며 그 사이 쓰기는 버려집니다. <code>min-replicas-to-write 1</code> + <code>min-replicas-max-lag 10</code>이면 옛 마스터가 <strong>10초</strong> 뒤 쓰기를 멈춥니다(복제본이 없으면 정상 마스터도 쓰기를 거부하는 대가).
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>9. 기본값 치트시트 (현행 redis.conf · sentinel.conf 기준)</h2>
+    <table>
+      <thead><tr><th>영역</th><th>설정 = 기본값</th></tr></thead>
+      <tbody>
+        <tr><td>Cluster 기본</td><td><code>cluster-enabled no</code> · <code>cluster-config-file nodes-6379.conf</code> · <code>cluster-node-timeout 15000</code> · <code>cluster-port 0</code>(= 클라이언트 포트+10000) · <code>cluster-preferred-endpoint-type ip</code></td></tr>
+        <tr><td>Cluster 가용성</td><td><code>cluster-require-full-coverage yes</code> · <code>cluster-allow-reads-when-down no</code> · <code>cluster-allow-pubsubshard-when-down yes</code> · <code>cluster-replica-validity-factor 10</code> · <code>cluster-replica-no-failover no</code> · <code>cluster-migration-barrier 1</code> · <code>cluster-allow-replica-migration yes</code></td></tr>
+        <tr><td>Cluster 운영</td><td><code>cluster-link-sendbuf-limit 0</code>(제한 없음) · <code>cluster-slot-stats-enabled no</code> · <code>cluster-slot-migration-write-pause-timeout 10000</code>(8.x 슬롯 인계 시 쓰기 일시정지 상한) · <code>cluster-slot-migration-handoff-max-lag-bytes 1mb</code> · <code>cluster-compatibility-sample-ratio 0</code></td></tr>
+        <tr><td>복제·유실 창</td><td><code>replica-priority 100</code> · <code>min-replicas-to-write 0</code>(꺼짐) · <code>min-replicas-max-lag 10</code> · <code>replica-read-only yes</code> · <code>replica-serve-stale-data yes</code> · <code>replica-announced yes</code> · <code>repl-ping-replica-period 10</code>초</td></tr>
+        <tr><td>Sentinel</td><td><code>port 26379</code> · <code>sentinel down-after-milliseconds 30000</code> · <code>sentinel failover-timeout 180000</code> · <code>sentinel parallel-syncs 1</code> · quorum은 <code>sentinel monitor &lt;name&gt; &lt;ip&gt; &lt;port&gt; &lt;quorum&gt;</code>로 지정 · <code>resolve-hostnames no</code> · <code>announce-hostnames no</code> · <code>deny-scripts-reconfig yes</code></td></tr>
+        <tr><td>상수</td><td>해시 슬롯 <b>16,384</b> · CRC16 <b>XMODEM</b>(0x1021) · <b>14비트</b> 사용 · 클러스터 버스 포트 = 클라이언트 포트 <b>+10000</b> · FAIL 보고 유효 배수 <b>2</b> · Sentinel hello <b>2초</b>마다 · TILT 진입 <b>2초</b> 이상 지연 · TILT 해제 <b>30초</b> 정상</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>10. 운영 점검 — 한 번에 보는 명령들</h2>
+    <pre><code># Cluster 상태: cluster_state:ok|fail, slots_assigned 16384, slots_fail 0, cluster_size(마스터 수)
+redis-cli -p 7000 CLUSTER INFO | grep -E "cluster_state|cluster_slots_assigned|cluster_slots_ok|cluster_slots_pfail|cluster_slots_fail|cluster_known_nodes|cluster_size|cluster_current_epoch|cluster_my_epoch"
+redis-cli -p 7000 CLUSTER NODES
+redis-cli -p 7000 CLUSTER SHARDS            # 또는 CLUSTER SLOTS(deprecated)
+redis-cli -p 7000 CLUSTER KEYSLOT user:{42}:profile
+redis-cli -p 7000 CLUSTER COUNTKEYSINSLOT 8000
+redis-cli --cluster check 127.0.0.1:7000    # 슬롯·노드·키 분포 점검
+redis-cli --cluster reshard 127.0.0.1:7000
+redis-cli -p 7000 INFO replication          # role:master/slave, connected_slaves, master_link_status, offset
+redis-cli -p 7005 CLUSTER FAILOVER          # 복제본에서 수동 페일오버
+redis-cli -p 7000 READONLY                  # 복제본 읽기 모드(그 연결에서)
+
+# Sentinel 상태
+redis-cli -p 26379 SENTINEL MASTER mymaster
+redis-cli -p 26379 SENTINEL REPLICAS mymaster
+redis-cli -p 26379 SENTINEL SENTINELS mymaster
+redis-cli -p 26379 SENTINEL CKQUORUM mymaster
+redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME mymaster
+redis-cli -p 26379 SENTINEL FAILOVER mymaster
+redis-cli -p 26379 INFO | grep -E "sentinel_masters|sentinel_tilt|master0"</code></pre>
+    <div class="callout green">
+      <strong>점검 순서:</strong> ① <code>CLUSTER INFO</code>에서 <code>cluster_state</code>·<code>cluster_slots_fail</code>·<code>cluster_slots_assigned</code>(16384여야 함) ② <code>CLUSTER NODES</code>의 flags(<code>fail?</code>·<code>pfail</code>)와 슬롯 범위 ③ <code>MOVED</code>가 잦으면 클라이언트 슬롯 맵 갱신·리샤딩 진행 여부 ④ <code>CROSSSLOT</code>이면 <code>CLUSTER KEYSLOT</code>으로 태그·키 설계 확인 ⑤ Sentinel이면 <code>SENTINEL CKQUORUM</code>(과반수 닿는지) → <code>SENTINEL MASTER</code>의 flags·<code>num-other-sentinels</code> → <code>SENTINEL REPLICAS</code>의 offset·link 상태 ⑥ <code>INFO replication</code>의 <code>master_link_status</code>·<code>connected_slaves</code> ⑦ <code>min-replicas-to-write</code>·<code>require-full-coverage</code>·<code>allow-reads-when-down</code> 같은 "장애 때 무엇을 거부할지" 설정.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>11. 면접 예상 질문과 답변 뼈대</h2>
+    <details open>
+      <summary>Q1. Redis Cluster는 일관성 해시를 쓰지 않고 해시 슬롯 16,384개를 씁니다. 키가 슬롯에 어떻게 매핑되는지, <code>MGET</code>이 <code>CROSSSLOT</code>으로 실패할 때의 해법, 그리고 리샤딩 중 클라이언트가 받는 <code>MOVED</code>와 <code>ASK</code>를 각각 어떻게 처리해야 하는지 설명해 보세요.</summary>
+      <p><strong>답변 뼈대</strong></p>
+      <ul>
+        <li><strong>슬롯 매핑:</strong> <code>HASH_SLOT = CRC16(key) mod 16384</code>. CRC16은 XMODEM(다항식 0x1021, "123456789" → 0x31C3)이고 16비트 중 14비트만 씁니다. 슬롯이 16,384개라 마스터는 최대 16,384대지만 문서 권장 규모는 약 1,000노드입니다. 슬롯을 노드에 배정만 하면 되므로 노드 추가·제거·리밸런싱이 슬롯 이동(=키 이동)만으로 이뤄지고 다운타임이 없습니다. 일관성 해시와 달리 키를 옮기는 단위가 "슬롯"이라 관리가 단순합니다.</li>
+        <li><strong>해시 태그:</strong> 키에 <code>{</code>가 있고 오른쪽에 <code>}</code>가 있고 그 사이에 1글자 이상이면 <strong>중괄호 안만</strong> 해시합니다. <code>user:{123}:profile</code>과 <code>user:{123}:account</code>는 같은 슬롯. 빈 <code>{}</code>면 전체 키를 해시하고, <code>foo{{bar}}zap</code>은 <code>{bar</code>, <code>foo{bar}{zap}</code>은 <code>bar</code>를 해시합니다. <code>{users}</code>처럼 넓게 묶으면 그 슬롯이 뜨거워지므로 같이 연산해야 하는 단위로만 묶습니다.</li>
+        <li><strong>CROSSSLOT:</strong> 한 명령·<code>MULTI/EXEC</code>·Lua 스크립트의 모든 키가 같은 슬롯이어야 합니다. <code>MGET user:1 user:2</code>는 슬롯이 달라 <code>(error) CROSSSLOT Keys in request don't hash to the same slot</code>. 해법은 해시 태그로 같은 슬롯에 모으거나(<code>MSET user:{42}:profile ... user:{42}:cart ...</code>), 명령을 키별로 쪼개기(원자성은 잃음 — redis-py의 <code>mget_nonatomic</code> 등). 리샤딩 중 같은 슬롯의 키가 두 노드에 나뉘어 있으면 멀티키 명령이 <code>-TRYAGAIN</code>이라 잠시 재시도합니다.</li>
+        <li><strong>MOVED:</strong> "이 슬롯은 이제 영구히 다른 노드 것" — <code>-MOVED 3999 127.0.0.1:6381</code>. 그 노드로 다시 보내고 슬롯 맵을 갱신합니다. 페일오버처럼 슬롯 여러 개가 한꺼번에 바뀌는 경우가 많아 <code>CLUSTER SHARDS</code>(또는 <code>CLUSTER SLOTS</code>)로 <strong>맵 전체를 다시 받는</strong> 게 일반적입니다. 클라이언트는 슬롯→노드 맵을 캐시해 정상 상태에서는 리다이렉트 없이 한 번에 맞는 노드로 갑니다.</li>
+        <li><strong>ASK:</strong> "지금 슬롯이 이동 중이니 <strong>이번 명령만</strong> 저 노드로" — 원본 노드는 <code>MIGRATING</code>(가진 키는 처리, 없는 키는 <code>-ASK</code>), 대상 노드는 <code>IMPORTING</code>(<code>ASKING</code>이 앞에 온 요청만 처리, 아니면 <code>-MOVED</code>). 클라이언트는 <strong>맵을 바꾸지 않고</strong>, 그 명령에만 <code>ASKING</code>을 먼저 보내 대상 노드로 보냅니다. 다음 명령은 다시 원본 노드로 보내야 합니다(키가 아직 원본에 있을 수 있음). 슬롯 이동이 끝나면 원본이 <code>-MOVED</code>를 주고 그때 맵을 갱신합니다. 리샤딩은 <code>CLUSTER SETSLOT slot IMPORTING/MIGRATING</code> → <code>CLUSTER GETKEYSINSLOT</code> + <code>MIGRATE</code>(원자적) → <code>CLUSTER SETSLOT slot NODE</code> 순서이고 <code>redis-cli --cluster reshard</code>가 합니다.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Q2. Redis Cluster의 마스터 하나가 죽었을 때 <code>PFAIL</code>→<code>FAIL</code>→복제본 승격이 어떤 순서로 진행되고, 네트워크 분리(split brain)에서 어느 쪽이 얼마 동안 쓰기를 받을 수 있나요? Sentinel에서는 <code>SDOWN</code>/<code>ODOWN</code>과 quorum·majority가 어떻게 다르고, 쓰기 유실 창을 줄이는 설정은 무엇인가요?</summary>
+      <p><strong>답변 뼈대</strong></p>
+      <ul>
+        <li><strong>Cluster 감지:</strong> <code>cluster-node-timeout</code> 기본 <span class="num">15000ms</span> 동안 응답이 없으면 <code>PFAIL</code>, 마스터 <strong>과반수</strong>가 <code>NODE_TIMEOUT × 2</code>(30초) 안에 <code>PFAIL</code>/<code>FAIL</code>을 보고하면 <code>FAIL</code>이고 <code>FAIL</code> 메시지를 퍼뜨립니다. 복제본은 마스터가 <code>FAIL</code>이고 슬롯을 갖고 있었고 연결 끊김이 <code>(node-timeout × cluster-replica-validity-factor 10) + repl-ping-replica-period 10초</code> 이내일 때 선거에 나섭니다. 오프셋 순위(최신 = rank 0)로 <code>500ms + random(0~500ms) + rank×1000ms</code> 기다린 뒤 <code>currentEpoch</code>를 올려 <code>FAILOVER_AUTH_REQUEST</code>를 보내고 마스터 <strong>과반수</strong>의 ACK를 받으면 새 <code>configEpoch</code>로 승격합니다(보통 1~2초). 실패 시 <code>4 × NODE_TIMEOUT</code> 뒤 재시도. 수동은 <code>CLUSTER FAILOVER</code> — 마스터를 잠시 멈춰 복제 오프셋을 맞춘 뒤 승격해 무손실입니다. 옛 마스터가 돌아오면 자기 마지막 슬롯을 가져간 노드의 복제본이 됩니다(last failover wins).</li>
+        <li><strong>Cluster split brain:</strong> 비동기 복제라 "마스터가 OK 응답 후 복제 전 크래시" 쓰기는 잃을 수 있습니다. 파티션에서 소수 쪽에 옛 마스터와 클라이언트가 있으면, 분리가 <code>NODE_TIMEOUT</code>(15초)보다 짧을 때는 유실이 없고, <strong>15초가 지나면 소수 쪽 마스터는 쓰기를 거부</strong>합니다 — 최대 15초 동안 받은 쓰기가 영원히 유실될 수 있는 창입니다. 과반 쪽은 <code>NODE_TIMEOUT</code> + 선거(1~2초) 뒤 가용해집니다. <code>cluster-require-full-coverage yes</code> 기본이면 슬롯 하나라도 안 덮였을 때 <strong>클러스터 전체가 쓰기 중단</strong>(<code>cluster_state:fail</code>), <code>cluster-allow-reads-when-down no</code> 기본이면 fail 상태에서 읽기도 멈춥니다.</li>
+        <li><strong>Sentinel SDOWN/ODOWN:</strong> <code>SDOWN</code>은 한 Sentinel이 <code>down-after-milliseconds</code> 기본 <span class="num">30000ms</span> 동안 PING에 유효한 답(<code>+PONG</code>·<code>-LOADING</code>·<code>-MASTERDOWN</code>)을 못 받은 로컬 상태입니다. <code>ODOWN</code>은 적어도 <strong><code>quorum</code></strong>개 Sentinel이 SDOWN을 보고해 서로 확인한 상태이고 페일오버를 촉발합니다(마스터에만 적용). <strong>quorum은 감지 문턱</strong>이고, <strong>majority는 페일오버를 실행할 리더 Sentinel의 승인 표</strong>입니다. 예: Sentinel 5대, quorum 2 → 2대가 ODOWN을 만들고 리더 후보가 하나 나오지만, 실제 실행은 과반수 <strong>3표</strong>를 받아야 합니다. Sentinel은 소수 파티션에서 절대 페일오버하지 않습니다. <code>failover-timeout</code> 기본 <span class="num">180000ms</span>(재시도 전 <code>2×</code> 등), <code>parallel-syncs 1</code>(재동기화로 잠깐 멈추는 복제본을 한 대씩). 복제본 선택은 너무 오래 끊긴 것 제외 → <code>replica-priority</code> 낮은 순(기본 100, 0은 승격 불가) → 복제 오프셋 큰 순 → run ID 작은 순. 새 설정은 설정 epoch이 더 큰 쪽이 이깁니다.</li>
+        <li><strong>Sentinel split brain과 완화:</strong> 옛 마스터가 클라이언트와 소수 파티션에 남으면 계속 쓰기를 받고, 분리가 풀리면 새 마스터의 복제본이 되며 그 데이터는 버려집니다. <code>min-replicas-to-write 1</code>(기본 0=꺼짐) + <code>min-replicas-max-lag 10</code>(기본 10초)이면 마스터는 온라인·지연 10초 이내 복제본이 1대 미만일 때 쓰기를 거부해 유실 창을 10초로 묶습니다(복제본이 다 죽으면 정상 마스터도 쓰기를 거부하는 대가). <code>WAIT numreplicas timeout(ms)</code>은 지정 수 복제본의 ack까지 클라이언트를 기다리지만 <strong>강한 일관성은 아닙니다</strong>. 근본 해법은 동기 복제(합의)나 CRDT이고, Redis의 비동기 복제·last-failover-wins로는 완전히 막을 수 없다고 문서도 말합니다.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>12. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/26) — Redis 내부 구조와 영속성·메모리 관리.</strong> Redis는 명령을 <strong>메인 스레드 1개</strong>가 이벤트 루프에서 하나씩 실행하고, 6.0+ <code>io-threads</code>(기본 1=꺼짐, 최대 128, 재시작 필요)는 소켓 read/write·파싱만 맡습니다. RDB는 <code>save 3600 1 300 100 60 10000</code> 규칙으로 <code>BGSAVE</code> fork한 자식이 임시 파일에 쓰고 교체하며, fork의 <strong>Copy-on-Write</strong>로 저장·rewrite 중 메모리가 최대 2배가 되니 THP를 끕니다. AOF는 <code>appendonly no</code> 기본에 <code>appendfsync everysec</code>(약 1초 유실)·7.0+ Multi-Part AOF(base·incr·manifest, <code>aof-use-rdb-preamble yes</code>), 만료는 lazy + active(<code>hz 10</code>·루프당 20키·stale 10%), eviction은 <code>maxmemory-policy noeviction</code> 기본(쓰기만 OOM)·<code>maxmemory-samples 5</code>·LFU(<code>lfu-log-factor 10</code>·<code>lfu-decay-time 1</code>분), 인코딩은 listpack(해시 512/64 등)입니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> RDB와 AOF를 함께 켠 Redis에서 <code>appendfsync</code> 기본값과 장애 시 유실 상한은 무엇이고, BGSAVE 중 메모리가 두 배로 보이는 이유와 THP를 꺼야 하는 이유는 무엇인가요? 또 <code>maxmemory-policy</code>를 <code>allkeys-lru</code>로 바꿨는데도 쓰기가 OOM으로 거부될 수 있는 경우는 언제인가요?
+    </div>
+  </div>
+
+  <p class="src">기본값·동작 확인: Redis 공식 문서 — Scale with Redis Cluster, High availability with Redis Sentinel, Redis cluster specification, Multi-key operations, CROSSSLOT error, Redis server errors; 명령 페이지 CLUSTER INFO·CLUSTER FAILOVER·READONLY·WAIT; 현재 Redis 소스의 redis.conf·sentinel.conf(cluster-node-timeout 15000·cluster-port 0·cluster-require-full-coverage yes·cluster-allow-reads-when-down no·cluster-replica-validity-factor 10·cluster-migration-barrier 1·min-replicas-to-write 0·min-replicas-max-lag 10·replica-priority 100, sentinel port 26379·down-after-milliseconds 30000·failover-timeout 180000·parallel-syncs 1). 예시 수치·타임라인은 설명용입니다.</p>
+</div>
+</body>
+</html>

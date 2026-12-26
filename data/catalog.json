@@ -238,6 +238,14 @@
           "level": "advanced",
           "minutes": 14,
           "path": "data/lessons/redis-internals.json"
+        },
+        {
+          "id": "redis-cluster-sentinel",
+          "title": "Redis Cluster와 Sentinel — 슬롯·리다이렉트·페일오버",
+          "subtitle": "16,384 슬롯 · MOVED/ASK · PFAIL/FAIL · Sentinel quorum · split brain 유실 창",
+          "level": "advanced",
+          "minutes": 14,
+          "path": "data/lessons/redis-cluster-sentinel.json"
         }
       ]
     },
