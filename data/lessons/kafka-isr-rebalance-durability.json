@@ -1,0 +1,1246 @@
+{
+  "id": "kafka-isr-rebalance-durability",
+  "title": "Kafka 내부 — ISR·acks·Zero-Copy·리밸런싱·KIP-848",
+  "subtitle": "세그먼트 1 GiB·4 KB 인덱스 · sendfile · ISR 30초 · acks=all · CooperativeSticky · 정적 멤버십 · KIP-848",
+  "summary": "카프카 파티션의 세그먼트 파일과 4 KB 간격 희소 인덱스, page cache와 sendfile(Zero-Copy), LEO·HW·ISR과 acks=all·min.insync.replicas의 함정, 멱등 프로듀서, 컨슈머 그룹 코디네이터와 heartbeat·poll 시계, eager와 CooperativeSticky 리밸런싱, 정적 멤버십, KIP-848 새 컨슈머 그룹 프로토콜까지 열 장면으로 따라갑니다. 수치는 Apache Kafka 4.x 문서와 KIP로 확인한 기본값이며 화면의 지연·유실·정지 수치는 설명용 예시입니다.",
+  "level": "advanced",
+  "minutes": 15,
+  "tags": [
+    "kafka",
+    "isr",
+    "acks",
+    "zero-copy",
+    "rebalancing",
+    "cooperative-sticky",
+    "static-membership",
+    "kip-848",
+    "idempotence",
+    "page-cache"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "p",
+        "label": "프로듀서",
+        "sub": "acks=all · idempotence",
+        "icon": "server",
+        "x": 40,
+        "y": 70
+      },
+      {
+        "id": "b",
+        "label": "레코드 배치",
+        "sub": "16 KB · PID·시퀀스",
+        "icon": "tray",
+        "x": 260,
+        "y": 70
+      },
+      {
+        "id": "s",
+        "label": "세그먼트 .log",
+        "sub": "1 GiB · 순차 append",
+        "icon": "database",
+        "x": 480,
+        "y": 70
+      },
+      {
+        "id": "i",
+        "label": "인덱스 .index",
+        "sub": "4 KB마다 1칸 · mmap",
+        "icon": "table",
+        "x": 700,
+        "y": 70
+      },
+      {
+        "id": "c",
+        "label": "Page Cache",
+        "sub": "OS 캐시 · fsync 안 함",
+        "icon": "cloud",
+        "x": 920,
+        "y": 70
+      },
+      {
+        "id": "z",
+        "label": "sendfile Zero-Copy",
+        "sub": "page cache → 소켓",
+        "icon": "refresh",
+        "x": 1140,
+        "y": 70
+      },
+      {
+        "id": "r",
+        "label": "ISR",
+        "sub": "replica.lag 30초",
+        "icon": "shield",
+        "x": 40,
+        "y": 270
+      },
+      {
+        "id": "w",
+        "label": "LEO · HW",
+        "sub": "커밋 경계 = ISR 최소",
+        "icon": "table",
+        "x": 260,
+        "y": 270
+      },
+      {
+        "id": "m",
+        "label": "min.insync.replicas",
+        "sub": "기본 1 (위험)",
+        "icon": "lock",
+        "x": 480,
+        "y": 270
+      },
+      {
+        "id": "u",
+        "label": "unclean leader",
+        "sub": "false 기본 · 오프라인",
+        "icon": "bell",
+        "x": 700,
+        "y": 270
+      },
+      {
+        "id": "d",
+        "label": "멱등 프로듀서",
+        "sub": "PID·epoch·seq",
+        "icon": "chip",
+        "x": 920,
+        "y": 270
+      },
+      {
+        "id": "k",
+        "label": "KIP-848",
+        "sub": "group.protocol=consumer",
+        "icon": "chip",
+        "x": 40,
+        "y": 470
+      },
+      {
+        "id": "coop",
+        "label": "CooperativeSticky",
+        "sub": "KIP-429 · 2라운드",
+        "icon": "refresh",
+        "x": 260,
+        "y": 470
+      },
+      {
+        "id": "st",
+        "label": "정적 멤버십",
+        "sub": "group.instance.id",
+        "icon": "lock",
+        "x": 480,
+        "y": 470
+      },
+      {
+        "id": "g",
+        "label": "그룹 코디네이터",
+        "sub": "__consumer_offsets 50",
+        "icon": "shield",
+        "x": 700,
+        "y": 470
+      },
+      {
+        "id": "h",
+        "label": "하트비트",
+        "sub": "3000ms · session 45s",
+        "icon": "bell",
+        "x": 920,
+        "y": 470
+      },
+      {
+        "id": "cu",
+        "label": "컨슈머",
+        "sub": "max.poll.records 500",
+        "icon": "user",
+        "x": 1140,
+        "y": 470
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-p-b",
+        "from": "p",
+        "to": "b",
+        "label": "배치 16KB",
+        "kind": "data"
+      },
+      {
+        "id": "e-b-s",
+        "from": "b",
+        "to": "s",
+        "label": "순차 append",
+        "kind": "data"
+      },
+      {
+        "id": "e-s-i",
+        "from": "s",
+        "to": "i",
+        "label": "4KB마다",
+        "kind": "sync"
+      },
+      {
+        "id": "e-i-c",
+        "from": "i",
+        "to": "c",
+        "label": "이진 탐색·스캔",
+        "kind": "data"
+      },
+      {
+        "id": "e-c-z",
+        "from": "c",
+        "to": "z",
+        "label": "sendfile",
+        "kind": "sync"
+      },
+      {
+        "id": "e-p-d",
+        "from": "p",
+        "to": "d",
+        "label": "PID·시퀀스",
+        "kind": "data",
+        "curve": {
+          "c1": [
+            120,
+            215
+          ],
+          "c2": [
+            840,
+            215
+          ]
+        }
+      },
+      {
+        "id": "e-p-r",
+        "from": "p",
+        "to": "r",
+        "label": "acks=all 대기",
+        "kind": "data"
+      },
+      {
+        "id": "e-r-w",
+        "from": "r",
+        "to": "w",
+        "label": "최소 LEO",
+        "kind": "sync"
+      },
+      {
+        "id": "e-w-m",
+        "from": "w",
+        "to": "m",
+        "label": "ISR < min 거부",
+        "kind": "sync"
+      },
+      {
+        "id": "e-m-u",
+        "from": "m",
+        "to": "u",
+        "label": "일관성 vs 가용성",
+        "kind": "sync"
+      },
+      {
+        "id": "e-z-cu",
+        "from": "z",
+        "to": "cu",
+        "label": "Zero-Copy 응답",
+        "kind": "data"
+      },
+      {
+        "id": "e-cu-h",
+        "from": "cu",
+        "to": "h",
+        "label": "heartbeat 3s",
+        "kind": "sync"
+      },
+      {
+        "id": "e-h-g",
+        "from": "h",
+        "to": "g",
+        "label": "session 45s",
+        "kind": "sync"
+      },
+      {
+        "id": "e-g-st",
+        "from": "g",
+        "to": "st",
+        "label": "배정 변경",
+        "kind": "sync"
+      },
+      {
+        "id": "e-st-coop",
+        "from": "st",
+        "to": "coop",
+        "label": "KIP-429",
+        "kind": "sync"
+      },
+      {
+        "id": "e-coop-k",
+        "from": "coop",
+        "to": "k",
+        "label": "KIP-848",
+        "kind": "sync"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "latency",
+      "label": "쓰기 대기",
+      "unit": "ms",
+      "format": "int",
+      "max": 60,
+      "betterWhen": "lower",
+      "hint": "acks 대기·리밸런싱 이동에 걸리는 시간(설명용 예시)"
+    },
+    {
+      "id": "loss",
+      "label": "유실·중복 위험",
+      "unit": "건",
+      "format": "int",
+      "max": 200,
+      "betterWhen": "lower",
+      "hint": "유실 또는 재전달로 중복될 수 있는 레코드(설명용 예시)"
+    },
+    {
+      "id": "stall",
+      "label": "리밸런싱 정지",
+      "unit": "초",
+      "format": "int",
+      "max": 20,
+      "betterWhen": "lower",
+      "hint": "리밸런싱 동안 파티션 처리가 멈추는 시간(설명용 예시)"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "파티션은 세그먼트 로그다 — 순차 append와 희소 인덱스",
+      "subtitle": "1 GiB 세그먼트 · 4 KB마다 .index 8B · .timeindex 12B",
+      "narrative": "파티션 하나는 1 GiB짜리 세그먼트 파일들의 묶음입니다. 새 레코드 배치는 활성 세그먼트 끝에 순서대로 append하고, 4,096바이트가 지날 때마다 오프셋과 파일 위치를 .index에 한 칸 찍습니다. 인덱스는 모든 메시지를 담지 않는 희소 인덱스라 작고, 파일 이름은 첫 오프셋을 20자리로 채워 씁니다.",
+      "keyIdea": "파티션은 1 GiB 세그먼트에 순차 append하고, 4 KB마다 오프셋→위치 한 칸을 남긴다.",
+      "learn": [
+        "세그먼트 파일명은 20자리 base offset(00000000000000000000.log) · 옆에 .index·.timeindex·.txnindex",
+        "log.segment.bytes 1 GiB(1,073,741,824) · log.roll.hours 168(7일) · 활성 세그먼트는 roll 전엔 안 지워짐",
+        "log.retention.hours 168(7일) · log.retention.bytes -1 · 5분(300000ms)마다 검사 · 60초 뒤 삭제",
+        ".index 8바이트(상대 오프셋 4B+물리 위치 4B) · .timeindex 12바이트(타임스탬프 8B+오프셋 4B)",
+        "log.index.interval.bytes 4096마다 1칸 · log.index.size.max.bytes 10 MiB 미리 할당·roll 때 자름"
+      ],
+      "nodes": {
+        "p": "ok",
+        "b": "active",
+        "s": "active",
+        "i": "ok",
+        "c": "idle",
+        "z": "idle",
+        "r": "idle",
+        "w": "idle",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "idle",
+        "h": "idle",
+        "cu": "idle"
+      },
+      "edges": {
+        "e-p-b": "active",
+        "e-b-s": "active",
+        "e-s-i": "ok",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "idle",
+        "e-r-w": "idle",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "idle",
+        "e-cu-h": "idle",
+        "e-h-g": "idle",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-p-b",
+          "count": 2,
+          "duration": 600,
+          "label": "배치 16KB",
+          "color": "accent"
+        },
+        {
+          "edge": "e-b-s",
+          "count": 3,
+          "duration": 500,
+          "label": "순차 append",
+          "color": "ok"
+        },
+        {
+          "edge": "e-s-i",
+          "count": 1,
+          "duration": 500,
+          "label": "4KB마다",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "latency": 5,
+        "loss": 0,
+        "stall": 0
+      },
+      "highlights": [
+        "s",
+        "i"
+      ],
+      "callouts": [
+        {
+          "node": "s",
+          "text": "1 GiB 세그먼트 · 순차 쓰기",
+          "tone": "accent"
+        },
+        {
+          "node": "i",
+          "text": "8B 항목 · 4KB마다",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 2,
+      "title": "읽기는 인덱스 이진 탐색 + page cache",
+      "subtitle": "mmap 희소 인덱스 · 최대 4 KB 스캔 · 디스크 읽기 0",
+      "narrative": "오프셋 1,234,567을 찾으면 .index를 mmap으로 열어 이진 탐색해 1,234,567보다 작거나 같은 가장 큰 항목을 찾습니다. 그 물리 위치부터 .log를 4 KB 남짓 스캔하면 원하는 배치에 닿습니다. 메시지 캐시는 JVM 힙이 아니라 OS page cache라서, 소비자가 따라잡고 있으면 디스크를 읽지 않습니다.",
+      "keyIdea": "인덱스는 4 KB 간격 희소 인덱스라 작고, mmap 이진 탐색 뒤 4 KB만 스캔한다. 메시지 캐시는 OS page cache다.",
+      "learn": [
+        "인덱스는 mmap으로 열어 이진 탐색 — 1 GiB 세그먼트면 최대 262,144칸×8B≈2 MiB",
+        "찾은 위치부터 .log를 최대 4 KB 선형 스캔해 원하는 배치에 닿는다",
+        "브로커는 힙 캐시를 쓰지 않고 OS page cache를 쓴다 — 따라잡은 소비자에게는 디스크 읽기 0",
+        "소비자는 HW까지만 읽는다(커밋된 메시지). read_committed는 LSO까지"
+      ],
+      "nodes": {
+        "p": "idle",
+        "b": "idle",
+        "s": "ok",
+        "i": "active",
+        "c": "active",
+        "z": "idle",
+        "r": "idle",
+        "w": "idle",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "idle",
+        "h": "idle",
+        "cu": "idle"
+      },
+      "edges": {
+        "e-p-b": "idle",
+        "e-b-s": "idle",
+        "e-s-i": "ok",
+        "e-i-c": "active",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "idle",
+        "e-r-w": "idle",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "idle",
+        "e-cu-h": "idle",
+        "e-h-g": "idle",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-i-c",
+          "count": 2,
+          "duration": 500,
+          "label": "이진 탐색",
+          "color": "accent"
+        },
+        {
+          "edge": "e-s-i",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 600,
+          "label": "4KB 스캔",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 2,
+        "loss": 0,
+        "stall": 0
+      },
+      "highlights": [
+        "i",
+        "c"
+      ],
+      "callouts": [
+        {
+          "node": "i",
+          "text": "mmap 이진 탐색",
+          "tone": "accent"
+        },
+        {
+          "node": "c",
+          "text": "OS page cache",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "title": "Zero-Copy(sendfile) — TLS를 켜면 꺼진다",
+      "subtitle": "복사 4번·시스템 콜 2번 → 복사 1번 · SSL은 사용자 공간 암호화",
+      "narrative": "일반 파일 전송은 디스크에서 page cache로, 사용자 버퍼로, 다시 소켓 버퍼로, NIC로 가며 복사가 4번 일어납니다. Kafka는 FileChannel.transferTo로 Linux sendfile을 써서 page cache에서 소켓으로 바로 보내 복사를 1번으로 줄입니다. 다만 TLS는 사용자 공간에서 암호화해야 해서 이 경로를 쓰지 못합니다.",
+      "keyIdea": "Kafka는 sendfile로 page cache를 소켓으로 바로 보내지만, TLS를 켜면 사용자 공간 암호화 때문에 Zero-Copy가 꺼진다.",
+      "learn": [
+        "일반 경로: 디스크→page cache→사용자 버퍼→소켓 버퍼→NIC (복사 4번, 시스템 콜 2번)",
+        "sendfile(Java FileChannel.transferTo): page cache→소켓 직접 · NIC 복사 1번 · 여러 소비자가 재사용",
+        "TLS는 사용자 공간 암호화라 sendfile을 안 쓴다(Kafka는 커널 SSL_sendfile 미지원)",
+        "fsync 기본 아님: log.flush.interval.messages Long.MAX · log.flush.interval.ms null — 내구성은 복제"
+      ],
+      "nodes": {
+        "p": "idle",
+        "b": "idle",
+        "s": "ok",
+        "i": "ok",
+        "c": "active",
+        "z": "active",
+        "r": "idle",
+        "w": "idle",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "idle",
+        "h": "idle",
+        "cu": "ok"
+      },
+      "edges": {
+        "e-p-b": "idle",
+        "e-b-s": "idle",
+        "e-s-i": "idle",
+        "e-i-c": "ok",
+        "e-c-z": "active",
+        "e-p-d": "idle",
+        "e-p-r": "idle",
+        "e-r-w": "idle",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "active",
+        "e-cu-h": "idle",
+        "e-h-g": "idle",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-c-z",
+          "count": 4,
+          "duration": 400,
+          "label": "sendfile",
+          "color": "accent"
+        },
+        {
+          "edge": "e-z-cu",
+          "count": 3,
+          "duration": 450,
+          "label": "복사 1번",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 1,
+        "loss": 0,
+        "stall": 0
+      },
+      "highlights": [
+        "z",
+        "c"
+      ],
+      "callouts": [
+        {
+          "node": "z",
+          "text": "sendfile · 사용자 복사 0",
+          "tone": "accent"
+        },
+        {
+          "node": "cu",
+          "text": "TLS 켜면 Zero-Copy 꺼짐",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 4,
+      "title": "복제 — 팔로워가 당기고, HW까지가 커밋이다",
+      "subtitle": "pull Fetch · replica.lag.time.max.ms 30000 · ISR·HW·leader epoch",
+      "narrative": "쓰기와 읽기는 리더가 처리하고, 팔로워는 리더에게 Fetch를 보내 당겨 옵니다. 팔로워가 30초 동안 Fetch를 안 보내거나 리더의 로그 끝(LEO)까지 못 따라오면 리더가 ISR에서 뺍니다. 모든 ISR이 받은 지점이 HW이고, 소비자는 커밋된 그 지점까지만 읽습니다.",
+      "keyIdea": "팔로워가 Fetch로 당겨 오고, 30초 동안 리더 LEO를 못 따라오면 ISR에서 빠진다. 소비자는 커밋된 HW까지만 읽는다.",
+      "learn": [
+        "복제는 팔로워가 리더에게 Fetch하는 pull — num.replica.fetchers 1 · replica.fetch.max.bytes 1 MiB",
+        "replica.fetch.wait.max.ms 500 · replica.socket.timeout.ms 30000 · 수신 버퍼 64 KiB",
+        "LEO=로그 끝, HW=모든 ISR이 받은 지점(최소 LEO) — 소비자는 HW까지만 본다",
+        "ISR 축소: replica.lag.time.max.ms 30000(30초) 동안 Fetch 없음·LEO 미달 · 복귀 시 leader epoch로 truncate",
+        "ISR이 통째로 비고 unclean.leader.election.enable=false(기본)면 따라잡을 때까지 파티션 오프라인"
+      ],
+      "nodes": {
+        "p": "ok",
+        "b": "ok",
+        "s": "ok",
+        "i": "idle",
+        "c": "idle",
+        "z": "idle",
+        "r": "active",
+        "w": "active",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "idle",
+        "h": "idle",
+        "cu": "idle"
+      },
+      "edges": {
+        "e-p-b": "ok",
+        "e-b-s": "ok",
+        "e-s-i": "idle",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "active",
+        "e-r-w": "active",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "idle",
+        "e-cu-h": "idle",
+        "e-h-g": "idle",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-p-r",
+          "count": 2,
+          "duration": 700,
+          "label": "acks=all",
+          "color": "accent"
+        },
+        {
+          "edge": "e-r-w",
+          "count": 2,
+          "duration": 500,
+          "label": "최소 LEO",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 15,
+        "loss": 0,
+        "stall": 0
+      },
+      "highlights": [
+        "r",
+        "w"
+      ],
+      "callouts": [
+        {
+          "node": "r",
+          "text": "replica.lag 30초 → 제외",
+          "tone": "accent"
+        },
+        {
+          "node": "w",
+          "text": "HW = ISR 최소 LEO",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 5,
+      "title": "acks=all의 함정 — min.insync.replicas 기본 1",
+      "subtitle": "ISR 전원 수신 · 기본 1이면 실효 acks=1 · RF 3 + min 2가 권장",
+      "narrative": "acks=all(3.0부터 기본)은 ISR 전원이 받아야 ack합니다. 그런데 min.insync.replicas 기본값은 1이라 ISR이 리더 1대만 남아도 쓰기가 성공하고, 그 리더가 죽으면 잃습니다. 2로 두면 ISR이 1일 때 NotEnoughReplicas로 거부해 유실을 막습니다. unclean leader election을 켜면 가용성을 얻는 대신 커밋 데이터를 버릴 수 있습니다.",
+      "keyIdea": "acks=all은 ISR 전원을 기다리지만, min.insync.replicas 기본 1이면 ISR이 1대만 남아도 성공해 유실 위험이 생긴다.",
+      "learn": [
+        "acks=0(안 기다림·오프셋 -1) · 1(리더 로컬) · all(-1, ISR 전원) — 3.0부터 기본 all(KIP-679)",
+        "min.insync.replicas 기본 1 — ISR 1대여도 ack·리더 사망 시 유실 · 2면 ISR 1일 때 NotEnoughReplicas",
+        "권장 조합: RF 3 · min.insync.replicas 2 · acks=all · unclean.leader.election.enable=false",
+        "unclean true는 가용성을 얻고 ISR 밖 복제본이 리더가 되어 커밋 데이터를 버릴 수 있다"
+      ],
+      "nodes": {
+        "p": "active",
+        "b": "ok",
+        "s": "ok",
+        "i": "idle",
+        "c": "idle",
+        "z": "idle",
+        "r": "warn",
+        "w": "ok",
+        "m": "active",
+        "u": "warn",
+        "d": "ok",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "idle",
+        "h": "idle",
+        "cu": "idle"
+      },
+      "edges": {
+        "e-p-b": "ok",
+        "e-b-s": "ok",
+        "e-s-i": "idle",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "active",
+        "e-r-w": "ok",
+        "e-w-m": "active",
+        "e-m-u": "active",
+        "e-z-cu": "idle",
+        "e-cu-h": "idle",
+        "e-h-g": "idle",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-p-r",
+          "count": 2,
+          "duration": 700,
+          "label": "ISR 1대",
+          "color": "warn"
+        },
+        {
+          "edge": "e-w-m",
+          "count": 2,
+          "duration": 500,
+          "label": "min=1이면 성공",
+          "color": "error"
+        },
+        {
+          "edge": "e-m-u",
+          "count": 1,
+          "duration": 600,
+          "label": "유실 vs 거부",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "latency": 30,
+        "loss": 120,
+        "stall": 0
+      },
+      "highlights": [
+        "m",
+        "u"
+      ],
+      "callouts": [
+        {
+          "node": "m",
+          "text": "기본 1 — ISR 1이어도 ack",
+          "tone": "error"
+        },
+        {
+          "node": "u",
+          "text": "false면 오프라인, true면 유실",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 6,
+      "title": "멱등 프로듀서 — 재시도 중복을 브로커가 거른다",
+      "subtitle": "PID·epoch·시퀀스 · max.in.flight 5 · linger.ms 5 (4.0~)",
+      "narrative": "enable.idempotence=true(3.0부터 기본)면 프로듀서는 브로커에서 PID와 에포크를 받고, 파티션마다 배치에 단조 증가 시퀀스 번호를 붙입니다. 응답을 못 받아 재시도해도 브로커가 마지막 5개 배치의 시퀀스를 기억해 중복을 거릅니다. 4.0부터는 linger.ms 기본값이 5ms로 올라가 배치를 조금 더 모아 보냅니다.",
+      "keyIdea": "프로듀서는 PID·epoch과 파티션별 시퀀스 번호를 붙이고, 브로커가 중복 배치를 걸러 재시도에도 사본을 하나만 남긴다.",
+      "learn": [
+        "enable.idempotence true(3.0~) · max.in.flight 5까지 순서 보장 · retries 2147483647",
+        "PID+epoch+파티션별 시퀀스 — 중복은 DuplicateSequenceException, 브로커가 마지막 5개 배치 기억",
+        "delivery.timeout.ms 120000 · request.timeout.ms 30000 · retry.backoff.ms 100 · batch.size 16384",
+        "linger.ms 5(4.0 KIP-1030, 이전 0) · buffer.memory 32 MiB · compression.type none",
+        "트랜잭션은 transactional.id + isolation.level=read_committed(기본 read_uncommitted) · DB는 멱등 키"
+      ],
+      "nodes": {
+        "p": "active",
+        "b": "ok",
+        "s": "ok",
+        "i": "idle",
+        "c": "idle",
+        "z": "idle",
+        "r": "ok",
+        "w": "ok",
+        "m": "ok",
+        "u": "ok",
+        "d": "active",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "idle",
+        "h": "idle",
+        "cu": "idle"
+      },
+      "edges": {
+        "e-p-b": "ok",
+        "e-b-s": "ok",
+        "e-s-i": "idle",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "active",
+        "e-p-r": "ok",
+        "e-r-w": "ok",
+        "e-w-m": "ok",
+        "e-m-u": "ok",
+        "e-z-cu": "idle",
+        "e-cu-h": "idle",
+        "e-h-g": "idle",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-p-d",
+          "count": 2,
+          "duration": 500,
+          "label": "PID·seq",
+          "color": "accent"
+        },
+        {
+          "edge": "e-p-b",
+          "count": 2,
+          "duration": 450,
+          "label": "재시도 중복",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "latency": 25,
+        "loss": 5,
+        "stall": 0
+      },
+      "highlights": [
+        "d"
+      ],
+      "callouts": [
+        {
+          "node": "d",
+          "text": "DuplicateSequence 거름",
+          "tone": "accent"
+        },
+        {
+          "node": "p",
+          "text": "enable.idempotence true",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 7,
+      "title": "컨슈머 그룹 — 코디네이터와 두 개의 시계",
+      "subtitle": "heartbeat 3000ms · session 45000ms · max.poll.interval 300000ms",
+      "narrative": "그룹마다 __consumer_offsets의 group.id 해시 파티션 리더가 코디네이터로 붙습니다. 백그라운드 하트비트 스레드는 3초마다 heartbeat를 보내고, 애플리케이션 스레드는 poll을 다시 부르기까지 5분 안에 끝내야 합니다. max.poll.records 기본 500건이라 500건 처리에 5분을 넘기면 실패 멤버가 됩니다.",
+      "keyIdea": "그룹마다 코디네이터가 있고, 하트비트(3초)와 poll 간격(5분)이라는 두 시계가 멤버의 생존과 처리를 따로 감시한다.",
+      "learn": [
+        "__consumer_offsets 기본 50파티션·복제 계수 3, group.id 해시 파티션의 리더가 그룹 코디네이터",
+        "heartbeat.interval.ms 3000(백그라운드 스레드) · session.timeout.ms 45000(3.0~, 이전 10초)",
+        "max.poll.interval.ms 300000(5분) 초과 시 실패 멤버로 리밸런싱 → 미커밋 레코드 재전달",
+        "max.poll.records 500 · auto.commit true·auto.commit.interval.ms 5000 · auto.offset.reset latest",
+        "fetch.min.bytes 1 · fetch.max.wait.ms 500 · fetch.max.bytes 50 MiB · max.partition.fetch.bytes 1 MiB"
+      ],
+      "nodes": {
+        "p": "idle",
+        "b": "idle",
+        "s": "idle",
+        "i": "idle",
+        "c": "idle",
+        "z": "ok",
+        "r": "idle",
+        "w": "idle",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "active",
+        "h": "active",
+        "cu": "active"
+      },
+      "edges": {
+        "e-p-b": "idle",
+        "e-b-s": "idle",
+        "e-s-i": "idle",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "idle",
+        "e-r-w": "idle",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "ok",
+        "e-cu-h": "active",
+        "e-h-g": "active",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cu-h",
+          "count": 4,
+          "duration": 450,
+          "label": "heartbeat 3s",
+          "color": "accent"
+        },
+        {
+          "edge": "e-h-g",
+          "count": 2,
+          "duration": 500,
+          "label": "session 45s",
+          "color": "ok"
+        },
+        {
+          "edge": "e-z-cu",
+          "count": 2,
+          "duration": 450,
+          "label": "poll 500건",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "latency": 2,
+        "loss": 0,
+        "stall": 0
+      },
+      "highlights": [
+        "g",
+        "cu"
+      ],
+      "callouts": [
+        {
+          "node": "g",
+          "text": "__consumer_offsets 50파티션",
+          "tone": "accent"
+        },
+        {
+          "node": "cu",
+          "text": "max.poll.records 500",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 8,
+      "title": "poll이 5분을 넘으면 — 전체가 멈추는 eager 리밸런싱",
+      "subtitle": "기본 전략 [Range, CooperativeSticky] → 실제는 Range(eager)",
+      "narrative": "기본 partition.assignment.strategy는 [RangeAssignor, CooperativeStickyAssignor]이고 실제로는 첫째 Range가 쓰입니다. eager 리밸런싱은 멤버가 늘고 줄 때마다 전원이 전 파티션을 반납하고 JoinGroup·SyncGroup을 다시 하므로 모든 파티션이 그동안 멈춥니다. poll이 5분을 넘기거나 롤링 배포가 반복되면 이 정지가 계속 납니다.",
+      "keyIdea": "기본 partition.assignment.strategy의 첫 항목 Range가 eager라, 리밸런싱 때 멤버 전원이 전 파티션을 반납하고 멈춘다.",
+      "learn": [
+        "트리거: 참여·정상 종료(LeaveGroup)·세션 타임아웃·max.poll.interval 초과·구독 변경·파티션 증가",
+        "기본 [RangeAssignor, CooperativeStickyAssignor]에서 실제로 쓰이는 건 첫째 Range(eager)",
+        "eager는 전원이 전 파티션 반납 후 재배정 · JoinGroup·SyncGroup·Heartbeat",
+        "새 그룹 첫 리밸런싱은 group.initial.rebalance.delay.ms 3000ms 대기 · 동적 멤버는 close()에 LeaveGroup"
+      ],
+      "nodes": {
+        "p": "idle",
+        "b": "idle",
+        "s": "idle",
+        "i": "idle",
+        "c": "idle",
+        "z": "ok",
+        "r": "idle",
+        "w": "idle",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "idle",
+        "coop": "idle",
+        "st": "idle",
+        "g": "active",
+        "h": "warn",
+        "cu": "error"
+      },
+      "edges": {
+        "e-p-b": "idle",
+        "e-b-s": "idle",
+        "e-s-i": "idle",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "idle",
+        "e-r-w": "idle",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "ok",
+        "e-cu-h": "error",
+        "e-h-g": "warn",
+        "e-g-st": "idle",
+        "e-st-coop": "idle",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cu-h",
+          "count": 1,
+          "duration": 1200,
+          "label": "poll 300s 초과",
+          "color": "error"
+        },
+        {
+          "edge": "e-h-g",
+          "count": 2,
+          "duration": 600,
+          "label": "멤버 탈락·재배정",
+          "color": "warn"
+        },
+        {
+          "edge": "e-z-cu",
+          "count": 2,
+          "duration": 500,
+          "label": "미커밋 재전달",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "latency": 3,
+        "loss": 40,
+        "stall": 12
+      },
+      "highlights": [
+        "cu",
+        "h"
+      ],
+      "callouts": [
+        {
+          "node": "cu",
+          "text": "5분 넘으면 리밸런싱",
+          "tone": "error"
+        },
+        {
+          "node": "g",
+          "text": "전원 정지(eager)",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 9,
+      "title": "두 해법 — CooperativeSticky와 정적 멤버십",
+      "subtitle": "KIP-429 2라운드 증분 · KIP-345 group.instance.id · 세션 최대 30분",
+      "narrative": "CooperativeStickyAssignor는 옮겨 갈 파티션만 1라운드에 먼저 반납하고 2라운드에 넘겨받아, 그대로 남는 파티션은 계속 처리합니다. 정적 멤버십은 group.instance.id로 신원을 고정해 정상 종료 때 LeaveGroup을 보내지 않으므로, 세션 타임아웃 안에 같은 ID로 돌아오면 리밸런싱이 아예 없습니다. 대신 크래시 감지는 세션 타임아웃만큼 늦어집니다.",
+      "keyIdea": "CooperativeSticky는 옮길 파티션만 2라운드로 넘기고, 정적 멤버는 LeaveGroup을 안 보내 세션 타임아웃 안이면 리밸런싱이 없다.",
+      "learn": [
+        "CooperativeStickyAssignor(KIP-429)는 명시해야 함 — 한 번의 롤링 재시작으로 전환",
+        "1라운드에 옮길 파티션만 반납·2라운드에 이어받음 — 안 옮기는 파티션은 계속 처리(Sticky 유지)",
+        "정적 멤버십(group.instance.id, KIP-345): 정상 종료 때 LeaveGroup 안 보냄 · 세션 내 복귀 시 리밸런싱 0",
+        "세션 상한 group.max.session.timeout.ms 1800000(30분) · 하한 6000 · max.poll 초과 시 세션 만료 뒤 재배정",
+        "같은 group.instance.id 중복은 기존 멤버 펜싱 · 제거는 AdminClient.removeMembersFromConsumerGroup"
+      ],
+      "nodes": {
+        "p": "idle",
+        "b": "idle",
+        "s": "idle",
+        "i": "idle",
+        "c": "idle",
+        "z": "ok",
+        "r": "idle",
+        "w": "idle",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "idle",
+        "coop": "active",
+        "st": "active",
+        "g": "active",
+        "h": "ok",
+        "cu": "ok"
+      },
+      "edges": {
+        "e-p-b": "idle",
+        "e-b-s": "idle",
+        "e-s-i": "idle",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "idle",
+        "e-r-w": "idle",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "ok",
+        "e-cu-h": "ok",
+        "e-h-g": "ok",
+        "e-g-st": "active",
+        "e-st-coop": "active",
+        "e-coop-k": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-g-st",
+          "count": 2,
+          "duration": 500,
+          "label": "group.instance.id",
+          "color": "accent"
+        },
+        {
+          "edge": "e-st-coop",
+          "count": 2,
+          "duration": 500,
+          "label": "2라운드 증분",
+          "color": "ok"
+        },
+        {
+          "edge": "e-cu-h",
+          "count": 2,
+          "duration": 500,
+          "label": "LeaveGroup 안 보냄",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "latency": 2,
+        "loss": 10,
+        "stall": 1
+      },
+      "highlights": [
+        "coop",
+        "st"
+      ],
+      "callouts": [
+        {
+          "node": "coop",
+          "text": "옮길 파티션만 반납",
+          "tone": "accent"
+        },
+        {
+          "node": "st",
+          "text": "세션 안 복귀 = 리밸런싱 0",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 10,
+      "title": "KIP-848 — heartbeat 하나로 코디네이터가 배정한다",
+      "subtitle": "4.0 GA · ConsumerGroupHeartbeat · uniform · 클라이언트 기본은 아직 classic",
+      "narrative": "KIP-848은 4.0에서 GA가 된 새 컨슈머 그룹 프로토콜입니다. JoinGroup과 SyncGroup이 사라지고 ConsumerGroupHeartbeat 하나로 코디네이터가 배정을 계산해 응답에 실어 주며, 전역 장벽 없이 바뀐 멤버만 점진 조정합니다. 서버는 4.0부터 새 프로토콜이 기본 활성이지만 클라이언트 group.protocol 기본값은 4.4 문서 기준 아직 classic이고, 트래픽을 유지한 채 롤링으로 전환할 수 있습니다.",
+      "keyIdea": "KIP-848에서는 JoinGroup·SyncGroup 없이 ConsumerGroupHeartbeat 하나로 코디네이터가 배정을 계산해 변경분만 점진 조정한다.",
+      "learn": [
+        "4.0 서버 새 프로토콜 기본 활성(group.version) · 클라이언트는 group.protocol=consumer (4.4 기본 classic)",
+        "JoinGroup·SyncGroup 없음 · ConsumerGroupHeartbeat · 전역 장벽 없이 변경분만 점진 조정",
+        "브로커 제어: group.consumer.heartbeat.interval.ms 5000 · session.timeout.ms 45000(45000~60000)",
+        "배정은 브로커 group.consumer.assignors 기본 uniform,range(기본 uniform) · 클라이언트 heartbeat·session·strategy 불가",
+        "롤링 전환(처음 합류 시 Classic→Consumer, 마지막 이탈 시 되돌림) · 클라이언트 assignor·랙 인지 배정은 제약"
+      ],
+      "nodes": {
+        "p": "idle",
+        "b": "idle",
+        "s": "idle",
+        "i": "idle",
+        "c": "idle",
+        "z": "ok",
+        "r": "idle",
+        "w": "idle",
+        "m": "idle",
+        "u": "idle",
+        "d": "idle",
+        "k": "active",
+        "coop": "ok",
+        "st": "ok",
+        "g": "active",
+        "h": "ok",
+        "cu": "ok"
+      },
+      "edges": {
+        "e-p-b": "idle",
+        "e-b-s": "idle",
+        "e-s-i": "idle",
+        "e-i-c": "idle",
+        "e-c-z": "idle",
+        "e-p-d": "idle",
+        "e-p-r": "idle",
+        "e-r-w": "idle",
+        "e-w-m": "idle",
+        "e-m-u": "idle",
+        "e-z-cu": "ok",
+        "e-cu-h": "active",
+        "e-h-g": "active",
+        "e-g-st": "ok",
+        "e-st-coop": "ok",
+        "e-coop-k": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-cu-h",
+          "count": 3,
+          "duration": 400,
+          "label": "ConsumerGroupHeartbeat",
+          "color": "accent"
+        },
+        {
+          "edge": "e-h-g",
+          "count": 2,
+          "duration": 400,
+          "label": "heartbeat 5s",
+          "color": "ok"
+        },
+        {
+          "edge": "e-h-g",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 450,
+          "label": "배정 포함 응답",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "latency": 1,
+        "loss": 2,
+        "stall": 0
+      },
+      "highlights": [
+        "k",
+        "g"
+      ],
+      "callouts": [
+        {
+          "node": "k",
+          "text": "group.protocol=consumer",
+          "tone": "accent"
+        },
+        {
+          "node": "g",
+          "text": "서버가 배정 계산",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 10000
+    }
+  ]
+}

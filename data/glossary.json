@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-27",
+  "updated": "2026-12-28",
   "terms": [
     {
       "term": "DNS",
@@ -777,7 +777,8 @@
       "term": "Kafka",
       "aliases": [
         "카프카",
-        "메시지 브로커"
+        "메시지 브로커",
+        "Apache Kafka"
       ],
       "shortDef": "메시지를 여러 소비자가 나눠 읽는 분산 메시지 브로커",
       "detail": "보낸 쪽과 받는 쪽의 속도 차이를 흡수한다. 메시지는 파티션으로 나뉘어 순서를 지킨다.",
@@ -793,6 +794,10 @@
         {
           "lessonId": "kafka-deep-dive",
           "step": 2
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 1
         }
       ]
     },
@@ -2061,6 +2066,10 @@
         {
           "lessonId": "kafka-deep-dive",
           "step": 2
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 1
         }
       ]
     },
@@ -2106,6 +2115,14 @@
         {
           "lessonId": "kafka-deep-dive",
           "step": 5
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 8
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 9
         }
       ]
     },
@@ -2121,6 +2138,10 @@
         {
           "lessonId": "kafka-deep-dive",
           "step": 6
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 7
         }
       ]
     },
@@ -11810,6 +11831,624 @@
       "lessons": [
         {
           "lessonId": "redis-cluster-sentinel",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "로그 세그먼트 (Log Segment)",
+      "aliases": [
+        "Log Segment",
+        "세그먼트",
+        "active segment"
+      ],
+      "shortDef": "파티션 로그를 1 GiB 단위로 끊은 파일. 이름은 20자리 base offset.",
+      "detail": "파티션 하나는 세그먼트 파일 묶음이다. 파일명은 첫 오프셋을 20자리로 채운 00000000000000000000.log이고 옆에 .index·.timeindex·.txnindex, 파티션 디렉터리에 leader-epoch-checkpoint가 있다. 새 레코드는 활성 세그먼트 끝에 순차 append하고 log.segment.bytes 1 GiB(1,073,741,824) 또는 log.roll.hours 168(7일)을 넘으면 새 세그먼트로 roll한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 1
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Offset Index (.index)",
+      "aliases": [
+        ".index",
+        "offset index"
+      ],
+      "shortDef": "오프셋→파일 위치를 8바이트 항목으로 담은 희소 인덱스 파일.",
+      "detail": "항목은 상대 오프셋 4B + 물리 위치 4B의 8바이트이고 offset−baseOffset으로 저장해 4B에 담는다. log.index.interval.bytes 4096바이트마다 1칸 찍고 mmap으로 열어 이진 탐색한 뒤 4 KB 남짓 선형 스캔한다. 파일은 log.index.size.max.bytes 10 MiB로 미리 할당하고 roll 때 실제 크기로 자르며, 크래시 시 다시 만든다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 1
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "TimeIndex (.timeindex)",
+      "aliases": [
+        ".timeindex",
+        "time index"
+      ],
+      "shortDef": "타임스탬프→상대 오프셋을 12바이트 항목으로 담은 인덱스.",
+      "detail": "타임스탬프 8B + 상대 오프셋 4B(12바이트). (T, O)는 O 이전까지 본 가장 큰 타임스탬프가 T라는 뜻이고 타임스탬프는 단조 증가한다. offsetsForTimes·findOffsetByTimestamp가 이진 탐색으로 오프셋을 찾고, 같은 log.index.interval.bytes 4096 간격으로 채운다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "희소 인덱스 (Sparse Index)",
+      "aliases": [
+        "sparse index"
+      ],
+      "shortDef": "모든 레코드가 아니라 4 KB마다 한 칸만 남기는 인덱스.",
+      "detail": "log.index.interval.bytes 4096바이트마다 오프셋→위치 한 칸을 남긴다. 1 GiB 세그먼트면 최대 262,144칸×8B≈2 MiB라 작고, 찾은 위치부터 최대 4 KB만 스캔해 원하는 배치에 닿는다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "log.segment.bytes",
+      "aliases": [
+        "segment.bytes"
+      ],
+      "shortDef": "세그먼트 하나의 최대 크기. 기본 1 GiB(1,073,741,824).",
+      "detail": "이 크기를 넘으면 새 세그먼트로 roll한다. 시간 기준 log.roll.hours 기본 168(7일, log.roll.ms가 우선)도 있다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "log.retention.hours",
+      "aliases": [
+        "retention.hours"
+      ],
+      "shortDef": "세그먼트를 유지하는 시간. 기본 168시간(7일).",
+      "detail": "log.retention.ms·minutes가 우선한다. log.retention.bytes 기본 -1은 크기 제한 없음. log.retention.check.interval.ms 300000(5분)마다 검사하고, 활성 세그먼트는 보존을 넘겨도 roll 전엔 안 지워지며 log.segment.delete.delay.ms 60000 뒤 삭제한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "log.index.interval.bytes",
+      "aliases": [
+        "index.interval.bytes"
+      ],
+      "shortDef": "오프셋 인덱스에 한 칸을 찍는 로그 바이트 간격. 기본 4096.",
+      "detail": "세그먼트에 4,096바이트가 쌓일 때마다 오프셋·타임 인덱스에 항목을 하나 추가한다. 작을수록 인덱스가 촘촘해 탐색이 빠르지만 커지고, 클수록 스캔 범위가 길어진다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "Page Cache",
+      "aliases": [
+        "pagecache",
+        "페이지 캐시"
+      ],
+      "shortDef": "OS가 파일 내용을 캐시하는 메모리. Kafka의 메시지 캐시.",
+      "detail": "브로커는 메시지를 JVM 힙이 아니라 OS page cache에 두고, 소비자가 따라잡고 있으면 디스크를 읽지 않고 캐시에서만 보낸다. 브로커를 재시작하면 캐시가 비어 첫 읽기가 느릴 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 2
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Zero-Copy (sendfile)",
+      "aliases": [
+        "sendfile",
+        "zero-copy",
+        "제로카피",
+        "transferTo"
+      ],
+      "shortDef": "page cache에서 소켓으로 바로 보내 사용자 공간 복사를 없애는 전송.",
+      "detail": "일반 경로는 디스크→page cache→사용자 버퍼→소켓 버퍼→NIC(복사 4번·시스템 콜 2번)다. Kafka는 Java FileChannel.transferTo로 Linux sendfile을 써서 page cache→소켓으로 직접 보내 NIC 복사 1번만 남긴다. 여러 소비자가 같은 page cache를 재사용한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "TLS와 Zero-Copy",
+      "aliases": [
+        "SSL_sendfile",
+        "TLS zero-copy"
+      ],
+      "shortDef": "TLS를 켜면 sendfile 경로를 못 써서 Zero-Copy가 꺼진다.",
+      "detail": "SSL/TLS는 사용자 공간에서 암호화해야 하고 Kafka는 커널 SSL_sendfile을 쓰지 않으므로 sendfile을 쓰지 않는다. TLS 클러스터는 복사 비용과 CPU 오버헤드가 늘어난다. v0/v1 다운컨버전도 Zero-Copy를 깼지만 4.0에서 v0/v1이 제거됐다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "log.flush.interval.messages",
+      "aliases": [
+        "log.flush.interval.ms",
+        "fsync"
+      ],
+      "shortDef": "fsync 전에 쌓아 둘 메시지 수. 기본 Long.MAX(사실상 안 함).",
+      "detail": "기본값 9223372036854775807이고 log.flush.interval.ms도 null이라 Kafka는 매 메시지 fsync를 하지 않는다. 내구성은 복제(ISR)가 담당하므로 복제본 전부가 동시에 전원이 꺼지면 OS가 아직 안 내린 데이터를 잃을 수 있다. log.flush.offset.checkpoint.interval.ms 기본 60000.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "LEO (Log End Offset)",
+      "aliases": [
+        "Log End Offset",
+        "LEO"
+      ],
+      "shortDef": "복제본 로그의 끝, 다음에 쓸 오프셋.",
+      "detail": "팔로워의 LEO가 리더의 LEO까지 따라오면 ISR에 남는다. replica.lag.time.max.ms 30000 동안 리더 LEO를 못 따라오면 ISR에서 뺀다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "High Watermark (HW)",
+      "aliases": [
+        "HW",
+        "하이 워터마크",
+        "high watermark"
+      ],
+      "shortDef": "모든 ISR이 받은 지점. 소비자가 읽을 수 있는 커밋 경계.",
+      "detail": "HW는 ISR의 최소 LEO가 사실상 상한이고, 소비자는 HW까지만 읽는다. read_committed는 트랜잭션 기준 LSO까지 읽는다. HW 아래의 메시지는 ISR 중 하나가 살아 있는 한 리더가 바뀌어도 잃지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 2
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "ISR (In-Sync Replicas)",
+      "aliases": [
+        "In-Sync Replicas",
+        "ISR"
+      ],
+      "shortDef": "리더를 따라잡은 복제본 집합. 이 안에서만 새 리더가 나온다.",
+      "detail": "리더+팔로워 중 따라잡은 복제본 집합으로 메타데이터에 저장된다. replica.lag.time.max.ms 30000(30초) 동안 Fetch가 없거나 리더 LEO까지 못 따라오면 빠지고, 다시 따라오면 복귀한다(복귀 전 leader epoch 기준 truncate). acks=all은 ISR 전원의 수신을 기다리고 ISR 멤버만 리더가 될 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 4
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "replica.lag.time.max.ms",
+      "aliases": [
+        "replica lag"
+      ],
+      "shortDef": "팔로워를 ISR에서 빼기까지의 지연 시간. 기본 30000ms.",
+      "detail": "팔로워가 이 시간 동안 Fetch를 안 보내거나 리더의 로그 끝(LEO)까지 따라오지 못하면 리더가 ISR에서 뺀다. 기본 30000(30초).",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Leader Epoch",
+      "aliases": [
+        "리더 에포크",
+        "leader-epoch-checkpoint"
+      ],
+      "shortDef": "리더가 바뀔 때마다 증가하는 번호. 팔로워 로그 truncate 기준.",
+      "detail": "세그먼트 디렉터리의 leader-epoch-checkpoint에 리더 에포크를 기록한다. 새 리더에 붙은 팔로워는 자기가 마지막으로 맞춰진 에포크의 끝 오프셋까지만 남기고 로그를 자른 뒤 다시 맞춘다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "unclean.leader.election.enable",
+      "aliases": [
+        "unclean leader election"
+      ],
+      "shortDef": "ISR 밖의 복제본을 리더로 허용할지. 기본 false.",
+      "detail": "false(기본)면 ISR 밖 복제본은 리더가 못 되어 ISR이 비면 따라잡을 때까지 파티션이 오프라인이다(일관성 우선). true면 가용성을 얻는 대신 커밋되지 않은 데이터를 잃을 수 있다. KRaft에서 동적 변경 시 주기적(기본 5분) 또는 kafka-leader-election.sh --unclean으로 즉시 실행한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "acks=all",
+      "aliases": [
+        "acks",
+        "acks=-1"
+      ],
+      "shortDef": "ISR 전원이 받은 뒤에만 프로듀서에 응답하는 acks 설정. 3.0부터 기본.",
+      "detail": "acks=0은 응답 없음(오프셋 -1), 1은 리더 로컬만, all(-1)은 ISR 전원 수신. KIP-679로 Kafka 3.0부터 기본 acks=all·enable.idempotence=true다. 다만 min.insync.replicas 기본 1이면 ISR이 1대만 남아도 acks=all이 성공한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "min.insync.replicas",
+      "aliases": [
+        "min ISR"
+      ],
+      "shortDef": "acks=all 쓰기가 성공할 최소 ISR 수. 기본 1(위험).",
+      "detail": "ISR이 이 수보다 적으면 프로듀서에 NotEnoughReplicas/NotEnoughReplicasAfterAppend를 던진다. 기본 1이면 ISR 1대에서도 ack해 실효 acks=1과 같다. RF 3·min.insync.replicas 2·acks=all·unclean.leader.election.enable=false가 브로커 1대 장애를 허용하는 권장 조합이다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "NotEnoughReplicas",
+      "aliases": [
+        "NotEnoughReplicasAfterAppend"
+      ],
+      "shortDef": "ISR이 min.insync.replicas보다 적을 때 acks=all 쓰기에서 나는 예외.",
+      "detail": "NotEnoughReplicas 또는 NotEnoughReplicasAfterAppend(append 뒤 확인 시)로 프로듀서가 실패한다. 유실을 막는 대신 가용성을 내주는 선택이라 ISR이 줄면 쓰기가 거부된다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Idempotent Producer",
+      "aliases": [
+        "멱등 프로듀서",
+        "enable.idempotence",
+        "idempotence"
+      ],
+      "shortDef": "PID·epoch·시퀀스로 재시도 중복을 막는 프로듀서. 3.0부터 기본.",
+      "detail": "enable.idempotence=true가 기본이고, 프로듀서는 브로커에서 PID와 에포크를 받아 파티션마다 단조 증가 시퀀스 번호를 배치에 붙인다. 브로커는 마지막 5개 배치의 시퀀스를 기억해 중복을 DuplicateSequenceException으로 거른다. max.in.flight 5까지 순서를 보장하고 delivery.timeout.ms 120000까지 재시도한다. Kafka 내부 한정이라 DB 쓰기는 소비자 멱등 키가 필요하다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "max.in.flight.requests.per.connection",
+      "aliases": [
+        "max.in.flight"
+      ],
+      "shortDef": "한 연결에서 응답을 기다리지 않고 보내는 요청 수. 기본 5.",
+      "detail": "idempotence가 켜져 있으면 5까지 순서를 보장한다(브로커가 마지막 5개 배치 시퀀스를 기억). idempotence를 끄고 1보다 크게 하면 재시도 시 순서가 바뀔 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "linger.ms",
+      "aliases": [
+        "linger"
+      ],
+      "shortDef": "배치를 채우려고 기다리는 시간. 기본 5ms(4.0부터, 이전 0).",
+      "detail": "batch.size 16384나 linger.ms가 먼저 닿으면 보낸다. 4.0(KIP-1030)부터 기본이 0→5ms로 바뀌어 배치가 커지고 처리량·지연이 나아졌다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "delivery.timeout.ms",
+      "aliases": [
+        "delivery timeout"
+      ],
+      "shortDef": "linger+요청+재시도를 합친 전송 상한. 기본 120000ms.",
+      "detail": "기본 120000(2분)이고 이 시간이 지나면 실패 처리한다. retries 기본 2147483647·request.timeout.ms 30000·retry.backoff.ms 100·retry.backoff.max.ms 1000과 함께 동작한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "Group Coordinator",
+      "aliases": [
+        "코디네이터",
+        "group coordinator"
+      ],
+      "shortDef": "그룹마다 하나씩 붙는 브로커. 멤버 관리·리밸런싱·오프셋 커밋.",
+      "detail": "__consumer_offsets 기본 50파티션(offsets.topic.num.partitions) 중 group.id 해시 파티션의 리더가 그 그룹의 코디네이터다. 그룹 상태와 (그룹, 토픽, 파티션) 키의 커밋 오프셋을 저장한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 7
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "__consumer_offsets",
+      "aliases": [
+        "consumer offsets"
+      ],
+      "shortDef": "그룹 오프셋과 그룹 상태를 저장하는 내부 토픽.",
+      "detail": "기본 50파티션(offsets.topic.num.partitions 50)·복제 계수 3(offsets.topic.replication.factor 3)·세그먼트 100 MiB(104857600), cleanup.policy는 compact다. 클러스터 크기가 복제 계수보다 작으면 내부 토픽 생성이 실패한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "heartbeat.interval.ms",
+      "aliases": [
+        "heartbeat"
+      ],
+      "shortDef": "컨슈머가 코디네이터에 하트비트를 보내는 주기. 기본 3000ms.",
+      "detail": "백그라운드 하트비트 스레드가 보낸다. session.timeout.ms의 1/3 이하로 두는 게 권장이다. group.protocol=consumer(KIP-848)에서는 브로커 group.consumer.heartbeat.interval.ms(기본 5000)가 대신한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "session.timeout.ms",
+      "aliases": [
+        "session timeout"
+      ],
+      "shortDef": "하트비트가 끊긴 멤버를 내보내는 시간. 기본 45000ms.",
+      "detail": "Kafka 3.0에서 10초→45초로 늘었다. 허용 범위는 group.min.session.timeout.ms 6000~group.max.session.timeout.ms 1800000(30분). 정적 멤버는 이 시간 안에 같은 group.instance.id로 돌아오면 리밸런싱 없이 복귀한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 7
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 8
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "max.poll.interval.ms",
+      "aliases": [
+        "max.poll.interval",
+        "max poll interval"
+      ],
+      "shortDef": "다음 poll()까지 허용하는 최대 간격. 기본 300000ms(5분).",
+      "detail": "이 시간을 넘기면 멤버가 실패한 것으로 보고 리밸런싱해 미커밋 레코드를 재전달한다. max.poll.records 기본 500이라 500건 처리에 5분 넘게 걸리면 자주 걸린다. 정적 멤버는 즉시 넘기지 않고 하트비트를 멈춘 뒤 세션 타임아웃 만료 후 재배정한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 7
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 8
+        },
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "Eager Rebalancing",
+      "aliases": [
+        "eager",
+        "stop-the-world rebalance",
+        "group.initial.rebalance.delay.ms"
+      ],
+      "shortDef": "리밸런싱 때 전원이 전 파티션을 반납하는 클래식 방식.",
+      "detail": "JoinGroup으로 모이고 리더가 배정을 계산해 SyncGroup으로 나눠 준다. 리밸런싱 동안 멤버 전원이 전 파티션을 반납하므로 stop-the-world가 된다. 새 그룹의 첫 리밸런싱은 group.initial.rebalance.delay.ms 3000ms를 기다린다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "RangeAssignor",
+      "aliases": [
+        "Range",
+        "RoundRobinAssignor"
+      ],
+      "shortDef": "기본 배정 전략의 첫 항목. 토픽별로 파티션을 나눈다(eager).",
+      "detail": "partition.assignment.strategy 기본값 [RangeAssignor, CooperativeStickyAssignor]에서 먼저 선택된다. 토픽마다 파티션을 균등하게 나누고 나머지를 앞쪽 컨슈머에 주므로 토픽이 많으면 편중이 생길 수 있다. eager라 리밸런싱 때 전원이 멈춘다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "CooperativeStickyAssignor (KIP-429)",
+      "aliases": [
+        "CooperativeSticky",
+        "cooperative rebalancing",
+        "KIP-429",
+        "StickyAssignor"
+      ],
+      "shortDef": "옮길 파티션만 2라운드로 넘기는 점진 리밸런싱 전략.",
+      "detail": "Sticky처럼 기존 배정을 최대한 유지하고 균형만 맞춘다. 1라운드에 옮겨 갈 파티션만 가진 멤버가 그 파티션만 반납하고 2라운드에 새 멤버가 이어받아, 안 옮기는 파티션은 계속 처리된다. 기본 목록의 첫째가 Range라 명시해야 하며 한 번의 롤링 재시작으로 전환된다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "Static Membership (KIP-345)",
+      "aliases": [
+        "정적 멤버십",
+        "static membership",
+        "KIP-345"
+      ],
+      "shortDef": "group.instance.id로 신원을 고정해 재시작 리밸런싱을 줄이는 방식.",
+      "detail": "정적 멤버는 정상 종료 때 LeaveGroup을 보내지 않으므로 session.timeout.ms 안에 같은 ID로 돌아오면 리밸런싱 없이 원래 배정을 이어받는다. 세션 타임아웃을 30분(1800000)까지 늘릴 수 있으나 크래시 감지가 늦어진다. 같은 ID는 하나만 허용되어 중복 시 기존 멤버가 펜싱된다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "group.instance.id",
+      "aliases": [
+        "instance id"
+      ],
+      "shortDef": "정적 멤버의 고유 ID. 기본 null이면 동적 멤버.",
+      "detail": "비어 있지 않은 문자열이어야 하고 그룹 안에서 유일해야 한다(예: 파드 이름+번호). 같은 ID로 새 인스턴스가 조인하면 기존 멤버가 펜싱(FencedInstanceIdException)된다. 제거는 AdminClient.removeMembersFromConsumerGroup.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "KIP-848 (Consumer Group Protocol)",
+      "aliases": [
+        "KIP-848",
+        "Consumer group protocol",
+        "새 컨슈머 그룹 프로토콜"
+      ],
+      "shortDef": "코디네이터가 배정까지 계산하는 2세대 컨슈머 그룹 프로토콜. 4.0 GA.",
+      "detail": "그룹을 Classic과 Consumer로 나눈다. JoinGroup·SyncGroup 없이 ConsumerGroupHeartbeat 하나로 배정을 받고 전역 장벽 없이 변경분만 점진 조정한다. 서버는 4.0부터 기본 활성(group.version)이지만 클라이언트 group.protocol 기본값은 4.4 기준 classic이다. 클라이언트 사이드 assignor·랙 인지 배정은 아직 제약이고, 롤링으로 온라인 전환이 된다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "group.protocol",
+      "aliases": [
+        "group protocol"
+      ],
+      "shortDef": "컨슈머가 쓸 그룹 프로토콜. classic(기본) 또는 consumer.",
+      "detail": "consumer로 설정해야 KIP-848 새 프로토콜을 쓴다. 켜면 heartbeat.interval.ms·session.timeout.ms·partition.assignment.strategy·enforceRebalance()는 더 이상 쓸 수 없고, 브로커 group.consumer.* 설정이 대신한다. 정규식 구독은 서버(RE2J)에서 평가한다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "ConsumerGroupHeartbeat",
+      "aliases": [
+        "ConsumerGroupHeartbeat 요청"
+      ],
+      "shortDef": "KIP-848에서 멤버가 코디네이터와 오가는 단일 heartbeat 요청.",
+      "detail": "멤버는 이 요청에 에포크·구독·현재 배정을 실어 보내고, 코디네이터는 갱신된 배정을 응답에 실어 준다. 멤버십·하트비트·배정 전달이 한 왕복으로 합쳐진 셈이고 JoinGroup·SyncGroup이 사라졌다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "group.consumer.heartbeat.interval.ms",
+      "aliases": [
+        "group.consumer.session.timeout.ms"
+      ],
+      "shortDef": "KIP-848 consumer 그룹의 하트비트 주기. 기본 5000ms.",
+      "detail": "브로커가 정한다. group.consumer.session.timeout.ms 기본 45000(허용 45000~60000), min/max heartbeat 5000/15000, group.consumer.assignors 기본 uniform,range(기본 uniform)와 함께 브로커 설정이다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "uniform assignor",
+      "aliases": [
+        "UniformAssignor",
+        "group.consumer.assignors",
+        "group.remote.assignor"
+      ],
+      "shortDef": "KIP-848의 기본 서버 배정 전략. 파티션을 가장 고르게 나눈다.",
+      "detail": "group.consumer.assignors 기본 목록 uniform,range에서 첫째인 uniform이 기본이다. 클라이언트는 group.remote.assignor로 다른 것을 고를 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "kafka-isr-rebalance-durability",
           "step": 10
         }
       ]

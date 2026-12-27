@@ -246,6 +246,14 @@
           "level": "advanced",
           "minutes": 14,
           "path": "data/lessons/redis-cluster-sentinel.json"
+        },
+        {
+          "id": "kafka-isr-rebalance-durability",
+          "title": "Kafka 내부 — ISR·acks·Zero-Copy·리밸런싱·KIP-848",
+          "subtitle": "세그먼트 1 GiB·4 KB 인덱스 · sendfile · ISR 30초 · acks=all · CooperativeSticky · 정적 멤버십 · KIP-848",
+          "level": "advanced",
+          "minutes": 15,
+          "path": "data/lessons/kafka-isr-rebalance-durability.json"
         }
       ]
     },
