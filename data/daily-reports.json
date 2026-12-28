@@ -1,8 +1,27 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~46일차",
-  "updated": "2026-12-28",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~47일차",
+  "updated": "2026-12-29",
   "reports": [
+    {
+      "day": 47,
+      "date": "2026-12-29",
+      "title": "분산 ID 생성기 · UUIDv4·UUIDv7·ULID·Snowflake·TSID — 122비트 랜덤 vs 48비트 시간·15/16 vs 1/2~15/16·4,096/ms·시계 역전",
+      "subtitle": "UUIDv4 122비트+ver 4+var 2·2.71×10^18·1.03×10^14에서 10억분의 1 · UUIDv7(RFC 9562, 2024-05) 48 ms+ver 4+rand_a 12+var 2+rand_b 62·10889년·PG18 uuidv7()·Hibernate 7 VERSION_7 · ULID 48+80·26자 Crockford Base32·7ZZZ…·monotonicFactory · Snowflake 1+41+10+12·epoch 1288834974657·69.7년(2080-07-10)·1,024대·4,096/ms·InvalidSystemClock · TSID 42+10+12·epoch 2020-01-01·13자 · JS MAX_SAFE_INTEGER 9,007,199,254,740,991 · InnoDB 16KB·1/16 예약·순차 15/16 vs 무작위 1/2~15/16·MERGE_THRESHOLD 50%·보조 인덱스 PK 복사·BINARY(16) vs CHAR(36)·UUID_TO_BIN swap_flag(v1) · PG uuid 16B·btree 항목 28B vs 20B·fillfactor 90%·리프 90→73%·단편화 ~50%·REINDEX CONCURRENTLY",
+      "topic": "분산 ID 생성기 (UUIDv4 · UUIDv7 · ULID · Snowflake · TSID)와 DB B-Tree PK 단편화·시계 역전",
+      "summary": [
+        "UUIDv4(RFC 9562 §5.4)는 128비트 중 version 4비트(0100)+variant 2비트(10)를 뺀 122비트 랜덤(2^122≈5.3×10^36), 문자열 36자·16바이트다. 생일 문제로 50% 충돌은 2.71×10^18개, 1.03×10^14개에서 중복이 하나라도 있을 확률이 10억분의 1이라 충돌은 실무에서 걱정할 값이 아니다. 진짜 문제는 순서 없는 삽입이다 — InnoDB는 페이지 16KB(innodb_page_size 16384)에 1/16을 비워 둬 순차 삽입이면 15/16 차고 무작위 삽입이면 1/2~15/16로 남으며, 꽉 찬 중간 페이지가 50/50로 쪼개진다(MERGE_THRESHOLD 기본 50%). 보조 인덱스마다 PK가 복사되므로 BIGINT 8B vs BINARY(16) 16B vs CHAR(36)(ascii 36B, utf8mb4 선언 최대 144B)이 모든 보조 인덱스에 곱해진다. MySQL에는 UUID 타입이 없고 UUID()는 v1이라 UUID_TO_BIN(uuid,1) swap_flag(8.0+, 8.0.13+ 식 기본값 DEFAULT (UUID_TO_BIN(UUID(),1)))로 시간 부분을 앞으로 옮겼어야 했지만, v7·ULID은 앞 48비트가 이미 시간이라 swap이 불필요하다. PostgreSQL은 힙 테이블+별도 btree(TID)로 uuid 16B vs bigint 8B → 힙 행 +8B(100만 행 81→89MB), btree 항목은 키+헤더 8B+포인터 4B로 20B vs 28B(리프 약 1.40배, 2733→3832 페이지), fillfactor 90%·8KB 페이지에서 무작위 삽입은 리프 밀도 90→73.1%·단편화 0→49.6%(30→37MB)로 내려가고 REINDEX CONCURRENTLY로 회복한다. PG16 2,000만 행 외부 재현 실험은 랜덤 uuid 152.9초 vs UUIDv7 54.5초 vs bigint 51.2초, WAL 5.23/3.97/3.67GiB, 인덱스 762/602/428MiB, 단편화 49.8%/0%/0%였고 포인트 조회는 거의 같고 범위 스캔·ORDER BY에서 차이가 났다.",
+        "UUIDv7(RFC 9562, 2024-05·RFC 4122 대체)은 unix_ts_ms 48 + ver 4 + rand_a 12 + var 2 + rand_b 62로, 48비트 ms는 약 10889년까지다. 같은 ms 단조 방법은 §6.2의 세 가지 — 고정 카운터(Method 1, rand_a에 두고 권장 12~42비트, 넘치면 카운터를 멈추고 다음 ms 대기 또는 타임스탬프를 살짝 앞당김), 단조 랜덤(Method 2, rand_b 최하위에 랜덤 증분, +1은 추측 가능), sub-ms fraction(Method 3, 최대 12비트, 1ms의 0.4567×4096=1870). PostgreSQL 18(2025-09-25)이 uuidv7()을 네이티브로 넣었고(선택 interval 인자, uuidv4()=gen_random_uuid 별칭, uuid_extract_timestamp/version이 v7 지원) 구현은 Method 3로 rand_a 12비트에 서브-ms fraction을 넣고 get_real_time_ns_ascending()으로 같은 backend 안에서만 시계 역행·고빈도에도 단조를 보장한다(다른 backend·앱 서버 간 같은 ms 순서는 무작위). PG13부터 gen_random_uuid() 코어 내장, JDK UUID는 v4만, Hibernate ORM은 7.0부터 @UuidGenerator(style=VERSION_7)을 지원한다(6.5·6.6엔 없음).",
+        "ULID는 48비트 ms + 80비트 랜덤(ms당 2^80≈1.21×10^24), 이진 16옥텟 빅엔디언, 26자 Crockford Base32(앞 10자 시간+뒤 16자 랜덤, 알파벳 0123456789ABCDEFGHJKMNPQRSTVWXYZ, I·L·O·U 제외·대소문자 무시·URL 안전)이며 26×5=130비트라 첫 글자는 0~7, 최대 문자열은 7ZZZZZZZZZZZZZZZZZZZZZZZZZ다. 같은 ms 기본 순서는 보장되지 않고 monotonicFactory가 최하위 랜덤 비트를 +1(시계 역행 시 마지막 ts 유지, 2^80 넘으면 오류). Snowflake(twitter IdWorker)는 부호 1(0)+시간 41비트 ms(커스텀 epoch 1288834974657=2010-11-04 01:42:54.657 UTC, 2^41ms≈69.7년→2080-07-10 소진)+머신 10비트(1,024대=DC 5+워커 5)+시퀀스 12비트(ms당 4,096, 초당 4,096,000), 근사 k-sorted, 시계가 뒤로 가면 InvalidSystemClock으로 lastTimestamp를 넘어설 때까지 발급 거부·시퀀스 넘침 시 tilNextMillis 스핀, 예: 1888944671579078978→2025-02-10T13:34:39.256Z·machine 360·seq 322. TSID(tsid-creator)는 64비트=42비트 ms(epoch 2020-01-01 00:00:00 UTC=1577836800000, 2^42ms≈139.4년→unsigned 2159년·signed 64비트면 약 69년)+22비트(기본 노드 10=1,024·카운터 12=4,096, 노드 0~20비트 조정), 카운터는 새 ms마다 랜덤 재시드·같은 ms +1·넘치면 타임스탬프 1ms 앞당김, tsidcreator.node/TSIDCREATOR_NODE, 문자열 13자 Crockford Base32. JavaScript Number.MAX_SAFE_INTEGER=2^53−1=9,007,199,254,740,991라 2026년 Snowflake 값≈2.1×10^18은 double 반올림으로 다른 값이 된다(2137685021292921154→2137685021292921088, 66 차이) → 문자열 직렬화(ToStringSerializer·WRITE_NUMBERS_AS_STRINGS)·BigInt.",
+        "운영 함정: ① 시계 역전 — NTP step으로 System.currentTimeMillis가 뒤로 가면 정렬이 깨지고 같은 ms 재진입 시 시퀀스 초기화로 중복. Snowflake InvalidSystemClock 거부, TSID 1ms 앞당김, PG18 get_real_time_ns_ascending(), 대응은 대기·거부+알림·논리 시계 max(now,last)(재시작·다중 인스턴스에서 last 유실 위험)·카운터 비트 임대(12비트=ms당 4,096)·NTP slew. ② 노드 번호 충돌 — 머신 10비트=1,024대, 같은 번호 두 프로세스가 같은 ms·시퀀스를 쓰면 완전 중복. K8s StatefulSet <이름>-<순번> ordinal을 workerId로(세트·리전별 대역 분리), Deployment는 랜덤 suffix라 Redis INCR·SET NX PX·etcd lease로 슬롯 임대+갱신 실패 시 발급 중지(펜싱), MAC/IP 해시는 IP 변동·NAT·10비트 생일 충돌로 부적합. ③ ID 노출·열거 — AUTO_INCREMENT는 1001 다음 1002로 IDOR·규모 노출, Snowflake·UUIDv7은 생성 시각·머신 비트 노출이라 비밀 토큰(비밀번호 재설정 등)에는 CSPRNG 128비트 랜덤을 쓰고 내부 BIGINT PK+외부 public_id(UUIDv7/ULID) 분리, 인가는 객체 소유권을 확인."
+      ],
+      "questions": [
+        "주문 테이블 PK를 UUIDv4로 바꿨더니 쓰기가 느려지고 디스크가 커졌습니다. InnoDB와 PostgreSQL에서 각각 왜 그런지, UUIDv7로 바꾸면 무엇이 해결되고 무엇이 남는지 설명해 보세요.",
+        "Snowflake·TSID 같은 64비트 분산 ID를 쓴다고 할 때, ① 서버 시계가 NTP로 뒤로 갔을 때 ② 여러 파드가 같은 노드 번호를 받았을 때 ③ 이 ID를 브라우저(JS)에 내려줄 때 각각 무슨 일이 나고 어떻게 막나요?"
+      ],
+      "html": "reports/day-47.html",
+      "lessonId": "distributed-id-generators"
+    },
     {
       "day": 46,
       "date": "2026-12-28",

@@ -1,0 +1,1235 @@
+{
+  "id": "distributed-id-generators",
+  "title": "분산 ID — UUIDv7·ULID·Snowflake와 B-Tree PK 페이지 분할",
+  "subtitle": "122비트 랜덤 vs 48비트 시간 · 15/16 vs 1/2~15/16 · 4,096/ms · 시계 역전 · JS 2^53−1",
+  "summary": "AUTO_INCREMENT에서 UUIDv4로 바꾸는 순간 B-Tree 중간 페이지가 50/50으로 쪼개지고 InnoDB 보조 인덱스마다 16바이트 PK가 복사되는 과정, UUIDv7(RFC 9562, 2024-05)과 ULID가 48비트 밀리초를 앞에 두어 오른쪽 끝에 다시 append하는 이유, Snowflake·TSID의 64비트 비트 배치와 노드 번호·시계 역전·JS 2^53−1 정밀도 함정, 그리고 열거 공격을 막는 public_id 분리까지 열 장면으로 따라갑니다. 수치는 RFC 9562·ULID 스펙·PostgreSQL 18·MySQL 8.0 문서로 확인한 값이며 화면의 지연·채움률·중복 수치는 설명용 예시입니다.",
+  "level": "advanced",
+  "minutes": 14,
+  "tags": [
+    "uuid",
+    "uuidv7",
+    "ulid",
+    "snowflake",
+    "tsid",
+    "b-tree",
+    "page-split",
+    "auto-increment",
+    "clock-skew",
+    "postgresql",
+    "innodb"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "g4",
+        "label": "UUIDv4",
+        "sub": "122비트 랜덤 · 16B",
+        "icon": "chip",
+        "x": 40,
+        "y": 70
+      },
+      {
+        "id": "g7",
+        "label": "UUIDv7",
+        "sub": "48 ms + rand_a 12",
+        "icon": "chip",
+        "x": 260,
+        "y": 70
+      },
+      {
+        "id": "ul",
+        "label": "ULID",
+        "sub": "48 ms + 80 · 26자",
+        "icon": "chip",
+        "x": 480,
+        "y": 70
+      },
+      {
+        "id": "sf",
+        "label": "Snowflake",
+        "sub": "41+10+12 · 4,096/ms",
+        "icon": "chip",
+        "x": 700,
+        "y": 70
+      },
+      {
+        "id": "ts",
+        "label": "TSID",
+        "sub": "42+10+12 · 13자",
+        "icon": "chip",
+        "x": 920,
+        "y": 70
+      },
+      {
+        "id": "js",
+        "label": "JS 클라이언트",
+        "sub": "MAX_SAFE_INTEGER 2^53−1",
+        "icon": "phone",
+        "x": 1140,
+        "y": 70
+      },
+      {
+        "id": "pk",
+        "label": "주문 PK",
+        "sub": "8B BIGINT vs 16B UUID",
+        "icon": "table",
+        "x": 40,
+        "y": 310
+      },
+      {
+        "id": "page",
+        "label": "InnoDB 페이지 16KB",
+        "sub": "순차 15/16 · 무작위 1/2~15/16",
+        "icon": "database",
+        "x": 260,
+        "y": 310
+      },
+      {
+        "id": "split",
+        "label": "페이지 분할 50/50",
+        "sub": "채움률 ↓ · 버퍼 풀 오염",
+        "icon": "refresh",
+        "x": 480,
+        "y": 310
+      },
+      {
+        "id": "sec",
+        "label": "보조 인덱스",
+        "sub": "PK 16B 복사 · CHAR(36) 36B",
+        "icon": "table",
+        "x": 700,
+        "y": 310
+      },
+      {
+        "id": "btree",
+        "label": "PG btree · 힙",
+        "sub": "리프 90→73% · 행 +8B",
+        "icon": "database",
+        "x": 920,
+        "y": 310
+      },
+      {
+        "id": "clock",
+        "label": "NTP 시계 역전",
+        "sub": "뒤로 가면 중복·정렬 붕괴",
+        "icon": "bell",
+        "x": 40,
+        "y": 550
+      },
+      {
+        "id": "c2",
+        "label": "대기 · 거부 · 논리 시계",
+        "sub": "InvalidSystemClock · 1ms 앞당김",
+        "icon": "lock",
+        "x": 260,
+        "y": 550
+      },
+      {
+        "id": "node",
+        "label": "노드 번호 workerId",
+        "sub": "10비트 = 1,024대",
+        "icon": "shield",
+        "x": 480,
+        "y": 550
+      },
+      {
+        "id": "lease",
+        "label": "슬롯 임대 + 펜싱",
+        "sub": "Redis·etcd lease · StatefulSet",
+        "icon": "lock",
+        "x": 700,
+        "y": 550
+      },
+      {
+        "id": "enum",
+        "label": "열거 공격 IDOR",
+        "sub": "1001 다음은 1002",
+        "icon": "user",
+        "x": 920,
+        "y": 550
+      },
+      {
+        "id": "pub",
+        "label": "public_id 분리",
+        "sub": "외부 UUIDv7/ULID · 내부 BIGINT",
+        "icon": "shield",
+        "x": 1140,
+        "y": 550
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-g4-pk",
+        "from": "g4",
+        "to": "pk",
+        "label": "v4 PK",
+        "kind": "data"
+      },
+      {
+        "id": "e-g7-pk",
+        "from": "g7",
+        "to": "pk",
+        "label": "v7 PK",
+        "kind": "data"
+      },
+      {
+        "id": "e-ul-pk",
+        "from": "ul",
+        "to": "pk",
+        "label": "ULID",
+        "kind": "data"
+      },
+      {
+        "id": "e-sf-pk",
+        "from": "sf",
+        "to": "pk",
+        "label": "BIGINT",
+        "kind": "data"
+      },
+      {
+        "id": "e-ts-pk",
+        "from": "ts",
+        "to": "pk",
+        "label": "BIGINT",
+        "kind": "data"
+      },
+      {
+        "id": "e-pk-page",
+        "from": "pk",
+        "to": "page",
+        "label": "INSERT",
+        "kind": "data"
+      },
+      {
+        "id": "e-page-split",
+        "from": "page",
+        "to": "split",
+        "label": "꽉 차면",
+        "kind": "error"
+      },
+      {
+        "id": "e-page-sec",
+        "from": "page",
+        "to": "sec",
+        "label": "PK 복사",
+        "kind": "data"
+      },
+      {
+        "id": "e-pk-btree",
+        "from": "pk",
+        "to": "btree",
+        "label": "UUID btree",
+        "kind": "sync",
+        "curve": {
+          "c1": [
+            125,
+            480
+          ],
+          "c2": [
+            1005,
+            480
+          ]
+        }
+      },
+      {
+        "id": "e-sf-js",
+        "from": "sf",
+        "to": "js",
+        "label": "Long → JSON",
+        "kind": "data",
+        "curve": {
+          "c1": [
+            760,
+            20
+          ],
+          "c2": [
+            1240,
+            20
+          ]
+        }
+      },
+      {
+        "id": "e-ts-js",
+        "from": "ts",
+        "to": "js",
+        "label": "13자 문자열",
+        "kind": "data"
+      },
+      {
+        "id": "e-sf-clock",
+        "from": "sf",
+        "to": "clock",
+        "label": "시계 의존",
+        "kind": "sync",
+        "curve": {
+          "c1": [
+            785,
+            240
+          ],
+          "c2": [
+            125,
+            240
+          ]
+        }
+      },
+      {
+        "id": "e-clock-c2",
+        "from": "clock",
+        "to": "c2",
+        "label": "역행 감지",
+        "kind": "error"
+      },
+      {
+        "id": "e-sf-node",
+        "from": "sf",
+        "to": "node",
+        "label": "workerId",
+        "kind": "sync"
+      },
+      {
+        "id": "e-node-lease",
+        "from": "node",
+        "to": "lease",
+        "label": "임대·펜싱",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pk-enum",
+        "from": "pk",
+        "to": "enum",
+        "label": "번호 노출",
+        "kind": "error"
+      },
+      {
+        "id": "e-enum-pub",
+        "from": "enum",
+        "to": "pub",
+        "label": "공개 ID 분리",
+        "kind": "sync"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "write",
+      "label": "INSERT 지연",
+      "unit": "ms",
+      "format": "int",
+      "max": 400,
+      "betterWhen": "lower",
+      "hint": "한 행을 넣는 데 드는 지연(설명용 예시)"
+    },
+    {
+      "id": "fill",
+      "label": "리프 채움률",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher",
+      "hint": "B-Tree 리프 페이지가 차 있는 비율(설명용 예시)"
+    },
+    {
+      "id": "dup",
+      "label": "중복 위험 ID",
+      "unit": "건",
+      "format": "int",
+      "max": 20,
+      "betterWhen": "lower",
+      "hint": "노드 번호 충돌·시계 역행·JS 반올림으로 겹칠 수 있는 ID(설명용 예시)"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "AUTO_INCREMENT — 오른쪽 끝 페이지에 순차 append",
+      "subtitle": "8바이트 · 15/16 채움 · 버퍼 풀의 한 페이지만 만짐",
+      "narrative": "주문 테이블 PK를 BIGINT AUTO_INCREMENT로 두면 새 행은 B-Tree 가장 오른쪽 페이지 끝에만 들어갑니다. InnoDB는 페이지에 1/16을 비워 두므로 순차 삽입이면 페이지가 15/16까지 차고, 버퍼 풀은 그 오른쪽 페이지 하나만 붙잡고 있으면 됩니다. 이 장면이 아래 다섯 생성기와 비교할 기준입니다.",
+      "keyIdea": "PK가 순서대로 들어오면 B-Tree는 오른쪽 끝 한 페이지만 만진다.",
+      "shortTitle": "AUTO_INCREMENT",
+      "learn": [
+        "AUTO_INCREMENT/IDENTITY = 8바이트 BIGINT · DB가 순번을 매김 · 오른쪽 끝에 순차 append",
+        "InnoDB 페이지 16KB, 1/16 예약 → 순차 15/16 채움 · MERGE_THRESHOLD 50%",
+        "순차 키는 작업 집합이 오른쪽 끝 페이지 하나 · 무작위 키는 인덱스 전체가 작업 집합"
+      ],
+      "nodes": {
+        "g4": "idle",
+        "g7": "idle",
+        "ul": "idle",
+        "sf": "idle",
+        "ts": "idle",
+        "js": "idle",
+        "pk": "ok",
+        "page": "active",
+        "split": "idle",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "idle",
+        "c2": "idle",
+        "node": "idle",
+        "lease": "idle",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "idle",
+        "e-ul-pk": "idle",
+        "e-sf-pk": "idle",
+        "e-ts-pk": "idle",
+        "e-pk-page": "active",
+        "e-page-split": "idle",
+        "e-page-sec": "ok",
+        "e-pk-btree": "ok",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "idle",
+        "e-clock-c2": "idle",
+        "e-sf-node": "idle",
+        "e-node-lease": "idle",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-pk-page",
+          "count": 3,
+          "duration": 500,
+          "label": "BIGINT 8B",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "write": 6,
+        "fill": 94,
+        "dup": 0
+      },
+      "highlights": [
+        "page"
+      ],
+      "callouts": [
+        {
+          "node": "page",
+          "text": "15/16 채움 · 오른쪽 끝만",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "UUIDv4로 바꾼 날 — 122비트 랜덤이 페이지를 반으로 쪼갠다",
+      "subtitle": "무작위 위치 삽입 · 페이지 분할 50/50 · 버퍼 풀 전체가 뜨거워진다",
+      "narrative": "UUIDv4는 128비트 중 version 4비트와 variant 2비트를 뺀 122비트를 랜덤으로 채웁니다. 충돌은 사실상 걱정할 값이 아니지만(1.03×10^14개에서 10억분의 1), 첫 바이트부터 무작위라 B-Tree 입장에서는 이미 꽉 찬 중간 페이지에 계속 끼워 넣는 일이 됩니다. 그 페이지가 반으로 쪼개지고 채움률이 내려가며, 인덱스 전체가 버퍼 풀에서 뜨거워집니다.",
+      "keyIdea": "랜덤 키는 꽉 찬 중간 페이지에 들어가 페이지를 50/50으로 쪼갠다.",
+      "shortTitle": "UUIDv4 랜덤 삽입",
+      "learn": [
+        "UUIDv4 = 122비트 랜덤 + version 4 + variant 2 · 16바이트 · 문자열 36자",
+        "50% 충돌 2.71×10^18개 · 1.03×10^14개에서 10억분의 1 · 실무에서 걱정할 값 아님",
+        "무작위 삽입 → InnoDB 페이지 1/2~15/16 채움 · 페이지 분할 50/50 · 버퍼 풀 오염"
+      ],
+      "nodes": {
+        "g4": "active",
+        "g7": "idle",
+        "ul": "idle",
+        "sf": "idle",
+        "ts": "idle",
+        "js": "idle",
+        "pk": "active",
+        "page": "warn",
+        "split": "error",
+        "sec": "idle",
+        "btree": "idle",
+        "clock": "idle",
+        "c2": "idle",
+        "node": "idle",
+        "lease": "idle",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "active",
+        "e-g7-pk": "idle",
+        "e-ul-pk": "idle",
+        "e-sf-pk": "idle",
+        "e-ts-pk": "idle",
+        "e-pk-page": "active",
+        "e-page-split": "error",
+        "e-page-sec": "idle",
+        "e-pk-btree": "idle",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "idle",
+        "e-clock-c2": "idle",
+        "e-sf-node": "idle",
+        "e-node-lease": "idle",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-g4-pk",
+          "count": 4,
+          "duration": 350,
+          "label": "122비트 랜덤",
+          "color": "warn"
+        },
+        {
+          "edge": "e-pk-page",
+          "count": 4,
+          "duration": 500,
+          "label": "무작위 위치",
+          "color": "warn"
+        },
+        {
+          "edge": "e-page-split",
+          "count": 2,
+          "duration": 700,
+          "label": "50/50 분할",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "write": 240,
+        "fill": 68,
+        "dup": 0
+      },
+      "highlights": [
+        "split"
+      ],
+      "callouts": [
+        {
+          "node": "split",
+          "text": "이미 찬 페이지를 50/50로",
+          "tone": "error"
+        },
+        {
+          "node": "g4",
+          "text": "122비트 랜덤 · 16B",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "title": "보조 인덱스마다 PK 복사 — 16바이트의 청구서",
+      "subtitle": "InnoDB 보조 인덱스 · PG btree 28B vs 20B · 힙 행 +8B",
+      "narrative": "InnoDB에서는 모든 보조 인덱스 항목에 PK가 복사됩니다. 8바이트 BIGINT가 16바이트 BINARY(16)이 되면 보조 인덱스마다 항목이 두꺼워지고, CHAR(36)로 저장하면 36바이트(utf8mb4 선언 기준 최대 144바이트)까지 커집니다. PostgreSQL은 보조 인덱스에 PK를 복사하지 않지만 힙 행이 행당 8바이트 늘고 btree 항목이 20바이트에서 28바이트로 커집니다.",
+      "keyIdea": "InnoDB는 보조 인덱스마다 PK를 복사하고, PG는 항목이 20B에서 28B로 커진다.",
+      "shortTitle": "PK 폭의 청구서",
+      "learn": [
+        "InnoDB 보조 인덱스 항목 = 인덱스 컬럼 + PK · BINARY(16) 16B vs CHAR(36) 36B(ascii)",
+        "MySQL에는 UUID 타입이 없음 · UUID()는 v1 · UUID_TO_BIN(uuid,1) swap_flag는 v1용 · v7/ULID은 swap 불필요",
+        "PG btree 항목: bigint 20B vs uuid 28B → 리프 약 1.40배 · 힙 행 +8B · fillfactor 90%"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "idle",
+        "ul": "idle",
+        "sf": "idle",
+        "ts": "idle",
+        "js": "idle",
+        "pk": "ok",
+        "page": "ok",
+        "split": "warn",
+        "sec": "active",
+        "btree": "active",
+        "clock": "idle",
+        "c2": "idle",
+        "node": "idle",
+        "lease": "idle",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "ok",
+        "e-g7-pk": "idle",
+        "e-ul-pk": "idle",
+        "e-sf-pk": "idle",
+        "e-ts-pk": "idle",
+        "e-pk-page": "ok",
+        "e-page-split": "warn",
+        "e-page-sec": "active",
+        "e-pk-btree": "active",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "idle",
+        "e-clock-c2": "idle",
+        "e-sf-node": "idle",
+        "e-node-lease": "idle",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-page-sec",
+          "count": 3,
+          "duration": 500,
+          "label": "PK 16B 복사",
+          "color": "warn"
+        },
+        {
+          "edge": "e-pk-btree",
+          "count": 2,
+          "duration": 700,
+          "label": "28B vs 20B",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "write": 205,
+        "fill": 70,
+        "dup": 0
+      },
+      "highlights": [
+        "sec",
+        "btree"
+      ],
+      "callouts": [
+        {
+          "node": "sec",
+          "text": "PK 16B가 모든 인덱스에",
+          "tone": "warn"
+        },
+        {
+          "node": "btree",
+          "text": "28B vs 20B · 리프 73%",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "title": "UUIDv7 — 48비트 ms를 맨 앞에 두면 다시 오른쪽 끝에 쓴다",
+      "subtitle": "48 ms + ver 4 + rand_a 12 + var 2 + rand_b 62 · PG18 uuidv7()",
+      "narrative": "RFC 9562(2024-05)의 UUIDv7은 48비트 Unix ms를 맨 앞에 둡니다. 이제 새 UUID는 다시 B-Tree 오른쪽 끝 페이지에 append되고, 같은 밀리초 안에서만 rand_a 12비트와 rand_b 62비트로 순서와 유일성을 만듭니다. PostgreSQL 18은 uuidv7()을 네이티브로 제공하고, 구현은 rand_a에 서브-밀리초 fraction을 넣어 같은 backend 안에서 단조 증가를 보장합니다.",
+      "keyIdea": "UUIDv7은 ms를 앞에 두어 B-Tree에 append하고, 같은 ms 안만 rand_a·rand_b로 순서를 잡는다.",
+      "shortTitle": "UUIDv7 시간 순",
+      "learn": [
+        "48비트 unix_ts_ms + ver 4 + rand_a 12 + var 2 + rand_b 62 · 10889년까지",
+        "같은 ms 단조: 고정 카운터 12~42비트 · 단조 랜덤 · sub-ms fraction(rand_a 12비트)",
+        "PG18 uuidv7()·uuidv7(interval) · get_real_time_ns_ascending() · backend 안 단조 · Hibernate 7 VERSION_7"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "active",
+        "ul": "idle",
+        "sf": "idle",
+        "ts": "idle",
+        "js": "idle",
+        "pk": "active",
+        "page": "ok",
+        "split": "ok",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "idle",
+        "c2": "idle",
+        "node": "idle",
+        "lease": "idle",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "active",
+        "e-ul-pk": "idle",
+        "e-sf-pk": "idle",
+        "e-ts-pk": "idle",
+        "e-pk-page": "active",
+        "e-page-split": "ok",
+        "e-page-sec": "ok",
+        "e-pk-btree": "ok",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "idle",
+        "e-clock-c2": "idle",
+        "e-sf-node": "idle",
+        "e-node-lease": "idle",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-g7-pk",
+          "count": 4,
+          "duration": 350,
+          "label": "48 ms + 74비트",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pk-page",
+          "count": 4,
+          "duration": 450,
+          "label": "오른쪽 끝 append",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "write": 18,
+        "fill": 90,
+        "dup": 0
+      },
+      "highlights": [
+        "g7",
+        "page"
+      ],
+      "callouts": [
+        {
+          "node": "g7",
+          "text": "48비트 ms가 맨 앞",
+          "tone": "accent"
+        },
+        {
+          "node": "page",
+          "text": "오른쪽 끝에 append",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 5,
+      "title": "ULID — 48비트 ms + 80비트 랜덤, 26자 Crockford Base32",
+      "subtitle": "앞 10자 시간 + 뒤 16자 랜덤 · 첫 글자 0~7 · monotonicFactory",
+      "narrative": "ULID는 같은 발상을 128비트에 담고 뒤 80비트를 랜덤으로 둡니다. 5비트씩 Crockford Base32로 부호화해 26자(앞 10자 시간, 뒤 16자 랜덤)가 되고, I·L·O·U를 빼서 대소문자를 가리지 않습니다. 같은 밀리초 안의 순서는 기본으로 보장되지 않고, monotonicFactory가 최하위 랜덤 비트를 1씩 올려 엄격한 단조를 만듭니다.",
+      "keyIdea": "ULID은 48+80비트를 26자 Base32로 쓰고, 같은 ms는 monotonicFactory로 +1 한다.",
+      "shortTitle": "ULID Base32",
+      "learn": [
+        "48비트 ms + 80비트 랜덤 · ms당 2^80 ≈ 1.21×10^24개 · 이진 16옥텟",
+        "26자 Crockford Base32(10+16) · I·L·O·U 제외 · 최대 7ZZZZZZZZZZZZZZZZZZZZZZZZZ · 대소문자 무시",
+        "같은 ms 기본 순서 보장 없음 · monotonicFactory 최하위 랜덤 비트 +1 · 2^80 넘으면 오류"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "ok",
+        "ul": "active",
+        "sf": "idle",
+        "ts": "idle",
+        "js": "idle",
+        "pk": "ok",
+        "page": "ok",
+        "split": "ok",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "idle",
+        "c2": "idle",
+        "node": "idle",
+        "lease": "idle",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "ok",
+        "e-ul-pk": "active",
+        "e-sf-pk": "idle",
+        "e-ts-pk": "idle",
+        "e-pk-page": "active",
+        "e-page-split": "ok",
+        "e-page-sec": "ok",
+        "e-pk-btree": "ok",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "idle",
+        "e-clock-c2": "idle",
+        "e-sf-node": "idle",
+        "e-node-lease": "idle",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-ul-pk",
+          "count": 4,
+          "duration": 350,
+          "label": "26자 ULID",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pk-page",
+          "count": 4,
+          "duration": 450,
+          "label": "append",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "write": 17,
+        "fill": 91,
+        "dup": 0
+      },
+      "highlights": [
+        "ul",
+        "pk"
+      ],
+      "callouts": [
+        {
+          "node": "ul",
+          "text": "26자 · 첫 글자 0~7",
+          "tone": "accent"
+        },
+        {
+          "node": "pk",
+          "text": "16B 그대로 = 시간 순",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "Snowflake — 64비트 8바이트에 시간·머신·시퀀스를 담는다",
+      "subtitle": "부호 1 + 시간 41 + 머신 10 + 시퀀스 12 · epoch 1288834974657 · 4,096/ms",
+      "narrative": "16바이트가 아깝다면 64비트로 내려갑니다. Snowflake는 41비트 밀리초(커스텀 epoch 1288834974657, 약 69.7년 뒤인 2080-07-10 소진) 뒤에 머신 10비트(1,024대)와 시퀀스 12비트(ms당 4,096개)를 붙입니다. TSID는 같은 구조를 42비트(2020-01-01 epoch) + 노드 10 + 카운터 12로 바꿔 부호 없는 64비트 전체를 쓰고 13자 Base32 문자열로도 표현합니다. BIGINT 8바이트라 B-Tree에는 다시 순차 append이고 보조 인덱스도 얇습니다.",
+      "keyIdea": "Snowflake·TSID는 64비트 8바이트 BIGINT라 B-Tree에 순차 append되고 보조 인덱스도 얇다.",
+      "shortTitle": "Snowflake 64비트",
+      "learn": [
+        "Snowflake = 부호 1(0) + 시간 41 + 머신 10 + 시퀀스 12 · ms당 4,096개 · epoch 1288834974657",
+        "2^41 ms ≈ 69.7년 → 2080-07-10 · 근사 k-sorted · 시계 역행 시 InvalidSystemClock",
+        "TSID = 42비트(2020-01-01=1577836800000)+노드 10+카운터 12 · 13자 Crockford Base32 · unsigned 139년"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "ok",
+        "ul": "ok",
+        "sf": "active",
+        "ts": "idle",
+        "js": "idle",
+        "pk": "active",
+        "page": "ok",
+        "split": "ok",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "idle",
+        "c2": "idle",
+        "node": "idle",
+        "lease": "idle",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "idle",
+        "e-ul-pk": "ok",
+        "e-sf-pk": "active",
+        "e-ts-pk": "idle",
+        "e-pk-page": "active",
+        "e-page-split": "ok",
+        "e-page-sec": "ok",
+        "e-pk-btree": "ok",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "idle",
+        "e-clock-c2": "idle",
+        "e-sf-node": "idle",
+        "e-node-lease": "idle",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sf-pk",
+          "count": 5,
+          "duration": 320,
+          "label": "BIGINT 64비트",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pk-page",
+          "count": 5,
+          "duration": 420,
+          "label": "8B append",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "write": 9,
+        "fill": 94,
+        "dup": 0
+      },
+      "highlights": [
+        "sf",
+        "pk"
+      ],
+      "callouts": [
+        {
+          "node": "sf",
+          "text": "41+10+12 = 64비트",
+          "tone": "accent"
+        },
+        {
+          "node": "pk",
+          "text": "BIGINT 8B 그대로",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "노드 번호 충돌 — 같은 workerId 두 파드가 같은 ms에 찍으면 완전 중복",
+      "subtitle": "10비트 1,024대 · StatefulSet 순번 · Redis/etcd lease + 펜싱",
+      "narrative": "64비트의 대가는 노드 번호입니다. 머신 10비트는 1,024대뿐이라, 같은 번호를 받은 두 파드가 같은 밀리초에 같은 시퀀스를 쓰면 ID가 완전히 같아집니다. 쿠버네티스에서는 StatefulSet의 고정 순번을 workerId로 쓰고, Deployment처럼 이름이 랜덤이면 Redis·etcd로 슬롯을 임대하고 갱신에 실패하면 발급을 멈추게 합니다.",
+      "keyIdea": "노드 번호가 겹친 두 인스턴스가 같은 ms에 쓰면 64비트 ID는 완전히 중복된다.",
+      "shortTitle": "노드 번호 충돌",
+      "learn": [
+        "머신 10비트 = 1,024대 · 같은 번호·같은 ms·같은 시퀀스 → 완전 중복",
+        "K8s StatefulSet <이름>-<순번> 고정 · Deployment는 랜덤 suffix라 ordinal 없음 · 세트·리전별 대역 분리",
+        "Redis INCR·SET NX PX·etcd lease로 슬롯 임대 + 갱신 실패 시 발급 중지(펜싱) · MAC/IP 해시는 부적합"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "ok",
+        "ul": "ok",
+        "sf": "warn",
+        "ts": "idle",
+        "js": "idle",
+        "pk": "ok",
+        "page": "ok",
+        "split": "ok",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "idle",
+        "c2": "idle",
+        "node": "active",
+        "lease": "active",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "idle",
+        "e-ul-pk": "idle",
+        "e-sf-pk": "warn",
+        "e-ts-pk": "idle",
+        "e-pk-page": "ok",
+        "e-page-split": "idle",
+        "e-page-sec": "idle",
+        "e-pk-btree": "idle",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "idle",
+        "e-clock-c2": "idle",
+        "e-sf-node": "active",
+        "e-node-lease": "active",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sf-node",
+          "count": 3,
+          "duration": 400,
+          "label": "workerId 10bit",
+          "color": "warn"
+        },
+        {
+          "edge": "e-node-lease",
+          "count": 2,
+          "duration": 700,
+          "label": "임대·갱신",
+          "color": "accent"
+        },
+        {
+          "edge": "e-sf-pk",
+          "count": 2,
+          "duration": 350,
+          "label": "중복 위험",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "write": 9,
+        "fill": 94,
+        "dup": 12
+      },
+      "highlights": [
+        "node",
+        "lease"
+      ],
+      "callouts": [
+        {
+          "node": "node",
+          "text": "10비트 = 1,024대",
+          "tone": "warn"
+        },
+        {
+          "node": "lease",
+          "text": "임대 만료 시 발급 중지",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 8,
+      "title": "시계 역전 — NTP가 시계를 되돌리면 정렬과 중복이 함께 깨진다",
+      "subtitle": "Snowflake는 발급 거부 · TSID는 1ms 앞당김 · PG uuidv7()는 backend 안 단조",
+      "narrative": "시간이 앞자리라는 것은 시계에 의존한다는 뜻입니다. NTP가 큰 오차를 step으로 고치며 시계가 뒤로 가면 새 ID가 이전 ID보다 작아지고, 같은 밀리초에 다시 들어가면 시퀀스가 초기화돼 중복이 납니다. 트위터 IdWorker는 InvalidSystemClock으로 발급을 거부하고, 작은 역행은 대기나 논리 시계 max(now, last)로 흡수하되 재시작하면 last를 잃는다는 위험을 안습니다.",
+      "keyIdea": "시간 기반 ID는 시계 역행에서 정렬이 깨지고 같은 ms 재진입 시 중복된다 — 거부·대기·논리 시계로 다룬다.",
+      "shortTitle": "시계 역전",
+      "learn": [
+        "NTP step → System.currentTimeMillis 역행 · nanoTime은 단조지만 절대 시각 아님",
+        "Snowflake InvalidSystemClock 거부 · TSID 1ms 앞당김 · PG18 get_real_time_ns_ascending()",
+        "논리 시계 max(now,last)는 재시작·다중 인스턴스에서 last 유실 위험 · 카운터 12비트(4,096/ms)"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "ok",
+        "ul": "ok",
+        "sf": "error",
+        "ts": "ok",
+        "js": "ok",
+        "pk": "ok",
+        "page": "ok",
+        "split": "ok",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "active",
+        "c2": "active",
+        "node": "ok",
+        "lease": "ok",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "idle",
+        "e-ul-pk": "idle",
+        "e-sf-pk": "error",
+        "e-ts-pk": "idle",
+        "e-pk-page": "ok",
+        "e-page-split": "idle",
+        "e-page-sec": "idle",
+        "e-pk-btree": "idle",
+        "e-sf-js": "idle",
+        "e-ts-js": "idle",
+        "e-sf-clock": "error",
+        "e-clock-c2": "active",
+        "e-sf-node": "ok",
+        "e-node-lease": "ok",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sf-clock",
+          "count": 2,
+          "duration": 500,
+          "label": "시계 역행",
+          "color": "error"
+        },
+        {
+          "edge": "e-clock-c2",
+          "count": 1,
+          "duration": 800,
+          "label": "거부 or 대기",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "write": 35,
+        "fill": 94,
+        "dup": 6
+      },
+      "highlights": [
+        "clock",
+        "c2"
+      ],
+      "callouts": [
+        {
+          "node": "clock",
+          "text": "뒤로 가면 발급 거부",
+          "tone": "error"
+        },
+        {
+          "node": "c2",
+          "text": "대기·거부·논리 시계",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 9,
+      "title": "JS 클라이언트 — 64비트 Long을 JSON 숫자로 보내면 값이 바뀐다",
+      "subtitle": "Number.MAX_SAFE_INTEGER 9,007,199,254,740,991 · 문자열·BigInt",
+      "narrative": "DB에는 BIGINT 8바이트로 잘 들어가도 브라우저 JavaScript의 Number는 2^53−1까지만 정확합니다. 2026년 Snowflake 값은 약 2.1×10^18이라 double로 바꾸면 2137685021292921154가 2137685021292921088이 됩니다. JSON에서는 문자열로 직렬화하거나 BigInt로 받고, TSID·ULID처럼 Crockford Base32 문자열을 내려주는 것도 방법입니다.",
+      "keyIdea": "JS Number는 2^53−1까지만 정확하다 — 64비트 ID는 문자열이나 BigInt로 내려준다.",
+      "shortTitle": "JS 정밀도 함정",
+      "learn": [
+        "Number.MAX_SAFE_INTEGER = 2^53−1 = 9,007,199,254,740,991",
+        "2137685021292921154 → 2137685021292921088 (66 차이) · ToStringSerializer · WRITE_NUMBERS_AS_STRINGS",
+        "TSID 13자 · ULID 26자 Crockford Base32는 JS에 안전"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "ok",
+        "ul": "ok",
+        "sf": "warn",
+        "ts": "active",
+        "js": "active",
+        "pk": "ok",
+        "page": "ok",
+        "split": "ok",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "ok",
+        "c2": "ok",
+        "node": "ok",
+        "lease": "ok",
+        "enum": "idle",
+        "pub": "idle"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "idle",
+        "e-ul-pk": "idle",
+        "e-sf-pk": "idle",
+        "e-ts-pk": "idle",
+        "e-pk-page": "ok",
+        "e-page-split": "idle",
+        "e-page-sec": "idle",
+        "e-pk-btree": "idle",
+        "e-sf-js": "warn",
+        "e-ts-js": "active",
+        "e-sf-clock": "ok",
+        "e-clock-c2": "ok",
+        "e-sf-node": "ok",
+        "e-node-lease": "ok",
+        "e-pk-enum": "idle",
+        "e-enum-pub": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sf-js",
+          "count": 2,
+          "duration": 450,
+          "label": "2137…→…088",
+          "color": "error"
+        },
+        {
+          "edge": "e-ts-js",
+          "count": 2,
+          "duration": 450,
+          "label": "13자 문자열",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "write": 9,
+        "fill": 94,
+        "dup": 2
+      },
+      "highlights": [
+        "js",
+        "ts"
+      ],
+      "callouts": [
+        {
+          "node": "js",
+          "text": "2^53−1 넘으면 반올림",
+          "tone": "error"
+        },
+        {
+          "node": "ts",
+          "text": "13자 Base32 문자열",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 10,
+      "title": "ID는 비밀이 아니다 — 열거 공격과 공개 ID 분리, 그리고 최종 선택",
+      "subtitle": "AUTO_INCREMENT IDOR · Snowflake 시각 노출 · 내부 BIGINT + 외부 UUIDv7/ULID",
+      "narrative": "순차 번호는 1001 다음에 1002를 찍어 남의 주문을 열어 볼 수 있고, Snowflake·UUIDv7도 생성 시각과 머신 비트를 드러냅니다. 이는 객체 단위 인가로 막아야 할 문제이지 ID를 숨기는 것으로 대신할 수 없습니다. 실무 정리는 내부 PK는 BIGINT, 외부에 보이는 ID는 별도 public_id(UUIDv7·ULID)로 두고, 비밀번호 재설정 토큰처럼 비밀성이 필요한 값은 CSPRNG 128비트 랜덤으로 따로 만드는 것입니다.",
+      "keyIdea": "내부 PK는 BIGINT로 두고, 외부에는 public_id(UUIDv7·ULID)를 따로 두며 인가는 객체 단위로 확인한다.",
+      "shortTitle": "열거 공격·최종 선택",
+      "learn": [
+        "AUTO_INCREMENT는 IDOR·규모 노출 · Snowflake/UUIDv7도 시각·머신 비트 노출 · 트윗 ID에서 시각 디코딩",
+        "비밀 토큰(비밀번호 재설정 등)은 CSPRNG 128비트 랜덤 — UUID·ULID·Snowflake 금지",
+        "내부 BIGINT PK + 외부 public_id uuid/ULID UNIQUE 분리 · 인가는 객체 소유권 확인"
+      ],
+      "nodes": {
+        "g4": "ok",
+        "g7": "ok",
+        "ul": "ok",
+        "sf": "ok",
+        "ts": "ok",
+        "js": "ok",
+        "pk": "ok",
+        "page": "ok",
+        "split": "ok",
+        "sec": "ok",
+        "btree": "ok",
+        "clock": "ok",
+        "c2": "ok",
+        "node": "ok",
+        "lease": "ok",
+        "enum": "active",
+        "pub": "active"
+      },
+      "edges": {
+        "e-g4-pk": "idle",
+        "e-g7-pk": "ok",
+        "e-ul-pk": "ok",
+        "e-sf-pk": "ok",
+        "e-ts-pk": "ok",
+        "e-pk-page": "ok",
+        "e-page-split": "ok",
+        "e-page-sec": "ok",
+        "e-pk-btree": "ok",
+        "e-sf-js": "ok",
+        "e-ts-js": "ok",
+        "e-sf-clock": "ok",
+        "e-clock-c2": "ok",
+        "e-sf-node": "ok",
+        "e-node-lease": "ok",
+        "e-pk-enum": "active",
+        "e-enum-pub": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-pk-enum",
+          "count": 2,
+          "duration": 500,
+          "label": "1001 → 1002",
+          "color": "error"
+        },
+        {
+          "edge": "e-enum-pub",
+          "count": 1,
+          "duration": 600,
+          "label": "public_id 분리",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "write": 9,
+        "fill": 94,
+        "dup": 0
+      },
+      "highlights": [
+        "enum",
+        "pub"
+      ],
+      "callouts": [
+        {
+          "node": "enum",
+          "text": "1001 다음은 1002",
+          "tone": "error"
+        },
+        {
+          "node": "pub",
+          "text": "외부 공개 ID 분리",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    }
+  ]
+}

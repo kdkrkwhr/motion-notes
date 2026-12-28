@@ -254,6 +254,14 @@
           "level": "advanced",
           "minutes": 15,
           "path": "data/lessons/kafka-isr-rebalance-durability.json"
+        },
+        {
+          "id": "distributed-id-generators",
+          "title": "분산 ID — UUIDv7·ULID·Snowflake와 B-Tree PK 페이지 분할",
+          "subtitle": "122비트 랜덤 vs 48비트 시간 · 15/16 vs 1/2~15/16 · 4,096/ms · 시계 역전 · JS 2^53−1",
+          "level": "advanced",
+          "minutes": 14,
+          "path": "data/lessons/distributed-id-generators.json"
         }
       ]
     },

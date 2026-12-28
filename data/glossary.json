@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "terms": [
     {
       "term": "DNS",
@@ -4747,6 +4747,10 @@
         {
           "lessonId": "postgres-special-indexes",
           "step": 1
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 2
         }
       ]
     },
@@ -8608,7 +8612,8 @@
     {
       "term": "fillfactor",
       "aliases": [
-        "fillfactor 100"
+        "fillfactor 100",
+        "btree fillfactor"
       ],
       "shortDef": "페이지를 채우는 비율. 기본 100이라 UPDATE가 많은 테이블은 새 버전이 다른 페이지로 간다.",
       "detail": "heap 테이블 저장 파라미터이며 기본 100이다. UPDATE가 많은 테이블은 80~90으로 낮춰 같은 페이지에 여유를 남기면 HOT update 비율이 올라가고 인덱스 bloat와 vacuum 비용이 줄어든다.",
@@ -8616,6 +8621,14 @@
         {
           "lessonId": "postgres-vacuum-bloat-wraparound",
           "step": 2
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 3
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 4
         }
       ]
     },
@@ -9199,7 +9212,8 @@
       "term": "Buffer Pool",
       "aliases": [
         "buffer pool",
-        "버퍼 풀"
+        "버퍼 풀",
+        "innoDB buffer pool"
       ],
       "shortDef": "InnoDB가 테이블·인덱스 페이지를 캐시하는 메모리 영역. 기본 128MB.",
       "detail": "페이지 크기 기본 16KB(innodb_page_size 16384) 단위로 테이블·인덱스 데이터를 캐시한다. innodb_buffer_pool_size 기본 128MB(134,217,728B)이고 전용 서버는 물리 RAM의 최대 80%까지 배정한다. 페이지는 old(3/8=37%)와 new(5/8)로 나뉜 LRU의 midpoint(old 머리)에 삽입되고 old에 들어간 블록은 innodb_old_blocks_time 1000ms 뒤에야 young으로 승격된다.",
@@ -9219,6 +9233,10 @@
         {
           "lessonId": "innodb-buffer-redo-doublewrite",
           "step": 8
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 2
         }
       ]
     },
@@ -12449,6 +12467,405 @@
       "lessons": [
         {
           "lessonId": "kafka-isr-rebalance-durability",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "AUTO_INCREMENT / IDENTITY",
+      "aliases": [
+        "AUTO_INCREMENT",
+        "IDENTITY"
+      ],
+      "shortDef": "DB가 순번을 매기는 8바이트 기본키. 오른쪽 끝에 순차 append.",
+      "detail": "BIGINT AUTO_INCREMENT/IDENTITY는 새 행이 B-Tree 오른쪽 끝 페이지에만 들어간다. InnoDB는 페이지에 1/16을 비워 둬 순차 삽입이면 약 15/16까지 차고, 버퍼 풀은 그 오른쪽 페이지 하나만 붙잡으면 된다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "페이지 채움률 (InnoDB)",
+      "aliases": [
+        "MERGE_THRESHOLD",
+        "innodb page fill"
+      ],
+      "shortDef": "InnoDB 페이지가 데이터로 차 있는 비율. 순차 15/16, 무작위 1/2~15/16.",
+      "detail": "InnoDB는 새 레코드용으로 페이지의 1/16을 비워 둔다. 순차 삽입이면 페이지가 약 15/16 차고, 무작위 삽입이면 1/2~15/16 사이로 남는다. 채움률이 MERGE_THRESHOLD(기본 50%) 아래로 떨어지면 인접 페이지와 합치려 한다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 1
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "페이지 분할 (Page Split)",
+      "aliases": [
+        "page split",
+        "페이지 분할"
+      ],
+      "shortDef": "꽉 찬 페이지에 중간 키가 들어오면 페이지를 둘로 쪼개는 것.",
+      "detail": "랜덤 키는 B-Tree 중간의 이미 꽉 찬 페이지에 들어가 그 페이지를 보통 50/50으로 쪼갠다. 채움률이 내려가고 인덱스가 커지며, 랜덤 삽입에서는 인덱스 전체가 버퍼 풀의 작업 집합이 된다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 2
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "UUIDv4",
+      "aliases": [
+        "UUID version 4",
+        "UUID4"
+      ],
+      "shortDef": "122비트 랜덤을 쓰는 128비트 UUID. 16바이트·문자열 36자, 순서는 없다.",
+      "detail": "128비트 중 version 4비트(0100)와 variant 2비트(10)를 고정하고 122비트를 CSPRNG로 채운다(RFC 9562 §5.4). 가능한 값은 2^122≈5.3×10^36개로 50% 충돌 2.71×10^18개, 1.03×10^14개에서 10억분의 1이라 충돌은 실무에서 걱정할 값이 아니다. Java UUID.randomUUID(), PostgreSQL gen_random_uuid()/uuidv4()가 v4이고 MySQL UUID()는 v1이다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "보조 인덱스",
+      "aliases": [
+        "Secondary Index",
+        "secondary index"
+      ],
+      "shortDef": "InnoDB에서 PK 외의 인덱스. 각 항목에 PK가 함께 복사된다.",
+      "detail": "InnoDB 보조 인덱스 레코드는 인덱스 컬럼과 PK 컬럼을 함께 저장한다. PK가 BIGINT 8B에서 BINARY(16) 16B, CHAR(36) 36B(utf8mb4 선언 최대 144B)로 커지면 그 테이블의 모든 보조 인덱스 항목이 그만큼 두꺼워진다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "BINARY(16) vs CHAR(36)",
+      "aliases": [
+        "BINARY(16)",
+        "CHAR(36)"
+      ],
+      "shortDef": "MySQL에서 UUID를 저장하는 두 방법. 16바이트와 36바이트.",
+      "detail": "MySQL에는 UUID 타입이 없어 BINARY(16)(16B) 또는 CHAR(36)(ascii면 36B, utf8mb4 선언 기준 최대 144B)으로 저장한다. BINARY(16)이 훨씬 작고 비교·정렬이 바이트 순이라 인덱스에 유리하다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "UUID_TO_BIN",
+      "aliases": [
+        "UUID_TO_BIN swap_flag",
+        "BIN_TO_UUID"
+      ],
+      "shortDef": "UUID 문자열과 BINARY(16)을 서로 바꾸는 MySQL 8.0 함수.",
+      "detail": "UUID_TO_BIN(uuid, 1)의 swap_flag는 time-low와 time-high를 맞바꿔 MySQL UUID()(v1)를 시간 순 정렬되게 만든다. 8.0.13+에서는 DEFAULT (UUID_TO_BIN(UUID(), 1)) 식 기본값도 된다. UUIDv7·ULID은 앞 48비트가 이미 시간이라 swap_flag=0 그대로 넣으면 바이트 순서 = 시간 순서다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "UUIDv7",
+      "aliases": [
+        "UUID version 7",
+        "UUID7",
+        "RFC 9562"
+      ],
+      "shortDef": "48비트 ms 타임스탬프를 맨 앞에 두는 시간 순 UUID. RFC 9562(2024-05).",
+      "detail": "unix_ts_ms 48 + ver 4 + rand_a 12 + var 2 + rand_b 62 = 128비트. 48비트 ms는 약 10889년까지다. 같은 ms 단조 방법은 고정 카운터(rand_a, 권장 12~42비트), 단조 랜덤(rand_b 최하위에 랜덤 증분), sub-ms fraction(rand_a 최대 12비트)이 있다(RFC 9562 §6.2). 시간이 앞자리라 B-Tree에 순차 append된다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "rand_a · rand_b",
+      "aliases": [
+        "rand_a",
+        "rand_b"
+      ],
+      "shortDef": "UUIDv7의 뒤쪽 74비트. 12비트 rand_a와 62비트 rand_b.",
+      "detail": "rand_a 12비트는 고정 비트 카운터 또는 서브-밀리초 fraction(Method 3, 1ms의 0.4567×4096=1870)으로, rand_b 62비트는 랜덤 또는 단조 랜덤 카운터로 쓴다. 카운터가 넘치면 멈추고 다음 ms를 기다리거나 타임스탬프를 앞당긴다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "PostgreSQL uuidv7()",
+      "aliases": [
+        "uuidv7",
+        "uuidv4()",
+        "gen_random_uuid"
+      ],
+      "shortDef": "PostgreSQL 18(2025-09-25)부터 내장된 UUIDv7 생성 함수.",
+      "detail": "PG 18은 rand_a 12비트에 서브-밀리초 fraction을 넣는 Method 3로 구현했고 get_real_time_ns_ascending()을 써서 같은 backend(세션) 안에서만 시계 역행·고빈도에도 단조를 보장한다. uuidv7(interval)로 타임스탬프를 이동할 수 있고 uuidv4()는 gen_random_uuid() 별칭, uuid_extract_timestamp()·uuid_extract_version()이 v7을 지원한다. Hibernate ORM 7은 @UuidGenerator(style=VERSION_7)을 지원한다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "ULID",
+      "aliases": [
+        "Universally Unique Lexicographically Sortable Identifier"
+      ],
+      "shortDef": "48비트 ms + 80비트 랜덤을 26자 Crockford Base32로 쓴 128비트 ID.",
+      "detail": "48비트 Unix ms(10889년까지) + 80비트 랜덤(ms당 2^80≈1.21×10^24), 이진 16옥텟 빅엔디언. 26자(앞 10자 시간+뒤 16자 랜덤) Crockford Base32이고 하이픈이 없어 URL에 안전하다. 같은 ms 안 기본 순서는 보장되지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Crockford Base32",
+      "aliases": [
+        "Crockford base 32"
+      ],
+      "shortDef": "혼동하기 쉬운 I·L·O·U를 뺀 32문자 인코딩.",
+      "detail": "알파벳 0123456789ABCDEFGHJKMNPQRSTVWXYZ에서 I·L·O·U를 제외해 대소문자를 가리지 않는다. ULID 26자는 26×5=130비트라 앞 2비트가 남아 첫 글자가 0~7이고 최대 유효 문자열은 7ZZZZZZZZZZZZZZZZZZZZZZZZZ다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "monotonicFactory",
+      "aliases": [
+        "ULID monotonic",
+        "모노토닉 ULID"
+      ],
+      "shortDef": "같은 ms 안에서 ULID 랜덤 최하위 비트를 1씩 올려 단조를 만든다.",
+      "detail": "같은 ms가 감지되면 랜덤 80비트의 최하위 비트를 1 증가(올림)시키고, 시계가 뒤로 가도 마지막 타임스탬프를 유지한 채 이어 간다. 같은 ms에 2^80개를 넘기면 오류로 실패한다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "Snowflake",
+      "aliases": [
+        "Snowflake ID",
+        "twitter snowflake"
+      ],
+      "shortDef": "트위터의 64비트 ID. 부호 1 + 시간 41 + 머신 10 + 시퀀스 12.",
+      "detail": "커스텀 epoch 1288834974657(2010-11-04) 이후 41비트 ms(약 69.7년 → 2080-07-10 소진) + 머신 10비트(1,024대, DC 5+워커 5) + 시퀀스 12비트(ms당 4,096개). 근사 k-sorted이고, 시계가 뒤로 가면 InvalidSystemClock으로 lastTimestamp를 넘어설 때까지 발급을 거부한다. JS Number.MAX_SAFE_INTEGER(2^53−1)를 넘으므로 문자열로 직렬화해야 한다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 6
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 7
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 8
+        },
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "TSID",
+      "aliases": [
+        "Time-Sorted Unique Identifier",
+        "tsid-creator"
+      ],
+      "shortDef": "42비트 시간 + 노드 10 + 카운터 12의 64비트 시간 순 ID. 13자 Base32.",
+      "detail": "epoch 2020-01-01 00:00:00 UTC(1577836800000) 이후 42비트 ms(2^42ms≈139.4년, unsigned로는 2159년까지·signed 64비트면 약 69년) + 노드 10비트(0~20 조정)·카운터 12비트. 카운터는 새 ms마다 랜덤 재시드·같은 ms +1·넘치면 타임스탬프를 1ms 앞당긴다. tsidcreator.node/TSIDCREATOR_NODE로 노드를 주고 문자열은 13자 Crockford Base32다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "workerId (노드 번호)",
+      "aliases": [
+        "노드 번호",
+        "machine id",
+        "datacenterId",
+        "worker id"
+      ],
+      "shortDef": "64비트 ID에서 제너레이터를 구분하는 비트. 기본 10비트=1,024대.",
+      "detail": "같은 노드 번호를 받은 두 프로세스가 같은 ms에 같은 시퀀스를 쓰면 ID가 완전히 같아진다. 쿠버네티스 StatefulSet은 <이름>-<순번>이 고정이라 ordinal을 노드 번호로 쓰고, Deployment는 이름이 랜덤이라 Redis·etcd로 슬롯을 임대한다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "StatefulSet 안정 순번",
+      "aliases": [
+        "StatefulSet ordinal",
+        "ordinal"
+      ],
+      "shortDef": "StatefulSet 파드 이름이 <이름>-<0..N-1>로 고정되는 성질.",
+      "detail": "ordinal이 재시작·재스케줄에도 유지되므로 workerId로 쓸 수 있다(downward API로 metadata.name 주입). 여러 StatefulSet·리전은 번호 대역을 나눠 겹치지 않게 한다. Deployment 파드는 랜덤 suffix라 해당하지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "슬롯 임대 (lease)",
+      "aliases": [
+        "lease",
+        "슬롯 임대"
+      ],
+      "shortDef": "Redis·etcd로 노드 번호 슬롯을 빌려주고 만료되면 회수하는 방식.",
+      "detail": "Redis INCR·SET NX PX나 etcd lease로 0~1023 슬롯을 임대한다. 임대가 만료됐는데 옛 프로세스가 GC 정지 등으로 살아 계속 발급하면 새 프로세스와 충돌하므로, 갱신 실패 시 스스로 발급을 멈추는 펜싱이 필요하다. MAC/IP 해시는 IP 변동·NAT·10비트 생일 충돌로 부적합하다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "시계 역전 (Clock Skew)",
+      "aliases": [
+        "clock skew",
+        "clock moved backwards",
+        "시계 역전"
+      ],
+      "shortDef": "벽시계가 NTP step 등으로 뒤로 가는 것. 시간 기반 ID의 정렬·중복을 깬다.",
+      "detail": "System.currentTimeMillis는 벽시계라 NTP가 큰 오차를 step으로 고칠 때 뒤로 갈 수 있고 nanoTime은 단조지만 절대 시각이 아니다. 뒤로 가면 새 ID가 이전보다 작아져 정렬이 깨지고 같은 ms 재진입 시 시퀀스가 초기화돼 중복된다. 대응은 대기, 발급 거부+알림(Snowflake InvalidSystemClock), 논리 시계 max(now,last), 카운터 비트 임대, NTP slew다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "InvalidSystemClock",
+      "aliases": [
+        "clock moved backwards"
+      ],
+      "shortDef": "Snowflake 제너레이터가 시계 역행을 감지해 던지는 예외.",
+      "detail": "IdWorker는 timestamp < lastTimestamp이면 이 예외를 던지고 lastTimestamp보다 커질 때까지 발급을 거부한다. 중복을 막는 대신 가용성을 내주는 선택이며, 작은 역행은 대기나 논리 시계로 흡수할 수 있다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "논리 시계 (Logical Clock)",
+      "aliases": [
+        "logical clock",
+        "max(now,last)"
+      ],
+      "shortDef": "ts = max(now, lastTimestamp)로 시계 역행을 흡수하는 방식.",
+      "detail": "시계가 뒤로 가도 마지막 발급 시각보다 작아지지 않게 해 멈추지 않고 계속 발급한다. 대신 시계보다 미래 값이 쌓이고, 재시작하면 lastTimestamp를 잃으며 다중 인스턴스에서는 공유되지 않아 중복 위험이 있다. 카운터 비트(12비트=ms당 4,096)나 랜덤으로 보완한다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Number.MAX_SAFE_INTEGER",
+      "aliases": [
+        "MAX_SAFE_INTEGER",
+        "2^53−1",
+        "JS 정밀도"
+      ],
+      "shortDef": "JS Number가 정확히 표현하는 최대 정수 2^53−1 = 9,007,199,254,740,991.",
+      "detail": "2026년 Snowflake 값은 약 2.1×10^18이라 JS double로 바꾸면 2137685021292921154가 2137685021292921088이 된다(66 차이). JSON에서는 문자열로 직렬화(ToStringSerializer·WRITE_NUMBERS_AS_STRINGS)하거나 BigInt로 받고, TSID 13자·ULID 26자 문자열도 JS에 안전하다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "ToStringSerializer",
+      "aliases": [
+        "WRITE_NUMBERS_AS_STRINGS",
+        "BigInt"
+      ],
+      "shortDef": "Java Long을 JSON 문자열로 직렬화하는 Jackson 직렬화기.",
+      "detail": "64비트 ID를 JSON 숫자로 보내면 JS에서 반올림돼 다른 ID가 된다. 필드에 @JsonSerialize(using = ToStringSerializer.class)를 붙이거나 Jackson의 WRITE_NUMBERS_AS_STRINGS를 켜서 문자열로 내려준다. DB 컬럼은 BIGINT 그대로 둔다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "IDOR (열거 공격)",
+      "aliases": [
+        "Insecure Direct Object Reference",
+        "열거 공격",
+        "enumeration"
+      ],
+      "shortDef": "순차 ID를 추측해 남의 객체를 열어 보는 취약점.",
+      "detail": "AUTO_INCREMENT는 1001 다음 1002를 찍으면 남의 주문을 볼 수 있고 전체 주문 수·성장률까지 드러난다. Snowflake·UUIDv7도 생성 시각·머신 비트를 노출하므로 비밀번호 재설정 토큰 같은 비밀값에는 CSPRNG 128비트 랜덤을 따로 쓴다. ID를 숨기는 것은 인가의 대체가 아니다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
+          "step": 10
+        }
+      ]
+    },
+    {
+      "term": "public_id",
+      "aliases": [
+        "공개 ID",
+        "public id"
+      ],
+      "shortDef": "내부 PK와 분리해 외부에 보여 주는 공개 ID 컬럼.",
+      "detail": "내부 PK는 BIGINT(조인·FK·저장 효율)로 두고 외부에 보이는 ID는 public_id uuid/ULID UNIQUE 컬럼으로 분리한다. API 경로·응답·로그에는 public_id만, FK와 내부 조인은 내부 PK로 쓰고 인가는 객체 소유권을 확인한다.",
+      "lessons": [
+        {
+          "lessonId": "distributed-id-generators",
           "step": 10
         }
       ]
