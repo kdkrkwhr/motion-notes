@@ -1,0 +1,1374 @@
+{
+  "id": "distributed-scheduler-dedup",
+  "title": "분산 스케줄러 — 크론이 세 번 도는 것을 막는 락과 CronJob",
+  "subtitle": "@Scheduled 3중 실행 · ShedLock · K8s CronJob · Quartz 클러스터 · SKIP LOCKED",
+  "summary": "파드 3대에 @Scheduled를 걸면 정산이 세 번 돈다. ShedLock의 shedlock 행 락과 lockAtMostFor, K8s CronJob의 concurrencyPolicy와 100회 missed 규칙, Quartz 클러스터의 QRTZ_LOCKS 행 락과 misfire 60초, DB의 FOR UPDATE SKIP LOCKED와 HashedWheelTimer까지 — 각 장치가 무엇을 막고 무엇을 못 막는지 아홉 장면으로 따라간다. 수치는 Kubernetes 문서, ShedLock README·소스, Quartz 문서·소스, Netty Javadoc, PostgreSQL·MySQL 문서로 확인한 값이다.",
+  "level": "advanced",
+  "minutes": 13,
+  "tags": [
+    "scheduler",
+    "cron",
+    "cronjob",
+    "shedlock",
+    "quartz",
+    "skip-locked",
+    "hashed-wheel-timer",
+    "misfire",
+    "idempotency",
+    "kubernetes"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "a",
+        "label": "Pod A",
+        "sub": "@Scheduled 03:00",
+        "icon": "server",
+        "x": 40,
+        "y": 40
+      },
+      {
+        "id": "b",
+        "label": "Pod B",
+        "sub": "@Scheduled 03:00",
+        "icon": "server",
+        "x": 260,
+        "y": 40
+      },
+      {
+        "id": "c",
+        "label": "Pod C",
+        "sub": "@Scheduled 03:00",
+        "icon": "server",
+        "x": 480,
+        "y": 40
+      },
+      {
+        "id": "cron",
+        "label": "스케줄 03:00",
+        "sub": "세 대가 같은 시각",
+        "icon": "bell",
+        "x": 700,
+        "y": 40
+      },
+      {
+        "id": "settle",
+        "label": "정산 배치",
+        "sub": "한 번만 돌아야",
+        "icon": "table",
+        "x": 920,
+        "y": 40
+      },
+      {
+        "id": "lock",
+        "label": "shedlock 행",
+        "sub": "name PK · lock_until",
+        "icon": "lock",
+        "x": 40,
+        "y": 220
+      },
+      {
+        "id": "upd",
+        "label": "조건부 UPDATE",
+        "sub": "lock_until <= now",
+        "icon": "database",
+        "x": 260,
+        "y": 220
+      },
+      {
+        "id": "skip",
+        "label": "나머지는 skip",
+        "sub": "기다리지 않는다",
+        "icon": "refresh",
+        "x": 480,
+        "y": 220
+      },
+      {
+        "id": "most",
+        "label": "lockAtMostFor",
+        "sub": "크래시 시 상한",
+        "icon": "shield",
+        "x": 700,
+        "y": 220
+      },
+      {
+        "id": "least",
+        "label": "lockAtLeastFor",
+        "sub": "짧은 작업 중복 방지",
+        "icon": "lock",
+        "x": 920,
+        "y": 220
+      },
+      {
+        "id": "k8s",
+        "label": "K8s CronJob",
+        "sub": "컨트롤러가 Job 생성",
+        "icon": "cloud",
+        "x": 40,
+        "y": 400
+      },
+      {
+        "id": "forbid",
+        "label": "동시 실행 정책",
+        "sub": "Forbid · Replace · Allow",
+        "icon": "shield",
+        "x": 260,
+        "y": 400
+      },
+      {
+        "id": "missed",
+        "label": "놓친 실행 100개",
+        "sub": "TooManyMissedTimes",
+        "icon": "bell",
+        "x": 480,
+        "y": 400
+      },
+      {
+        "id": "qrtz",
+        "label": "Quartz Clustered",
+        "sub": "isClustered · 공유 DB",
+        "icon": "lock",
+        "x": 700,
+        "y": 400
+      },
+      {
+        "id": "qlock",
+        "label": "QRTZ_LOCKS",
+        "sub": "TRIGGER_ACCESS 행 락",
+        "icon": "lock",
+        "x": 920,
+        "y": 400
+      },
+      {
+        "id": "misfire",
+        "label": "misfire 60초",
+        "sub": "FIRE_ONCE_NOW",
+        "icon": "refresh",
+        "x": 1140,
+        "y": 400
+      },
+      {
+        "id": "sk",
+        "label": "SKIP LOCKED",
+        "sub": "DB 지연 큐 · run_at",
+        "icon": "database",
+        "x": 40,
+        "y": 580
+      },
+      {
+        "id": "zset",
+        "label": "Redis ZSET",
+        "sub": "ZADD due · BYSCORE",
+        "icon": "queue",
+        "x": 260,
+        "y": 580
+      },
+      {
+        "id": "wheel",
+        "label": "HashedWheelTimer",
+        "sub": "tick 100ms · 512칸",
+        "icon": "chip",
+        "x": 480,
+        "y": 580
+      },
+      {
+        "id": "retry",
+        "label": "재시도 · 크래시",
+        "sub": "같은 작업이 다시",
+        "icon": "refresh",
+        "x": 700,
+        "y": 580
+      },
+      {
+        "id": "idem",
+        "label": "멱등 키",
+        "sub": "job + 예정 시각",
+        "icon": "shield",
+        "x": 920,
+        "y": 580
+      },
+      {
+        "id": "done",
+        "label": "반영은 1건",
+        "sub": "job_run PK 통과",
+        "icon": "table",
+        "x": 1140,
+        "y": 580
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-a-cron",
+        "from": "a",
+        "to": "cron",
+        "label": "03:00",
+        "kind": "sync"
+      },
+      {
+        "id": "e-b-cron",
+        "from": "b",
+        "to": "cron",
+        "label": "03:00",
+        "kind": "sync"
+      },
+      {
+        "id": "e-c-cron",
+        "from": "c",
+        "to": "cron",
+        "label": "03:00",
+        "kind": "sync"
+      },
+      {
+        "id": "e-cron-settle",
+        "from": "cron",
+        "to": "settle",
+        "label": "정산 실행",
+        "kind": "data"
+      },
+      {
+        "id": "e-a-lock",
+        "from": "a",
+        "to": "lock",
+        "label": "락 시도",
+        "kind": "data"
+      },
+      {
+        "id": "e-b-lock",
+        "from": "b",
+        "to": "lock",
+        "label": "락 시도",
+        "kind": "data"
+      },
+      {
+        "id": "e-c-lock",
+        "from": "c",
+        "to": "lock",
+        "label": "락 시도",
+        "kind": "data"
+      },
+      {
+        "id": "e-lock-upd",
+        "from": "lock",
+        "to": "upd",
+        "label": "조건부 UPDATE",
+        "kind": "data"
+      },
+      {
+        "id": "e-upd-skip",
+        "from": "upd",
+        "to": "skip",
+        "label": "0 row → skip",
+        "kind": "error"
+      },
+      {
+        "id": "e-lock-most",
+        "from": "lock",
+        "to": "most",
+        "label": "노드 크래시",
+        "kind": "sync",
+        "curve": {
+          "c1": [
+            125,
+            160
+          ],
+          "c2": [
+            785,
+            160
+          ]
+        }
+      },
+      {
+        "id": "e-most-least",
+        "from": "most",
+        "to": "least",
+        "label": "최소 유지",
+        "kind": "sync"
+      },
+      {
+        "id": "e-k8s-forbid",
+        "from": "k8s",
+        "to": "forbid",
+        "label": "Job 1개",
+        "kind": "data"
+      },
+      {
+        "id": "e-forbid-missed",
+        "from": "forbid",
+        "to": "missed",
+        "label": "Forbid skip",
+        "kind": "error"
+      },
+      {
+        "id": "e-qrtz-qlock",
+        "from": "qrtz",
+        "to": "qlock",
+        "label": "FOR UPDATE",
+        "kind": "data"
+      },
+      {
+        "id": "e-qlock-misfire",
+        "from": "qlock",
+        "to": "misfire",
+        "label": "60초 지나면",
+        "kind": "sync"
+      },
+      {
+        "id": "e-misfire-settle",
+        "from": "misfire",
+        "to": "settle",
+        "label": "한 노드만",
+        "kind": "data",
+        "curve": {
+          "c1": [
+            1340,
+            446
+          ],
+          "c2": [
+            1340,
+            86
+          ]
+        }
+      },
+      {
+        "id": "e-sk-zset",
+        "from": "sk",
+        "to": "zset",
+        "label": "또는",
+        "kind": "sync"
+      },
+      {
+        "id": "e-zset-wheel",
+        "from": "zset",
+        "to": "wheel",
+        "label": "또는",
+        "kind": "sync"
+      },
+      {
+        "id": "e-sk-retry",
+        "from": "sk",
+        "to": "retry",
+        "label": "lease 회수",
+        "kind": "error",
+        "curve": {
+          "c1": [
+            125,
+            730
+          ],
+          "c2": [
+            785,
+            730
+          ]
+        }
+      },
+      {
+        "id": "e-zset-retry",
+        "from": "zset",
+        "to": "retry",
+        "label": "claim 후 유실",
+        "kind": "error",
+        "curve": {
+          "c1": [
+            345,
+            720
+          ],
+          "c2": [
+            785,
+            720
+          ]
+        }
+      },
+      {
+        "id": "e-wheel-retry",
+        "from": "wheel",
+        "to": "retry",
+        "label": "재시작 소멸",
+        "kind": "error"
+      },
+      {
+        "id": "e-retry-idem",
+        "from": "retry",
+        "to": "idem",
+        "label": "예정 시각 키",
+        "kind": "data"
+      },
+      {
+        "id": "e-idem-done",
+        "from": "idem",
+        "to": "done",
+        "label": "UNIQUE 1건",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "dup",
+      "label": "중복 실행",
+      "unit": "회",
+      "format": "int",
+      "max": 3,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "miss",
+      "label": "누락 실행",
+      "unit": "회",
+      "format": "int",
+      "max": 3,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "delay",
+      "label": "반영 지연",
+      "unit": "초",
+      "format": "int",
+      "max": 120,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "한 대에서는 잘 돈다",
+      "subtitle": "@Scheduled 하나, 03:00에 한 번",
+      "shortTitle": "한 대 @Scheduled",
+      "narrative": "파드 한 대에 @Scheduled(cron = \"0 0 3 * * *\")를 걸면 03:00에 깨어나 정산 배치를 한 번 돌린다. 노드가 하나일 때는 락도, 스케줄러 교체도 필요 없다. 이 장면이 아래 모든 장치와 비교할 기준이다.",
+      "keyIdea": "한 대일 때는 @Scheduled가 가장 단순하고 정확하다.",
+      "learn": [
+        "@Scheduled는 앱 인스턴스마다 따로 깨어난다",
+        "cron 6필드는 초부터: 0 0 3 * * * = 매일 03:00:00",
+        "한 대일 때는 락 없이도 1회 실행"
+      ],
+      "nodes": {
+        "a": "active",
+        "b": "idle",
+        "c": "idle",
+        "cron": "active",
+        "settle": "ok",
+        "lock": "idle",
+        "upd": "idle",
+        "skip": "idle",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "idle",
+        "forbid": "idle",
+        "missed": "idle",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "idle",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "active",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "active",
+        "e-a-lock": "idle",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "idle",
+        "e-forbid-missed": "idle",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-a-cron",
+          "count": 1,
+          "duration": 900,
+          "label": "03:00",
+          "color": "accent"
+        },
+        {
+          "edge": "e-cron-settle",
+          "count": 1,
+          "duration": 700,
+          "label": "정산 1회",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "miss": 0,
+        "delay": 1
+      },
+      "highlights": [
+        "a",
+        "settle"
+      ],
+      "callouts": [
+        {
+          "node": "a",
+          "text": "한 대면 정확히 1번",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "title": "세 대로 늘리면 세 번 돈다",
+      "subtitle": "인스턴스마다 따로 깨어난다",
+      "shortTitle": "3대 = 3중 실행",
+      "narrative": "파드를 세 대로 늘리자 같은 03:00에 세 대가 모두 깨어나 정산을 세 번 돌린다. @Scheduled는 인스턴스마다 독립된 시계를 보고 다른 노드가 도는지 알 방법이 없다. 스케일아웃한 순간 멱등하지 않은 배치는 곧 중복 반영이 된다.",
+      "keyIdea": "@Scheduled는 노드 수만큼 돈다 — 3대면 3번, 30대면 30번이다.",
+      "learn": [
+        "@Scheduled에는 노드 간 조율이 없다",
+        "락·리더 선출이 없으면 중복 실행은 인스턴스 수만큼 늘어난다"
+      ],
+      "nodes": {
+        "a": "active",
+        "b": "active",
+        "c": "active",
+        "cron": "active",
+        "settle": "error",
+        "lock": "idle",
+        "upd": "idle",
+        "skip": "idle",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "idle",
+        "forbid": "idle",
+        "missed": "idle",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "idle",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "active",
+        "e-b-cron": "active",
+        "e-c-cron": "active",
+        "e-cron-settle": "error",
+        "e-a-lock": "idle",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "idle",
+        "e-forbid-missed": "idle",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-a-cron",
+          "count": 1,
+          "duration": 900,
+          "label": "03:00",
+          "color": "accent"
+        },
+        {
+          "edge": "e-b-cron",
+          "count": 1,
+          "duration": 900,
+          "label": "03:00",
+          "color": "accent"
+        },
+        {
+          "edge": "e-c-cron",
+          "count": 1,
+          "duration": 900,
+          "label": "03:00",
+          "color": "accent"
+        },
+        {
+          "edge": "e-cron-settle",
+          "count": 3,
+          "duration": 600,
+          "label": "정산 ×3",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "dup": 2,
+        "miss": 0,
+        "delay": 1
+      },
+      "highlights": [
+        "settle"
+      ],
+      "callouts": [
+        {
+          "node": "settle",
+          "text": "정산 3번 · 3중 반영",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 3,
+      "title": "ShedLock — 행 하나로 줄 세운다",
+      "subtitle": "INSERT → 조건부 UPDATE → 1행만 승리",
+      "shortTitle": "ShedLock 행 락",
+      "narrative": "ShedLock은 스케줄러가 아니라 락이다. 세 대가 같은 시각에 깨어나지만, shedlock 테이블의 name PK 행을 INSERT한 한 대만 승리하고 나머지는 UPDATE ... WHERE lock_until <= now가 0행이라 그냥 건너뛴다. 기다리지 않고 skip하는 것이 핵심이다.",
+      "keyIdea": "ShedLock은 같은 순간에 한 대만 실행한다 — 락을 못 잡은 노드는 기다리지 않고 건너뛴다.",
+      "learn": [
+        "shedlock(name PK) 행 하나가 락 그 자체",
+        "INSERT 실패 → UPDATE ... WHERE lock_until <= now 1행이면 획득, 0행이면 skip",
+        "락을 못 잡은 노드는 대기하지 않는다"
+      ],
+      "nodes": {
+        "a": "ok",
+        "b": "ok",
+        "c": "ok",
+        "cron": "ok",
+        "settle": "ok",
+        "lock": "active",
+        "upd": "active",
+        "skip": "warn",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "idle",
+        "forbid": "idle",
+        "missed": "idle",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "idle",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "idle",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "idle",
+        "e-a-lock": "active",
+        "e-b-lock": "active",
+        "e-c-lock": "active",
+        "e-lock-upd": "active",
+        "e-upd-skip": "active",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "idle",
+        "e-forbid-missed": "idle",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-a-lock",
+          "count": 1,
+          "duration": 700,
+          "label": "INSERT",
+          "color": "ok"
+        },
+        {
+          "edge": "e-b-lock",
+          "count": 1,
+          "duration": 700,
+          "label": "PK 중복",
+          "color": "warn"
+        },
+        {
+          "edge": "e-c-lock",
+          "count": 1,
+          "duration": 700,
+          "label": "PK 중복",
+          "color": "warn"
+        },
+        {
+          "edge": "e-lock-upd",
+          "count": 1,
+          "duration": 500,
+          "label": "lock_until <= now",
+          "color": "accent"
+        },
+        {
+          "edge": "e-upd-skip",
+          "count": 1,
+          "duration": 500,
+          "label": "0 row → skip",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "miss": 0,
+        "delay": 1
+      },
+      "highlights": [
+        "lock",
+        "skip"
+      ],
+      "callouts": [
+        {
+          "node": "lock",
+          "text": "name PK 행 하나",
+          "tone": "accent"
+        },
+        {
+          "node": "skip",
+          "text": "기다리지 않고 skip",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "title": "노드가 죽으면 lockAtMostFor가 락을 푼다",
+      "subtitle": "상한은 크게, 하한은 시계 차이보다 길게",
+      "shortTitle": "크래시 · AtMostFor",
+      "narrative": "락을 잡은 Pod A가 실행 중에 죽으면 해제를 못 한다. 그래서 lock_until을 lockAtMostFor만큼 미리 밀어 둔다 — 노드가 죽어도 이 시간이 지나면 락이 풀린다. 정상 실행 시간보다 훨씬 길게 잡아야 하고, 짧으면 살아 있는데도 락이 풀려 두 노드가 동시에 돈다. lockAtLeastFor는 짧은 작업이 노드 간 시계 차이로 두 번 도는 것을 막는 하한이다.",
+      "keyIdea": "lockAtMostFor는 크래시용 상한, lockAtLeastFor는 시계 차이를 덮는 하한이다.",
+      "learn": [
+        "노드가 죽으면 lockAtMostFor가 지난 뒤 락이 자동으로 풀린다",
+        "lockAtMostFor가 실행 시간보다 짧으면 두 노드가 동시에 실행한다",
+        "lockAtLeastFor는 노드 간 시계 차이로 인한 두 번 실행을 막는다"
+      ],
+      "nodes": {
+        "a": "error",
+        "b": "ok",
+        "c": "ok",
+        "cron": "ok",
+        "settle": "ok",
+        "lock": "warn",
+        "upd": "ok",
+        "skip": "ok",
+        "most": "active",
+        "least": "active",
+        "k8s": "idle",
+        "forbid": "idle",
+        "missed": "idle",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "idle",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "idle",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "idle",
+        "e-a-lock": "error",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "active",
+        "e-most-least": "active",
+        "e-k8s-forbid": "idle",
+        "e-forbid-missed": "idle",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-a-lock",
+          "count": 1,
+          "duration": 700,
+          "label": "실행 중 크래시",
+          "color": "error"
+        },
+        {
+          "edge": "e-lock-most",
+          "count": 1,
+          "duration": 800,
+          "label": "now + 30m",
+          "color": "warn"
+        },
+        {
+          "edge": "e-most-least",
+          "count": 1,
+          "duration": 700,
+          "label": "최소 유지",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "miss": 1,
+        "delay": 90
+      },
+      "highlights": [
+        "most",
+        "least"
+      ],
+      "callouts": [
+        {
+          "node": "most",
+          "text": "lock_until 상한 30분",
+          "tone": "warn"
+        },
+        {
+          "node": "least",
+          "text": "lockAtLeastFor 하한",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 5,
+      "title": "K8s CronJob — 컨트롤러가 Job을 하나만 만든다",
+      "subtitle": "앱 인스턴스가 아니라 클러스터 컨트롤러가 스케줄을 본다",
+      "shortTitle": "K8s CronJob",
+      "narrative": "스케줄을 앱 밖으로 옮기면 CronJob 컨트롤러 하나가 스케줄마다 Job 오브젝트를 하나만 만든다. 앱 파드가 몇 대든 상관없다. concurrencyPolicy를 Forbid로 두면 이전 Job이 아직 안 끝났을 때 새 실행을 건너뛴다 — 기본값은 Allow라 아무것도 막지 않는다는 점이 함정이다.",
+      "keyIdea": "CronJob은 앱이 아니라 컨트롤러 하나가 Job을 만들고, concurrencyPolicy로 겹침을 막는다 — 기본은 Allow.",
+      "learn": [
+        "CronJob은 스케줄마다 Job 오브젝트를 한 개 만든다",
+        "concurrencyPolicy: Allow(기본) · Forbid(이전 Job 안 끝나면 skip) · Replace(교체)",
+        "Job은 backoffLimit(기본 6)까지 실패한 Pod를 다시 띄운다"
+      ],
+      "nodes": {
+        "a": "idle",
+        "b": "idle",
+        "c": "idle",
+        "cron": "idle",
+        "settle": "ok",
+        "lock": "idle",
+        "upd": "idle",
+        "skip": "idle",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "active",
+        "forbid": "active",
+        "missed": "ok",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "idle",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "idle",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "idle",
+        "e-a-lock": "idle",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "active",
+        "e-forbid-missed": "ok",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-k8s-forbid",
+          "count": 1,
+          "duration": 700,
+          "label": "Job 1개",
+          "color": "ok"
+        },
+        {
+          "edge": "e-forbid-missed",
+          "count": 1,
+          "duration": 700,
+          "label": "Forbid → skip",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "miss": 0,
+        "delay": 1
+      },
+      "highlights": [
+        "k8s",
+        "forbid"
+      ],
+      "callouts": [
+        {
+          "node": "k8s",
+          "text": "컨트롤러가 Job 1개",
+          "tone": "accent"
+        },
+        {
+          "node": "forbid",
+          "text": "기본은 Allow",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "놓친 실행이 100개를 넘으면 최근 1건만 시작한다",
+      "subtitle": "startingDeadlineSeconds · TooManyMissedTimes · suspend · timeZone",
+      "shortTitle": "100회 missed 규칙",
+      "narrative": "컨트롤러가 10초마다 확인하다가 오래 멈추면 놓친 스케줄이 쌓인다. startingDeadlineSeconds가 없거나 크면 마지막 스케줄부터 놓친 게 100개를 넘을 때 TooManyMissedTimes 경고를 남기고 가장 최근 1건만 시작하며 이전 것들은 절대 시작하지 않는다. startingDeadlineSeconds를 10초 미만으로 두면 컨트롤러 주기보다 짧아 스케줄 자체가 안 될 수 있다.",
+      "keyIdea": "놓친 실행이 100개를 넘으면 경고와 함께 가장 최근 1건만 시작한다 — 멈추는 건 아니지만 밀린 것은 사라진다.",
+      "learn": [
+        "startingDeadlineSeconds는 지연 시작 허용 초, 미지정이면 마감 없음",
+        "100개 초과 missed → TooManyMissedTimes Warning + 최근 1건만 시작",
+        "startingDeadlineSeconds 10초 미만 비권장(컨트롤러 주기 10초)",
+        "timeZone 미지정이면 kube-controller-manager 로컬 시간대"
+      ],
+      "nodes": {
+        "a": "idle",
+        "b": "idle",
+        "c": "idle",
+        "cron": "idle",
+        "settle": "warn",
+        "lock": "idle",
+        "upd": "idle",
+        "skip": "idle",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "warn",
+        "forbid": "active",
+        "missed": "active",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "idle",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "idle",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "idle",
+        "e-a-lock": "idle",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "warn",
+        "e-forbid-missed": "error",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-k8s-forbid",
+          "count": 1,
+          "duration": 800,
+          "label": "10초 주기",
+          "color": "warn"
+        },
+        {
+          "edge": "e-forbid-missed",
+          "count": 3,
+          "duration": 800,
+          "label": "놓친 실행 100+",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "miss": 1,
+        "delay": 5
+      },
+      "highlights": [
+        "missed"
+      ],
+      "callouts": [
+        {
+          "node": "missed",
+          "text": "100개 넘으면 최근 1건만",
+          "tone": "error"
+        }
+      ],
+      "dwell": 10000
+    },
+    {
+      "n": 7,
+      "title": "Quartz 클러스터 — DB 표를 나눠 집는 스케줄러",
+      "subtitle": "QRTZ_LOCKS 행 락 · 15초 체크인 · misfire 60초 → FIRE_ONCE_NOW",
+      "shortTitle": "Quartz 클러스터",
+      "narrative": "Quartz 클러스터는 트리거를 DB에 영속한다. 트리거 상태를 ACQUIRED로 바꾸는 UPDATE를 먼저 성공시킨 한 노드만 발화하고, QRTZ_LOCKS의 TRIGGER_ACCESS·STATE_ACCESS 행에 SELECT ... FOR UPDATE로 직렬화한다. 15초 체크인이 끊긴 노드는 죽은 것으로 보고 requestsRecovery한 Job만 다시 돌린다. 60초를 넘긴 발화는 misfire이고, CronTrigger 기본은 FIRE_ONCE_NOW — 지금 한 번 실행한다.",
+      "keyIdea": "Quartz 클러스터는 DB 표 하나를 여러 노드가 공유하며, 행 락과 상태 전환으로 발화 시각마다 한 노드만 실행한다.",
+      "learn": [
+        "isClustered=true · instanceId=AUTO · 모든 노드가 같은 테이블",
+        "QRTZ_LOCKS의 TRIGGER_ACCESS·STATE_ACCESS를 SELECT ... FOR UPDATE로 잠근다",
+        "clusterCheckinInterval 15000ms, 죽은 노드는 마지막 체크인 + max(간격, 내 간격) + 7500ms 뒤 판정",
+        "misfireThreshold 60000ms — CronTrigger 기본은 FIRE_ONCE_NOW"
+      ],
+      "nodes": {
+        "a": "idle",
+        "b": "idle",
+        "c": "idle",
+        "cron": "idle",
+        "settle": "ok",
+        "lock": "idle",
+        "upd": "idle",
+        "skip": "idle",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "idle",
+        "forbid": "idle",
+        "missed": "idle",
+        "qrtz": "active",
+        "qlock": "active",
+        "misfire": "active",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "idle",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "idle",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "idle",
+        "e-a-lock": "idle",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "idle",
+        "e-forbid-missed": "idle",
+        "e-qrtz-qlock": "active",
+        "e-qlock-misfire": "active",
+        "e-misfire-settle": "active",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-qrtz-qlock",
+          "count": 1,
+          "duration": 700,
+          "label": "FOR UPDATE",
+          "color": "accent"
+        },
+        {
+          "edge": "e-qlock-misfire",
+          "count": 1,
+          "duration": 700,
+          "label": "60초",
+          "color": "warn"
+        },
+        {
+          "edge": "e-misfire-settle",
+          "count": 1,
+          "duration": 900,
+          "label": "FIRE_ONCE_NOW",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "miss": 0,
+        "delay": 2
+      },
+      "highlights": [
+        "qlock",
+        "misfire"
+      ],
+      "callouts": [
+        {
+          "node": "qlock",
+          "text": "TRIGGER_ACCESS 행 락",
+          "tone": "accent"
+        },
+        {
+          "node": "misfire",
+          "text": "60초 지나면 지금 1회",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 11000
+    },
+    {
+      "n": 8,
+      "title": "'n초 뒤에'는 타이머와 큐 — SKIP LOCKED · Redis ZSET · HashedWheelTimer",
+      "subtitle": "영속 큐는 at-least-once, JVM 타이머는 프로세스와 함께 사라진다",
+      "shortTitle": "지연 작업 3종",
+      "narrative": "지연 작업은 세 가지로 처리한다. DB는 run_at <= now() 행을 FOR UPDATE SKIP LOCKED로 골라 다른 워커가 잡은 행을 기다리지 않고 건너뛴다 — 처리 중 죽으면 lease가 지나 다시 잡히므로 at-least-once다. Redis ZSET은 score에 실행 시각을 넣고 Lua로 원자적으로 꺼내지만 claim 후 크래시하면 유실될 수 있어 ack 구조가 필요하다. Netty HashedWheelTimer는 tick 100ms·512칸의 JVM 타이머로, 프로세스와 함께 예약이 사라진다.",
+      "keyIdea": "같은 프로세스의 짧은 타이머는 HashedWheelTimer, 재시작·여러 워커가 필요하면 DB SKIP LOCKED나 Redis ZSET이다.",
+      "learn": [
+        "FOR UPDATE SKIP LOCKED는 잠긴 행을 기다리지 않고 건너뛰어 큐처럼 동작한다(PG 9.5+, MySQL 8.0+)",
+        "HashedWheelTimer: tick 100ms · 512칸 · 매 tick 지난 작업 실행(근사) · 프로세스와 함께 소멸",
+        "Redis ZSET: ZADD score=실행 시각, Lua로 원자적 claim, ack 없으면 유실 위험",
+        "DB 폴링은 lease 만료 후 재처리되므로 멱등 키가 필요하다"
+      ],
+      "nodes": {
+        "a": "idle",
+        "b": "idle",
+        "c": "idle",
+        "cron": "idle",
+        "settle": "idle",
+        "lock": "idle",
+        "upd": "idle",
+        "skip": "idle",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "idle",
+        "forbid": "idle",
+        "missed": "idle",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "active",
+        "zset": "active",
+        "wheel": "active",
+        "retry": "active",
+        "idem": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-a-cron": "idle",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "idle",
+        "e-a-lock": "idle",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "idle",
+        "e-forbid-missed": "idle",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "ok",
+        "e-zset-wheel": "ok",
+        "e-sk-retry": "active",
+        "e-zset-retry": "active",
+        "e-wheel-retry": "active",
+        "e-retry-idem": "idle",
+        "e-idem-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sk-retry",
+          "count": 2,
+          "duration": 900,
+          "label": "lease 회수",
+          "color": "error"
+        },
+        {
+          "edge": "e-zset-retry",
+          "count": 1,
+          "duration": 800,
+          "label": "claim 후 유실",
+          "color": "warn"
+        },
+        {
+          "edge": "e-wheel-retry",
+          "count": 1,
+          "duration": 700,
+          "label": "재시작 소멸",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "dup": 1,
+        "miss": 0,
+        "delay": 2
+      },
+      "highlights": [
+        "sk",
+        "wheel"
+      ],
+      "callouts": [
+        {
+          "node": "sk",
+          "text": "SKIP LOCKED로 건너뜀",
+          "tone": "accent"
+        },
+        {
+          "node": "wheel",
+          "text": "tick 100ms · 512칸",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 11000
+    },
+    {
+      "n": 9,
+      "title": "마지막 겹 — 멱등 키가 결과 중복을 막는다",
+      "subtitle": "(job_name, scheduled_at) 중 하나만 INSERT에 성공한다",
+      "shortTitle": "멱등 키",
+      "narrative": "락과 정책은 '동시에 두 번'만 막는다. 크래시 후 재시도, 락 만료, misfire catch-up, Replace로 잘린 실행은 같은 결과를 두 번 만들 수 있다. (job_name, scheduled_at)을 PK로 둔 job_run에 INSERT에 성공한 1건만 반영하면 몇 번을 다시 돌아도 결과는 한 번이다. 키는 실행 시작 시각이 아니라 예정된 슬롯 시각을 쓴다.",
+      "keyIdea": "실행이 두 번 생길 수 있다는 전제 위에서, (job_name, scheduled_at) 멱등 키로 결과를 한 번만 남긴다.",
+      "learn": [
+        "락·정책은 동시 실행만 막는다 — 재시도·만료·catch-up은 결과를 두 번 만들 수 있다",
+        "(job_name, scheduled_at) PK에 INSERT 성공한 1건만 반영한다",
+        "키는 실행 시작 시각이 아니라 예정 슬롯 시각(K8s cronjob-scheduled-timestamp, Quartz getScheduledFireTime())"
+      ],
+      "nodes": {
+        "a": "idle",
+        "b": "idle",
+        "c": "idle",
+        "cron": "idle",
+        "settle": "ok",
+        "lock": "idle",
+        "upd": "idle",
+        "skip": "idle",
+        "most": "idle",
+        "least": "idle",
+        "k8s": "idle",
+        "forbid": "idle",
+        "missed": "idle",
+        "qrtz": "idle",
+        "qlock": "idle",
+        "misfire": "idle",
+        "sk": "idle",
+        "zset": "idle",
+        "wheel": "idle",
+        "retry": "active",
+        "idem": "active",
+        "done": "active"
+      },
+      "edges": {
+        "e-a-cron": "idle",
+        "e-b-cron": "idle",
+        "e-c-cron": "idle",
+        "e-cron-settle": "idle",
+        "e-a-lock": "idle",
+        "e-b-lock": "idle",
+        "e-c-lock": "idle",
+        "e-lock-upd": "idle",
+        "e-upd-skip": "idle",
+        "e-lock-most": "idle",
+        "e-most-least": "idle",
+        "e-k8s-forbid": "idle",
+        "e-forbid-missed": "idle",
+        "e-qrtz-qlock": "idle",
+        "e-qlock-misfire": "idle",
+        "e-misfire-settle": "idle",
+        "e-sk-zset": "idle",
+        "e-zset-wheel": "idle",
+        "e-sk-retry": "idle",
+        "e-zset-retry": "idle",
+        "e-wheel-retry": "idle",
+        "e-retry-idem": "active",
+        "e-idem-done": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-retry-idem",
+          "count": 2,
+          "duration": 800,
+          "label": "job + 예정 시각",
+          "color": "accent"
+        },
+        {
+          "edge": "e-idem-done",
+          "count": 1,
+          "duration": 700,
+          "label": "UNIQUE 1건",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "dup": 0,
+        "miss": 0,
+        "delay": 1
+      },
+      "highlights": [
+        "idem",
+        "done"
+      ],
+      "callouts": [
+        {
+          "node": "idem",
+          "text": "PK: job + 예정 시각",
+          "tone": "accent"
+        },
+        {
+          "node": "done",
+          "text": "반영은 한 번만",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 10000
+    }
+  ]
+}

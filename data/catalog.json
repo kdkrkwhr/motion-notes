@@ -262,6 +262,14 @@
           "level": "advanced",
           "minutes": 14,
           "path": "data/lessons/distributed-id-generators.json"
+        },
+        {
+          "id": "distributed-scheduler-dedup",
+          "title": "분산 스케줄러 — 크론이 세 번 도는 것을 막는 락과 CronJob",
+          "subtitle": "@Scheduled 3중 실행 · ShedLock · K8s CronJob · Quartz 클러스터 · SKIP LOCKED",
+          "level": "advanced",
+          "minutes": 13,
+          "path": "data/lessons/distributed-scheduler-dedup.json"
         }
       ]
     },
