@@ -270,6 +270,14 @@
           "level": "advanced",
           "minutes": 13,
           "path": "data/lessons/distributed-scheduler-dedup.json"
+        },
+        {
+          "id": "virtual-threads-carrier-pinning",
+          "title": "가상 스레드 — carrier에 고정되는 순간과 풀지 말아야 할 것",
+          "subtitle": "플랫폼 스레드 vs 가상 스레드 · Continuation · Pinning · Semaphore · HikariCP 10 · WebFlux·R2DBC",
+          "level": "advanced",
+          "minutes": 13,
+          "path": "data/lessons/virtual-threads-carrier-pinning.json"
         }
       ]
     },

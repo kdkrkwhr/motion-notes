@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-30",
+  "updated": "2026-12-31",
   "terms": [
     {
       "term": "DNS",
@@ -13184,6 +13184,369 @@
       "lessons": [
         {
           "lessonId": "distributed-scheduler-dedup",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "가상 스레드 (Virtual Thread)",
+      "aliases": [
+        "Virtual Thread",
+        "가상 스레드",
+        "virtual thread"
+      ],
+      "shortDef": "JDK가 만든 M:N 경량 스레드 — 스택은 힙에 둔다",
+      "detail": "java.lang.Thread지만 OS 스레드에 묶이지 않는다. JDK 21(JEP 444)에서 정식. 스택은 힙의 StackChunk(Continuation)로 몇백 바이트에서 시작해 자라고, 항상 데몬이며 우선순위는 NORM_PRIORITY(5)로 고정이다. Thread.ofVirtual()·Thread.startVirtualThread()·Executors.newVirtualThreadPerTaskExecutor()로 만든다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "플랫폼 스레드",
+      "aliases": [
+        "platform thread"
+      ],
+      "shortDef": "OS 스레드와 1:1로 묶인 전통적인 자바 스레드",
+      "detail": "요청이 끝날 때까지 OS 스레드 하나를 붙잡는다. 스택은 네이티브이고 -Xss 기본 1024KB(64비트 Linux/x64, aarch64 2048KB). 개수가 OS 한계에 걸려 보통 풀에 넣어 재사용한다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "term": "carrier 스레드",
+      "aliases": [
+        "carrier",
+        "캐리어 스레드"
+      ],
+      "shortDef": "가상 스레드를 올려 실행하는 플랫폼 스레드",
+      "detail": "JDK 스케줄러가 가상 스레드를 mount하는 플랫폼 스레드. 기본 수는 parallelism = availableProcessors()이고, 가상 스레드의 Thread.currentThread()와 스택트레이스에는 carrier가 드러나지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 3
+        },
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "Continuation",
+      "aliases": [
+        "컨티뉴에이션"
+      ],
+      "shortDef": "가상 스레드의 스택을 멈췄다 이어서 실행하는 단위",
+      "detail": "가상 스레드가 blocking 연산을 만나면 스택 프레임을 힙의 StackChunk로 옮기고 unmount한다(yield). I/O가 끝나면 스케줄러가 아무 carrier에나 다시 mount해 이어서 실행한다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 2
+        }
+      ]
+    },
+    {
+      "term": "mount / unmount",
+      "aliases": [
+        "mount",
+        "unmount",
+        "마운트"
+      ],
+      "shortDef": "가상 스레드를 carrier에 올리고 내리는 것",
+      "detail": "소켓 I/O, Thread.sleep, LockSupport.park, BlockingQueue.take, ReentrantLock.lock, Semaphore.acquire 같은 blocking에서 unmount되어 carrier가 다른 가상 스레드를 태운다. 파일 I/O·Object.wait 등은 unmount되지 않고 스케줄러가 maxPoolSize까지 carrier를 늘려 보완한다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 2
+        },
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "ForkJoinPool (가상 스레드 스케줄러)",
+      "aliases": [
+        "virtualThreadScheduler",
+        "가상 스레드 스케줄러",
+        "스케줄러"
+      ],
+      "shortDef": "가상 스레드의 기본 스케줄러 — FIFO work-stealing 풀",
+      "detail": "asyncMode=true(FIFO)로 동작하며 parallel stream의 commonPool(LIFO)과 다른 풀이다. parallelism 기본 availableProcessors(), maxPoolSize 기본 max(parallelism, 256), minRunnable 기본 max(parallelism/2, 1), core 0, idle 30초. time sharing(선점)은 없다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "parallelism · maxPoolSize · minRunnable",
+      "aliases": [
+        "jdk.virtualThreadScheduler.parallelism",
+        "jdk.virtualThreadScheduler.maxPoolSize",
+        "jdk.virtualThreadScheduler.minRunnable"
+      ],
+      "shortDef": "가상 스레드 스케줄러의 carrier 수를 정하는 세 손잡이",
+      "detail": "jdk.virtualThreadScheduler.parallelism 기본값은 Runtime.availableProcessors()로 컨테이너의 cgroup CPU 한도를 반영한다(CPU 1코어 파드면 carrier 1개). maxPoolSize 기본 max(parallelism, 256), minRunnable 기본 max(parallelism/2, 1). maxPoolSize를 직접 주면 parallelism = min(parallelism, maxPoolSize)로 깎인다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 3
+        }
+      ]
+    },
+    {
+      "term": "Pinning",
+      "aliases": [
+        "핀닝",
+        "pinned"
+      ],
+      "shortDef": "가상 스레드가 carrier에서 unmount되지 못하고 묶인 상태",
+      "detail": "JDK 21에서는 synchronized 블록·메서드 안에서 blocking을 만나거나 native·FFM을 실행하는 동안 pin된다. JVM monitor가 소유자를 carrier 플랫폼 스레드로 기록하기 때문(JEP 491). 스케줄러는 pinning을 parallelism 확장으로 보완하지 않는다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "jdk.VirtualThreadPinned",
+      "aliases": [
+        "JFR Pinned",
+        "VirtualThreadPinned"
+      ],
+      "shortDef": "JFR 이벤트 — pin된 채 block되면 기록, 기본 임계값 20ms",
+      "detail": "기본 활성이고 20ms 넘게 pin된 채 대기하면 스택과 함께 기록된다. JDK 24(JEP 491) 이후에는 남은 native pinning을 위해 유지되고 이유와 carrier 정보가 붙는다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 5
+        },
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "term": "jdk.tracePinnedThreads",
+      "aliases": [
+        "tracePinnedThreads"
+      ],
+      "shortDef": "pin 순간의 스택트레이스를 찍는 JDK 21 진단 옵션",
+      "detail": "-Djdk.tracePinnedThreads=full|short. full은 전체 스택을 native 프레임·monitor 보유 프레임 강조와 함께, short는 문제 프레임만 출력한다. JDK 24(JEP 491)에서 제거돼 설정해도 효과가 없다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "ReentrantLock",
+      "aliases": [
+        "리엔트런트락"
+      ],
+      "shortDef": "대기 중인 가상 스레드가 unmount되는 락",
+      "detail": "synchronized 대신 쓰면 lock() 대기에서 가상 스레드가 unmount되어 carrier를 비운다. 자주 지나가며 I/O를 감싸는 synchronized만 바꾸면 된다. 짧은 인메모리 synchronized는 그대로 둬도 된다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "JDK 24 JEP 491",
+      "aliases": [
+        "JEP 491",
+        "Synchronize Virtual Threads without Pinning"
+      ],
+      "shortDef": "synchronized에서도 가상 스레드가 unmount되게 한 변경 (JDK 24)",
+      "detail": "Synchronize Virtual Threads without Pinning. monitor를 가상 스레드가 들고 가 synchronized 블록·메서드 안의 blocking과 Object.wait, monitor 획득 대기에서도 unmount된다. 남는 pin은 native·FFM 콜백뿐이고 jdk.tracePinnedThreads는 제거됐다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 5
+        }
+      ]
+    },
+    {
+      "term": "풀링 금지 (가상 스레드)",
+      "aliases": [
+        "never be pooled",
+        "가상 스레드 풀링"
+      ],
+      "shortDef": "가상 스레드는 싸고 일회성이라 풀에 넣지 않는다",
+      "detail": "JEP 444: should never be pooled — 작업마다 하나를 만든다. 풀에 넣으면 동시성이 다시 풀 크기로 막히고, 비싼 자원을 ThreadLocal로 붙여 두던 관용구도 깨진다. 동시성 제한은 Semaphore로 건다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "Semaphore",
+      "aliases": [
+        "세마포어"
+      ],
+      "shortDef": "동시성 상한을 권한 수로 제한하는 도구",
+      "detail": "가상 스레드에서 스레드 풀 대신 동시성을 제한하는 수단. permits 20이면 acquire()에 성공한 20개만 외부 API를 부르고 나머지는 대기하며, release()로 반납한다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "ThreadLocal (가상 스레드)",
+      "aliases": [
+        "ThreadLocal",
+        "스레드 로컬",
+        "traceVirtualThreadLocals"
+      ],
+      "shortDef": "스레드마다 값이 붙는 저장소 — 가상 스레드에선 메모리 폭증",
+      "detail": "가상 스레드도 지원하지만 스레드마다 값이 붙어 10만 스레드 × 1KB = 100MB가 된다. -Djdk.traceVirtualThreadLocals=true(기본 false)로 설정 위치를 추적한다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "ScopedValue",
+      "aliases": [
+        "Scoped Values",
+        "스코프드 밸류",
+        "StructuredTaskScope"
+      ],
+      "shortDef": "범위를 벗어나면 사라지는 불변 스레드 값 (JDK 25 정식)",
+      "detail": "ScopedValue.where(KEY, v).run(...) 범위 안에서만 읽히고 set이 없다. JDK 21 프리뷰(JEP 446) → JDK 25 정식(JEP 506). 구조적 동시성(StructuredTaskScope, JDK 21 프리뷰 JEP 453)의 자식 스레드에 자동 상속된다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 6
+        }
+      ]
+    },
+    {
+      "term": "spring.threads.virtual.enabled",
+      "aliases": [
+        "virtual.enabled",
+        "spring.threads.virtual"
+      ],
+      "shortDef": "Spring Boot 3.2에서 가상 스레드를 켜는 한 줄 속성 (기본 false)",
+      "detail": "Java 21+에서 true로 켜면 Tomcat·Jetty 요청 처리(threads.max 200은 무효), applicationTaskExecutor(@Async·MVC async·WebFlux blocking 실행)가 SimpleAsyncTaskExecutor + 가상 스레드, taskScheduler(@Scheduled)가 SimpleAsyncTaskScheduler가 된다. 풀 관련 프로퍼티는 무시된다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "spring.main.keep-alive",
+      "aliases": [
+        "keep-alive"
+      ],
+      "shortDef": "가상 스레드만 남아도 JVM을 유지하는 Spring Boot 속성",
+      "detail": "가상 스레드는 항상 데몬이라 @Scheduled만으로 앱을 살려 두는 구조면 JVM이 종료될 수 있다. spring.main.keep-alive=true로 유지한다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "HikariCP",
+      "aliases": [
+        "maximumPoolSize",
+        "connectionTimeout",
+        "커넥션 풀"
+      ],
+      "shortDef": "커넥션 풀 — maximumPoolSize 기본 10, connectionTimeout 30000ms",
+      "detail": "가상 스레드를 켜도 풀은 그대로다. maximumPoolSize 기본 10, minimumIdle 동일(고정 크기), connectionTimeout 30000ms, maxLifetime 1800000ms(30분). 10개를 넘는 요청은 getConnection()에서 30초를 기다린다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "SQLTransientConnectionException",
+      "aliases": [
+        "Connection is not available"
+      ],
+      "shortDef": "커넥션 풀 대기 시간을 넘기면 나는 예외",
+      "detail": "HikariCP가 30초(connectionTimeout) 안에 커넥션을 못 주면 'Connection is not available, request timed out after 30000ms'와 함께 던진다. 가상 스레드로 전환한 뒤 줄이 커넥션 풀로 옮겨갔을 때 보이는 증상이다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 8
+        }
+      ]
+    },
+    {
+      "term": "Netty 이벤트 루프 (WebFlux)",
+      "aliases": [
+        "이벤트 루프",
+        "Reactor Netty",
+        "event loop"
+      ],
+      "shortDef": "적은 스레드로 non-blocking 연결을 다루는 WebFlux의 실행 모델",
+      "detail": "Reactor Netty 기본 worker 스레드 = availableProcessors(최소 4), JVM 전체가 공유하고 전용 selector 스레드는 기본 없다(-1). 이 스레드에서 JDBC·Thread.sleep 같은 blocking 호출을 하면 그 루프의 모든 연결이 멈춘다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 9
+        }
+      ]
+    },
+    {
+      "term": "R2DBC",
+      "aliases": [
+        "R2DBC 풀",
+        "r2dbc-pool"
+      ],
+      "shortDef": "리액티브 관계형 DB 접근 스펙 (Flux<Row>, Mono)",
+      "detail": "JDBC의 리액티브 대안. r2dbc-pool의 maxSize 기본 10, initialSize 10, minIdle 0, maxIdleTime 30분. 드라이버는 PostgreSQL·MySQL·H2·MSSQL 등 핵심 위주이고 ORM(JPA)은 리액티브가 아니다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 9
+        },
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
+          "step": 7
+        }
+      ]
+    },
+    {
+      "term": "백프레셔 (request(n))",
+      "aliases": [
+        "백프레셔",
+        "backpressure",
+        "request(n)"
+      ],
+      "shortDef": "소비자가 당기는 만큼만 보내게 하는 흐름 제어",
+      "detail": "Reactive Streams의 request(n). WebFlux는 이걸로 DB 커서·네트워크 전송량을 조절하지만, 가상 스레드에는 그 장치가 없어 유한 큐·Semaphore·커넥션 풀 크기가 상한이 된다.",
+      "lessons": [
+        {
+          "lessonId": "virtual-threads-carrier-pinning",
           "step": 9
         }
       ]

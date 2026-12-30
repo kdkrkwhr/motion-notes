@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>12/31 (49일차) · Java 21 가상 스레드와 Spring WebFlux</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  .ok { font-weight: 700; color: #16a34a; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .scroll { overflow-x: auto; }
+  .scroll table { min-width: 560px; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+  .layers { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .layer {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    background: #f8fafc;
+  }
+  .layer b { flex: 0 0 108px; color: #0f172a; }
+  .src { font-size: 11.5px; color: #94a3b8; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">12/31 · 49일차 백엔드 핵심 리포트</span>
+    <h1>12/31 (49일차) · Java 21 가상 스레드와 Spring WebFlux — Carrier Thread · Pinning · Continuation · HikariCP · R2DBC</h1>
+    <p>톰캣 스레드 <strong>200개</strong>가 전부 I/O를 기다리면 나머지 요청은 큐에 서 있습니다. 오늘은 그 벽을 없애는 <strong>Java 21 가상 스레드</strong>가 실제로 무엇을 하는지 — 힙 위의 Continuation, 소수의 carrier에 올렸다 내리는 mount/unmount, <code>synchronized</code>에서 carrier가 묶이는 <strong>pinning</strong>, 그리고 가상 스레드를 켠 Spring Boot에서 <strong>HikariCP 10개</strong>가 새 병목이 되는 순간까지 — 숫자로 정리하고, 끝에 <strong>WebFlux·R2DBC</strong>와 무엇을 언제 고를지 비교 표를 붙입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>11/29 <code>HTTP/2·L4/L7</code>와 12/05 <code>실시간 통신</code>에서 연결을 봤고, 오늘은 <strong>요청 하나를 스레드 하나가 끝까지 처리하는 thread-per-request를 다시 쓸 수 있게 해 주는 Java 21의 가상 스레드</strong>입니다. 스레드 하나가 OS 스레드 하나를 수명 내내 붙잡는 1:1 모델은 동시 요청이 수천을 넘으면 거기서 멈춥니다(스택만 <code>-Xss</code> 기본 <strong>1MB</strong>). 가상 스레드는 <strong>M:N</strong>으로, 힙 위의 작은 스택(<code>Continuation</code>)을 <strong>carrier</strong>라 부르는 소수의 플랫폼 스레드에 올렸다 내리며 I/O를 만나면 carrier를 다른 가상 스레드에게 넘깁니다. 대신 <code>synchronized</code> 안에서 막히면 carrier가 묶이고(<strong>pinning</strong>), 스레드를 풀에 넣으면 안 되고, DB 커넥션 풀 10개처럼 남은 병목은 그대로입니다. WebFlux + Netty + R2DBC와의 선택 기준까지 같이 봅니다.</p>
+    <div class="callout">
+      <strong>면접에서 왜 나오나:</strong> "가상 스레드가 뭔가요?", "가상 스레드를 켜면 WebFlux를 안 써도 되나요?", "pinning이 뭐고 어떻게 확인하나요?", "가상 스레드를 켰는데 오히려 500이 늘었습니다 — 왜죠?" — 이런 질문은 정의가 아니라 <em>숫자(parallelism = CPU 코어 수 · maxPoolSize 256 · 스택 1MB vs 힙 수 KB · JFR 20ms · HikariCP 10개 / 30초)</em>와 <em>실패 동작(synchronized pinning, <code>jdk.tracePinnedThreads</code>, JDK 24 JEP 491)</em>을 말할 수 있느냐로 갈립니다. 수치는 JEP 444·491·446·506, JDK 21 <code>VirtualThread</code> 소스, Spring Boot 3.2 문서, Reactor Netty 문서, r2dbc-pool README, HikariCP 문서로 확인한 값만 썼습니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. 한 장 비교 — 플랫폼 스레드 vs 가상 스레드</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>항목</th><th>플랫폼 스레드</th><th>가상 스레드 (JDK 21)</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>OS 스레드와의 관계</b></td>
+          <td><b>1:1</b> — 자바 스레드 하나가 OS 스레드 하나를 수명 내내 붙잡는다</td>
+          <td><b>M:N</b> — JDK가 만든 스케줄러가 다수(M)의 가상 스레드를 소수(N)의 <b>carrier</b>(플랫폼 스레드)에 올린다</td>
+        </tr>
+        <tr>
+          <td><b>스택</b></td>
+          <td>네이티브 스택. <code>-Xss</code> 기본 <b>1024KB</b>(Linux/x64·macOS/x64, aarch64는 2048KB)를 잡는다</td>
+          <td>힙의 <b>StackChunk</b> 객체. 몇백 바이트에서 시작해 필요할 때 자라고 줄어든다(최대 깊이는 <code>-Xss</code>만큼). GC가 수집하고, GC 루트가 아니다</td>
+        </tr>
+        <tr>
+          <td><b>생성 비용·개수</b></td>
+          <td>비싸다. 수천 개부터 메모리·OS 한계 — 그래서 풀에 넣어 재사용한다</td>
+          <td>객체 하나 만드는 정도. 수만~수백만 개를 동시에 띄운다 — <b>풀에 넣지 않는다</b></td>
+        </tr>
+        <tr>
+          <td><b>스케줄링</b></td>
+          <td>OS 스케줄러</td>
+          <td>JDK의 work-stealing <code>ForkJoinPool</code>(<b>FIFO</b> 모드). 기본 parallelism = <code>availableProcessors()</code>. time sharing(선점) 없음</td>
+        </tr>
+        <tr>
+          <td><b>데몬·우선순위</b></td>
+          <td>지정 가능</td>
+          <td><b>항상 데몬</b>(<code>setDaemon</code> 무효), 우선순위는 <code>NORM_PRIORITY</code>(5) 고정(<code>setPriority</code> 무효), 스레드 그룹은 이름만 <code>"VirtualThreads"</code>인 자리표시자</td>
+        </tr>
+        <tr>
+          <td><b>만드는 법</b></td>
+          <td><code>new Thread(...)</code>, <code>Thread.ofPlatform()</code></td>
+          <td><code>Thread.ofVirtual()</code>, <code>Thread.startVirtualThread(r)</code>, <code>Executors.newVirtualThreadPerTaskExecutor()</code></td>
+        </tr>
+        <tr>
+          <td><b>I/O를 만나면</b></td>
+          <td>OS가 스레드를 잠재운다 — 스레드는 그대로 점유</td>
+          <td>가상 스레드가 carrier에서 <b>unmount</b>되고, carrier는 곧바로 다른 가상 스레드를 태운다</td>
+        </tr>
+        <tr>
+          <td><b>어디에 쓰나</b></td>
+          <td>CPU를 오래 쓰는 작업, 스레드 수가 수백 이하</td>
+          <td><b>I/O 바운드</b> 요청 처리, 외부 API 호출, JDBC. CPU 바운드에는 이득 없음</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="callout">
+      <strong>한 줄로:</strong> 가상 스레드는 <em>더 빠른 스레드</em>가 아니라 <em>더 많은 스레드</em>입니다(JEP 444: "They exist to provide scale (higher throughput), not speed (lower latency)"). 동시 작업이 수천 개 이상이고 일이 CPU가 아니라 대기라면 처리량이 오릅니다.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. 동작 원리 — mount · unmount · Continuation · carrier 스케줄러</h2>
+    <p>가상 스레드도 <code>java.lang.Thread</code>의 인스턴스입니다(<code>isVirtual()</code>가 true). 다만 실행 중인 코드는 carrier 위에 임시로 <strong>mount</strong>되고, blocking 연산을 만나면 스택 프레임을 힙의 StackChunk로 옮긴 뒤 <strong>unmount</strong>됩니다. "멈췄다가 나중에 같은 지점에서 이어서" 실행하는 이 단위가 <code>jdk.internal.vm.Continuation</code>이고, 힙에 있는 스택 청크가 그 내용입니다.</p>
+    <div class="flow">
+      <b>흐름:</b> 작업 제출 → 스케줄러가 가상 스레드를 carrier에 <b>mount</b> → 코드 실행 → blocking 연산(socket read, <code>Thread.sleep</code>, <code>LockSupport.park</code>, <code>BlockingQueue.take</code>, <code>ReentrantLock.lock</code>, <code>Semaphore.acquire</code>) → Continuation이 <b>yield</b>(스택을 힙 StackChunk로 복사, <b>unmount</b>) → carrier는 다른 가상 스레드를 태움 → I/O 완료 → 스케줄러가 그 가상 스레드를 다시 큐에 넣고, 아무 carrier에나 <b>mount</b>해 이어서 실행
+    </div>
+    <h3>unmount되는 blocking vs 안 되는 blocking</h3>
+    <ul>
+      <li><b>unmount된다:</b> <code>java.net</code>·<code>java.nio.channels</code> 소켓 I/O, <code>Thread.sleep</code>, <code>LockSupport.park</code>, <code>BlockingQueue.take</code>, <code>ReentrantLock</code>·<code>Semaphore</code>·<code>CountDownLatch</code> 대기, <code>CompletableFuture.get</code>. <code>java.base</code>의 <code>BufferedInputStream</code>·<code>BufferedReader</code>·<code>PrintStream</code> 등도 명시적 락으로 바꿔 pinning을 피했다.</li>
+      <li><b>unmount 안 된다(JDK 한계):</b> 파일시스템 연산 대부분, <code>Object.wait()</code>. 이 경우 스케줄러는 carrier를 잠시 늘려서(parallelism이 아니라 <b>maxPoolSize</b>까지) 보완한다.</li>
+      <li><b>unmount 안 된다(고장 — pinning):</b> <code>synchronized</code> 블록·메서드 <em>안에서</em> blocking, <code>native</code> 메서드·외국 함수(FFM) 실행. 이건 스케줄러가 보완하지 않는다 — 아래 4장.</li>
+    </ul>
+    <h3>carrier를 고르는 스케줄러 (JDK 21 <code>VirtualThread.createDefaultScheduler()</code>)</h3>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>시스템 프로퍼티 / 값</th><th>기본값</th><th>뜻</th></tr></thead>
+      <tbody>
+        <tr><td><code>jdk.virtualThreadScheduler.parallelism</code></td><td><code>Runtime.availableProcessors()</code></td><td>스케줄러 <code>ForkJoinPool</code>의 parallelism = carrier 수. 컨테이너에서는 cgroup CPU 한도를 반영 — <b>CPU 1코어 파드면 carrier 1개</b></td></tr>
+        <tr><td><code>jdk.virtualThreadScheduler.maxPoolSize</code></td><td><code>max(parallelism, 256)</code></td><td>carrier 최대 수(unmount 안 되는 blocking 보완용). 값을 주면 <code>parallelism = min(parallelism, maxPoolSize)</code>로 깎인다</td></tr>
+        <tr><td><code>jdk.virtualThreadScheduler.minRunnable</code></td><td><code>max(parallelism / 2, 1)</code></td><td>runnable 가상 스레드가 있을 때 스케줄러가 유지하는 최소 활성 carrier</td></tr>
+        <tr><td>풀 성질</td><td>asyncMode = <b>FIFO</b>, core 0, idle <b>30초</b></td><td>parallel stream이 쓰는 commonPool(LIFO)과 <b>다른</b> 풀. work-stealing으로 노는 carrier가 남의 큐에서 가져온다</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul>
+      <li><b>carrier의 정체는 가상 스레드에게 안 보입니다.</b> <code>Thread.currentThread()</code>는 항상 자기 자신이고, 예외 스택트레이스에 carrier의 프레임이 섞이지 않습니다. 같은 가상 스레드라도 실행할 때마다 다른 carrier일 수 있습니다(친화성 없음).</li>
+      <li><b>time sharing이 없습니다.</b> CPU를 오래 쓰는 가상 스레드 하나가 carrier를 붙잡으면, 같은 carrier에 배정된 다른 가상 스레드들이 기다립니다. "CPU 바운드에는 가상 스레드가 소용없다"는 말의 두 번째 이유입니다(첫째는 코어 수가 그대로라는 것).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>4. Pinning — JDK 21의 함정과 JDK 24 JEP 491</h2>
+    <div class="callout red">
+      <strong>JDK 21의 규칙:</strong> 가상 스레드가 <code>synchronized</code> 블록·메서드 <b>안에서</b> blocking 연산을 만나거나, <code>native</code> 메서드·외국 함수(FFM)를 실행하는 동안에는 carrier에서 unmount되지 못합니다 — <b>pinning</b>. 스케줄러는 pinning을 parallelism 확장으로 보완하지 <b>않습니다</b>. carrier가 묶인 시간만큼 그 carrier에 배정될 다른 가상 스레드가 전부 기다리고, carrier가 모두 묶이면 그 JVM의 가상 스레드는 아무것도 못 합니다(기아, 심하면 데드락).
+    </div>
+    <h3>왜 묶이나 — monitor의 주인이 carrier로 기록된다</h3>
+    <p>JVM의 monitor는 지금 누가 잡았는지를 <b>carrier 플랫폼 스레드</b>로 기록합니다(JEP 491의 설명). 가상 스레드가 synchronized 안에서 unmount해 버리면 같은 carrier에 다른 가상 스레드가 올라와 monitor를 가진 것처럼 보여 상호 배제가 깨집니다. 그래서 JVM이 unmount를 막습니다. <code>Object.wait()</code>로 기다릴 때, 그리고 다른 스레드가 잡은 monitor를 <b>얻으려고</b> 기다릴 때도 같이 묶입니다(가상 스레드는 synchronized 안에서만 <code>wait()</code>를 부를 수 있으니 항상 pinning).</p>
+
+    <h3>JDK 21 vs JDK 24 (JEP 491, Synchronize Virtual Threads without Pinning)</h3>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>상황</th><th>JDK 21 (JEP 444)</th><th>JDK 24 (JEP 491)</th></tr></thead>
+      <tbody>
+        <tr><td><code>synchronized</code> 안의 blocking (I/O, sleep…)</td><td class="warn">pin — carrier 묶임</td><td class="ok">unmount — monitor를 가상 스레드가 들고 간다(carrier와 무관)</td></tr>
+        <tr><td>monitor 획득 대기 / <code>Object.wait()</code></td><td class="warn">pin</td><td class="ok">unmount</td></tr>
+        <tr><td><code>native</code> 메서드·FFM 호출 중</td><td class="warn">pin</td><td class="warn">그대로 pin (native 코드가 Java로 콜백해 blocking할 때. JFR 이벤트에 <b>이유</b>와 <b>carrier</b>가 붙는다)</td></tr>
+        <tr><td><code>-Djdk.tracePinnedThreads=full|short</code></td><td>pin 시 스택트레이스 출력</td><td>제거 — 옵션을 줘도 효과 없음</td></tr>
+        <tr><td>JFR <code>jdk.VirtualThreadPinned</code></td><td>기본 활성, 임계값 <b>20ms</b></td><td>유지 (남은 native pinning용)</td></tr>
+        <tr><td><code>ReentrantLock</code></td><td class="ok">unmount 된다</td><td class="ok">그대로 unmount (되돌릴 필요 없음)</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>진단 도구</h3>
+    <ul>
+      <li><b>JFR <code>jdk.VirtualThreadPinned</code></b> — 기본 활성, 임계값 <b>20ms</b>. 그 이상 묶여 있던 가상 스레드가 기록됩니다. 서비스에 JFR을 켜 두면 어느 synchronized가 범인인지 스택으로 나옵니다.</li>
+      <li><b><code>-Djdk.tracePinnedThreads=full</code></b> — pin 시 전체 스택트레이스(native 프레임·monitor를 쥔 프레임을 강조), <b><code>short</code></b> — 문제 프레임만. JDK 21에서만 유효하고 JDK 24에서는 제거됐습니다.</li>
+      <li><b><code>jcmd &lt;pid&gt; Thread.dump_to_file -format=json threads.json</code></b> — 가상 스레드를 플랫폼 스레드 옆에 묶어 새 형식으로 덤프. 목록이 아주 많아도 애플리케이션을 멈추지 않고 뜹니다.</li>
+      <li><code>ThreadMXBean.findDeadlockedThreads()</code>는 <b>플랫폼 스레드 전용</b> — 가상 스레드의 데드락 사이클은 찾지 못합니다(JEP 444).</li>
+    </ul>
+
+    <h3>대응 — 핫한 synchronized만 ReentrantLock으로</h3>
+    <pre><code>// JDK 21: synchronized 안에서 blocking → carrier 가 묶인다 (pinning)
+synchronized (lock) {
+    byte[] data = socket.getInputStream().readAllBytes();
+}
+
+// 대안: ReentrantLock — 대기하는 동안 가상 스레드가 unmount 된다
+lock.lock();
+try {
+    byte[] data = socket.getInputStream().readAllBytes();
+} finally {
+    lock.unlock();
+}</code></pre>
+    <ul>
+      <li>JEP 444의 조언: <b>자주 지나가고 잠재적으로 긴 I/O를 감싸는</b> synchronized만 바꿉니다. 시작할 때 한 번, 또는 인메모리 연산만 감싸는 synchronized는 그대로 둬도 됩니다.</li>
+      <li>내 코드 밖에도 있습니다 — JDBC 드라이버·로깅 라이브러리. 예: MySQL Connector/J는 9.0.0(2024-07)에서 Connector/J 코드의 synchronized 블록을 ReentrantLock으로 바꿔 가상 스레드 친화적으로 만들었습니다. 라이브러리를 올리고 JFR로 다시 확인합니다.</li>
+      <li><b>JDK 24 이상</b>이면 synchronized여도 더 이상 pinning이 아닙니다(Object.wait도 unmount). 다만 JDK 21 LTS를 쓰는 서비스라면 위 진단·회피가 필요합니다.</li>
+      <li>참고: G1 GC는 humongous StackChunk를 다루지 못해, 가상 스레드 스택이 리전 크기의 절반(작게는 512KB)에 닿으면 <code>StackOverflowError</code>가 날 수 있습니다(JEP 444).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>5. 풀링 금지 · Semaphore · ThreadLocal vs ScopedValue</h2>
+    <p>가상 스레드는 싸고 일회성입니다. JEP 444는 "should never be pooled"(절대 풀에 넣지 말라)라고 못 박습니다 — 작업마다 하나를 만들고, 대부분 짧게 살다 얕은 스택으로 끝납니다. "동시에 N개만" 같은 <strong>동시성 제한</strong>을 하려고 스레드 풀을 쓰지 말고 <code>Semaphore</code>를 씁니다.</p>
+    <pre><code>private static final Semaphore PERMITS = new Semaphore(20);   // 외부 API 가 감당하는 동시성
+
+void call() throws InterruptedException {
+    PERMITS.acquire();
+    try { httpClient.send(request, BodyHandlers.ofString()); }
+    finally { PERMITS.release(); }
+}
+
+// 작업마다 가상 스레드 하나 — 고정 풀이 아니다. try-with-resources 의 close() 가 끝나기를 기다린다
+try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    IntStream.range(0, 10_000).forEach(i -> executor.submit(() -> call()));
+}</code></pre>
+    <h3>ThreadLocal — 지원하지만 조심 / ScopedValue</h3>
+    <ul>
+      <li>가상 스레드도 <code>ThreadLocal</code>·<code>InheritableThreadLocal</code>을 그대로 지원합니다. 다만 <b>스레드마다</b> 값이 붙습니다: 가상 스레드 10만 개 × 스레드당 값 1KB = <b>100MB</b>. 스레드를 싸게 만든 이유가 ThreadLocal 값으로 사라집니다.</li>
+      <li>예전의 "풀에 있는 스레드 하나에 비싼 자원(커넥션 등)을 ThreadLocal로 붙여 두고 재사용"하는 관용구는 가상 스레드에서 <b>깨집니다</b> — 작업마다 비싼 자원을 새로 만들게 됩니다. 별도 캐시·풀로 공유해야 합니다.</li>
+      <li><code>-Djdk.traceVirtualThreadLocals=true</code>(기본 false): 가상 스레드가 ThreadLocal 값을 설정할 때 스택트레이스를 찍어 어디서 쓰는지 찾을 수 있습니다.</li>
+      <li><b>대안 <code>ScopedValue</code></b>: <code>ScopedValue.where(KEY, value).run(() -&gt; …)</code>로 묶인 범위 안에서만 읽히는 <b>불변</b> 값. 범위를 벗어나면 사라지고, <code>set</code>이 없습니다. JDK 21에서는 <b>프리뷰</b>(JEP 446)였고 JDK 25에서 정식(JEP 506)이 됐습니다. 구조적 동시성(<code>StructuredTaskScope</code>)도 JDK 21 프리뷰(JEP 453)로, 부모의 ScopedValue를 자식 스레드에 자동 상속합니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>6. Spring Boot 3.2+ — <code>spring.threads.virtual.enabled=true</code> 한 줄</h2>
+    <p>Java 21 이상에서 이 속성(기본 <b>false</b>)을 켜면 Spring Boot가 스레드 관련 자동 설정을 가상 스레드로 바꿔 줍니다.</p>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>바뀌는 것</th><th>기본(속성 꺼짐)</th><th><code>virtual.enabled=true</code></th></tr></thead>
+      <tbody>
+        <tr><td>Tomcat·Jetty <b>요청 처리</b></td><td>플랫폼 스레드 풀. <code>server.tomcat.threads.max</code> 기본 <b>200</b></td><td>요청마다 가상 스레드. <code>server.tomcat.threads.max</code>는 <b>효과 없음</b></td></tr>
+        <tr><td><code>applicationTaskExecutor</code> (<code>@Async</code>, MVC async, WebFlux blocking 실행 등)</td><td><code>ThreadPoolTaskExecutor</code> (core 8)</td><td><code>SimpleAsyncTaskExecutor</code> + 가상 스레드</td></tr>
+        <tr><td><code>taskScheduler</code> (<code>@Scheduled</code>)</td><td><code>ThreadPoolTaskScheduler</code> (기본 1스레드, <code>spring.task.scheduling.pool.size</code>)</td><td><code>SimpleAsyncTaskScheduler</code> + 가상 스레드 — 풀 관련 프로퍼티는 무시</td></tr>
+        <tr><td>풀 관련 프로퍼티 (<code>spring.task.execution.*</code> 크기 등)</td><td>적용</td><td>무시 (가상 스레드는 JVM 전체 스케줄러 위에서 돌기 때문)</td></tr>
+        <tr><td>JVM 생존</td><td>비데몬 스레드가 JVM을 붙잡아 줌</td><td>가상 스레드는 <b>항상 데몬</b> → <code>spring.main.keep-alive=true</code> 권장</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="callout">
+      <strong>keep-alive를 잊으면:</strong> Spring Boot 문서가 직접 경고합니다 — 가상 스레드는 데몬이라, <code>@Scheduled</code>만으로 앱을 살려 두는 구조에서는 스케줄 스레드가 가상 스레드가 되면서 JVM이 종료될 수 있습니다. 이런 경우 <code>spring.main.keep-alive=true</code>로 JVM을 유지합니다.
+    </div>
+    <h3>바뀌지 않는 것 — 커넥션 풀</h3>
+    <p>가상 스레드를 켜도 <b>DB 커넥션 풀은 그대로</b>입니다. HikariCP 기본값은 <code>maximumPoolSize</code> <b>10</b>(<code>minimumIdle</code>도 같아 사실상 고정 크기), <code>connectionTimeout</code> <b>30,000ms</b>, <code>maxLifetime</code> <b>1,800,000ms</b>(30분)입니다. 외부 API의 동시성 한계도 그대로입니다.</p>
+    <div class="two">
+      <div class="bad">
+        <b>전: 톰캣 스레드 200이 상한</b>
+        요청 → 톰캣 스레드 풀(200) → HikariCP(10) → DB<br>
+        201번째 요청은 톰캣 큐에서 기다린다. 앱 안으로 들어오는 동시 요청이 200개로 잘려 있어 커넥션 풀은 비교적 한가하다.
+      </div>
+      <div class="bad">
+        <b>후: 가상 스레드 10,000이 한꺼번에</b>
+        요청 → 가상 스레드 10,000개 → HikariCP(10) → DB<br>
+        줄은 사라지지 않고 <b>커넥션 풀로 옮겨간다</b>. 10개만 돌고 나머지는 <code>getConnection()</code>에서 최대 <b>30초</b>를 기다린 뒤 <code>SQLTransientConnectionException: Connection is not available, request timed out after 30000ms</code>로 실패한다.
+      </div>
+    </div>
+    <ul>
+      <li><b>대응</b>: 풀을 무작정 키우면 DB 코어·<code>max_connections</code>가 한계라 오히려 느려집니다. ① DB 경로 앞에 <code>Semaphore</code>나 풀 크기에 맞춘 동시성 게이트 ② 트랜잭션 밖으로 외부 호출 빼기(커넥션 점유 시간 줄이기) ③ <code>connectionTimeout</code>을 짧게(30초 대기 대신 빨리 실패) ④ <code>hikaricp.connections.active</code>·<code>pending</code>·획득 대기 시간 모니터링.</li>
+      <li>가상 스레드 전환이 만드는 병목은 늘 이 순서로 드러납니다: <b>Tomcat 스레드 200 → HikariCP 10 → 외부 API 레이트 리밋 → CPU</b>.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>7. WebFlux(Netty·R2DBC) vs 가상 스레드(MVC·JDBC) — 선택 기준</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>항목</th><th>Spring WebFlux + R2DBC</th><th>Spring MVC + JDBC + Virtual Threads</th></tr></thead>
+      <tbody>
+        <tr><td><b>실행 모델</b></td><td>Netty <b>이벤트 루프</b>. Reactor Netty 기본 worker 스레드 = <code>availableProcessors</code>(최소 4), JVM 전체가 공유. 전용 selector 스레드는 기본 없음(<code>-1</code>, worker가 겸함)</td><td>요청마다 <b>가상 스레드</b> 하나. blocking 코드를 그대로 쓴다</td></tr>
+        <tr><td><b>DB</b></td><td>R2DBC — 리액티브 스펙(<code>Flux&lt;Row&gt;</code>, <code>Mono</code>). r2dbc-pool <code>maxSize</code> 기본 <b>10</b>, <code>initialSize</code> 10, <code>maxIdleTime</code> 30분</td><td>JDBC 그대로 + HikariCP <b>10</b></td></tr>
+        <tr><td><b>백프레셔</b></td><td>Reactive Streams <code>request(n)</code> — 소비자가 당기는 만큼만 DB·네트워크가 보낸다</td><td><b>없음</b>. 유한 큐·<code>Semaphore</code>·풀 크기로 직접 막아야 한다</td></tr>
+        <tr><td><b>스트리밍</b></td><td><code>Flux&lt;Row&gt;</code>로 큰 결과를 조금씩 흘려보내기 좋다</td><td><code>for</code> 루프로 읽는 동안 커넥션을 쥐고 있다(fetchSize 조절; 커넥션 수가 곧 상한)</td></tr>
+        <tr><td><b>디버깅·스택트레이스</b></td><td>operator 체인이 끊겨 스택이 짧고 낯설다. ThreadLocal 대신 Reactor <code>Context</code></td><td>평범한 스택트레이스·디버거·프로파일러 그대로</td></tr>
+        <tr><td><b>코드 가독성</b></td><td><code>flatMap</code> 체인. 조합이 복잡해지면 읽기 어렵다</td><td>동기 코드. 순서대로 읽히고 <code>try/catch</code>가 그대로 통한다</td></tr>
+        <tr><td><b>실수했을 때</b></td><td>이벤트 루프 스레드에서 blocking 호출(JDBC, <code>Thread.sleep</code>, 무거운 CPU) 하나가 <b>그 루프의 모든 연결</b>을 멈춘다</td><td>blocking이어도 unmount되면 carrier는 다른 일을 한다. 단 pinning·풀 크기·CPU 바운드에 걸린다</td></tr>
+        <tr><td><b>CPU 바운드</b></td><td><code>Schedulers.parallel()</code>도 CPU 코어 수만큼</td><td>carrier도 CPU 코어 수만큼 — 둘 다 이득 없음</td></tr>
+        <tr><td><b>고르는 기준</b></td><td>대규모 스트리밍·긴 fan-out·<b>백프레셔가 설계의 일부</b>이고 리액티브 생태계(드라이버)가 준비돼 있을 때</td><td>기존 blocking JDBC·HTTP 코드와 라이브러리를 그대로 쓰면서 <b>I/O 바운드 동시성만</b> 올릴 때. 대부분의 사내 백엔드</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul>
+      <li><b>섞어 쓰기</b>: WebFlux에서 꼭 blocking이어야 하는 호출은 이벤트 루프에서 직접 부르지 말고 <code>publishOn(Schedulers.boundedElastic())</code> 같은 별도 실행기로 넘깁니다. Spring Boot 3.2는 <code>spring.threads.virtual.enabled=true</code>일 때 <code>applicationTaskExecutor</code>가 <code>AsyncTaskExecutor</code>이므로, WebFlux의 blocking 실행 지원이 그 가상 스레드 실행기를 씁니다.</li>
+      <li><b>R2DBC의 현실</b>: 드라이버 생태계가 JDBC만큼 넓지 않고(PostgreSQL·MySQL·H2·MSSQL 등 핵심 위주), JPA·Hibernate 같은 ORM은 리액티브가 아닙니다. "WebFlux로 바꾸면 빨라진다"가 아니라 "동시에 수만 연결을 적은 스레드로 다뤄야 할 때" 고릅니다.</li>
+      <li><b>면접용 한 줄</b>: 가상 스레드는 <em>동기 코드로 비동기 확장성을 사는 것</em>, WebFlux는 <em>비동기 코드로 백프레셔까지 사는 것</em>입니다.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>8. 코드 예시 — 만들기 · pinning 확인 · Spring 설정</h2>
+    <pre><code>// 1) 작업마다 가상 스레드 하나 — 풀은 만들지 않는다
+try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    IntStream.range(0, 10_000).forEach(i ->
+        executor.submit(() -> callExternalApi(i)));   // close() 가 끝나기를 기다린다
+}
+
+// 2) 이름 있는 가상 스레드 — Builder API
+Thread t = Thread.ofVirtual().name("order-", 0).start(() -> handle(order));
+t.isVirtual();   // true — isDaemon() 도 항상 true, getPriority() 는 NORM_PRIORITY(5)</code></pre>
+    <pre><code># application.properties — Spring Boot 3.2+ / Java 21+
+spring.threads.virtual.enabled=true      # 기본 false
+spring.main.keep-alive=true              # 가상 스레드(데몬)만 남아도 JVM 유지
+
+# 남는 병목은 커넥션 풀 — 크기와 대기 시간을 의식해서 정한다 (기본 10 / 30000ms)
+spring.datasource.hikari.maximum-pool-size=10
+spring.datasource.hikari.connection-timeout=3000</code></pre>
+    <pre><code># JDK 21에서 pinning 찾기
+-Djdk.tracePinnedThreads=short          # pin 시 문제 프레임만 출력 (full | short), JDK 24에서 제거
+-Djdk.traceVirtualThreadLocals=true     # 가상 스레드가 ThreadLocal 을 설정할 때 스택 출력 (기본 false)
+
+# JFR: jdk.VirtualThreadPinned (기본 활성, 임계값 20ms) — 서비스에서 JFR 녹화로 수집
+jcmd &lt;pid&gt; Thread.dump_to_file -format=json threads.json    # 가상 스레드 전용 덤프(앱을 멈추지 않음)</code></pre>
+  </div>
+
+  <div class="card">
+    <h2>9. 기본값 치트시트</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>항목</th><th>숫자 · 기본값</th></tr></thead>
+      <tbody>
+        <tr><td><b>플랫폼 스레드</b></td><td>1:1 OS 스레드 · 스택 <code>-Xss</code> 기본 <b>1024KB</b>(Linux/x64·macOS/x64, aarch64 <b>2048KB</b>) · 우선순위 NORM_PRIORITY(5) · 기본 이름 <code>thread-N</code></td></tr>
+        <tr><td><b>가상 스레드</b></td><td>M:N · 스택은 힙 StackChunk(몇백 바이트에서 자라남, 최대 <code>-Xss</code>만큼) · <b>항상 데몬</b> · 우선순위 <b>NORM_PRIORITY(5) 고정</b> · 스레드 그룹 <code>"VirtualThreads"</code>(자리표시자) · <code>Thread.ofVirtual()</code> / <code>Thread.startVirtualThread()</code> / <code>Executors.newVirtualThreadPerTaskExecutor()</code></td></tr>
+        <tr><td><b>스케줄러</b></td><td>work-stealing <code>ForkJoinPool</code>, asyncMode <b>FIFO</b> · parallelism = <code>availableProcessors()</code> · maxPoolSize = <code>max(parallelism, 256)</code> · minRunnable = <code>max(parallelism/2, 1)</code> · core 0 · idle <b>30초</b> · commonPool(LIFO)과 별개 · <b>time sharing 없음</b></td></tr>
+        <tr><td><b>pinning (JDK 21)</b></td><td><code>synchronized</code> 블록·메서드 안 blocking, <code>native</code>·FFM 실행 중 · <code>-Djdk.tracePinnedThreads=full|short</code> · JFR <code>jdk.VirtualThreadPinned</code> 기본 활성 <b>20ms</b> · <code>Object.wait()</code>도 pin · JDK 24 JEP 491: synchronized pinning 제거, <code>tracePinnedThreads</code> 제거 · G1 humongous StackChunk: 리전 절반(작게는 <b>512KB</b>)에서 <code>StackOverflowError</code> 가능</td></tr>
+        <tr><td><b>ThreadLocal·ScopedValue</b></td><td><code>jdk.traceVirtualThreadLocals</code> 기본 <b>false</b> · ScopedValue: JDK 21 프리뷰(JEP 446) → <b>JDK 25 정식(JEP 506)</b> · StructuredTaskScope: JDK 21 프리뷰(JEP 453)</td></tr>
+        <tr><td><b>Spring Boot 3.2+</b></td><td><code>spring.threads.virtual.enabled</code> 기본 <b>false</b> (Java 21+) · <code>server.tomcat.threads.max</code> <b>200</b>(가상 스레드 켜면 무효) · <code>server.tomcat.threads.min-spare</code> 10(무효) · <code>applicationTaskExecutor</code> → <code>SimpleAsyncTaskExecutor</code> · <code>taskScheduler</code> → <code>SimpleAsyncTaskScheduler</code> · <code>spring.main.keep-alive</code> · 기본 taskScheduler 스레드 <b>1</b>, 기본 task executor core <b>8</b></td></tr>
+        <tr><td><b>커넥션 풀</b></td><td>HikariCP <code>maximumPoolSize</code> <b>10</b> · <code>minimumIdle</code> = maximumPoolSize · <code>connectionTimeout</code> <b>30000ms</b> · <code>maxLifetime</code> <b>1800000ms</b>(30분) · <code>idleTimeout</code> 600000ms · r2dbc-pool <code>maxSize</code> <b>10</b> · <code>initialSize</code> 10 · <code>maxIdleTime</code> 30분</td></tr>
+        <tr><td><b>Reactor Netty (WebFlux)</b></td><td>이벤트 루프 worker 스레드 = <code>availableProcessors</code>(<b>최소 4</b>), JVM 전체 공유 · selector 스레드 기본 <b>-1</b>(전용 없음, worker가 겸함)</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>10. 면접 예상 질문과 답변 뼈대</h2>
+    <details open>
+      <summary>Q1. Java 21에서 <code>spring.threads.virtual.enabled=true</code>로 바꾼 뒤 동시 요청은 잘 받는데 일부 요청이 느려지거나 500이 쏟아집니다. carrier thread와 pinning 관점에서 원인을 어떻게 좁히고, JDK 21과 JDK 24에서 각각 무엇을 바꾸겠습니까?</summary>
+      <p><strong>답변 뼈대</strong></p>
+      <ul>
+        <li><b>먼저 세 갈래로 나눈다:</b> ① pinning(carrier 묶임) ② 커넥션 풀 대기(HikariCP 10 / 30초) ③ CPU 바운드·time sharing 없음. 증상이 "일부 요청이 느려짐"이면 ①, "30초 뒤 500이 몰림"이면 ②다.</li>
+        <li><b>pinning이란:</b> JDK 21에서는 가상 스레드가 <code>synchronized</code> 블록·메서드 <b>안에서</b> blocking(I/O, <code>Thread.sleep</code>, <code>Object.wait</code>, monitor 획득 대기)을 만나거나 <code>native</code>·FFM을 실행하는 동안 carrier에서 unmount되지 못한다. 이유는 JVM monitor가 소유자를 <b>carrier 플랫폼 스레드</b>로 기록하기 때문. 스케줄러는 pinning을 parallelism 확장으로 <b>보완하지 않는다</b>. carrier 수는 <code>parallelism = availableProcessors()</code>(컨테이너 CPU 한도 반영)이므로 carrier가 모두 묶이면 멈춘다.</li>
+        <li><b>확인:</b> JFR <code>jdk.VirtualThreadPinned</code>(기본 활성, 임계값 <b>20ms</b>), <code>-Djdk.tracePinnedThreads=short|full</code>, <code>jcmd &lt;pid&gt; Thread.dump_to_file -format=json</code>. 덤프·JFR 스택에서 synchronized 프레임이 보이면 범인이다.</li>
+        <li><b>JDK 21 대응:</b> 자주 지나가며 I/O를 감싸는 synchronized만 <code>ReentrantLock</code>으로 교체. JDBC 드라이버·로깅 같은 라이브러리도 최신으로(예: MySQL Connector/J 9.0.0에서 synchronized → ReentrantLock). 인메모리 짧은 synchronized는 그대로 둔다.</li>
+        <li><b>JDK 24(JEP 491) 대응:</b> JVM이 monitor를 가상 스레드 단위로 관리해 synchronized 안에서도 unmount되고 <code>Object.wait</code>도 unmount된다. <code>jdk.tracePinnedThreads</code>는 제거됐다. 남는 pinning은 native/FFM 콜백뿐이고 JFR 이벤트가 이유·carrier를 같이 알려 준다.</li>
+        <li><b>②를 같이 말한다:</b> 요청 스레드만 가상 스레드가 됐고 DB 커넥션은 HikariCP 기본 <b>10개</b>, <code>connectionTimeout</code> <b>30,000ms</b>다. 톰캣 200 제한이 사라져 더 많은 요청이 한꺼번에 풀에 몰려 <code>SQLTransientConnectionException</code>이 터진다. 풀 크기 조정·트랜잭션 밖 외부 호출 제거·<code>Semaphore</code> 게이트·짧은 connectionTimeout·<code>hikaricp.connections.pending</code> 모니터링으로 잡는다.</li>
+        <li><b>③:</b> 가상 스레드는 "빠른 스레드"가 아니라 "많은 스레드"다. parallelism = CPU 코어 수이고 time sharing이 없어, CPU를 오래 잡는 가상 스레드는 같은 carrier의 다른 가상 스레드를 굶긴다. CPU 바운드 작업은 별도 풀·병렬 스트림·배치로 뺀다.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Q2. Spring MVC + JDBC + 가상 스레드와 Spring WebFlux + R2DBC 중 무엇을 고르겠습니까? WebFlux 이벤트 루프에서 JDBC를 부르면 무슨 일이 나고, 가상 스레드에서 동시성을 제한할 때 왜 스레드 풀을 쓰면 안 되나요?</summary>
+      <p><strong>답변 뼈대</strong></p>
+      <ul>
+        <li><b>두 모델:</b> WebFlux는 적은 수의 이벤트 루프 스레드(Reactor Netty 기본 worker = <code>availableProcessors</code>, 최소 4)가 non-blocking으로 많은 연결을 다루고 R2DBC(<code>Flux&lt;Row&gt;</code>, 풀 기본 <b>10</b>)로 DB를 치며, 백프레셔는 Reactive Streams <code>request(n)</code>이다. 가상 스레드는 blocking 코드를 그대로 두고 요청마다 가상 스레드를 띄워 I/O에서 unmount로 carrier를 비운다(M:N).</li>
+        <li><b>이벤트 루프에서 JDBC를 부르면:</b> 이벤트 루프 스레드 하나가 blocking되는 동안 그 루프에 물린 <b>모든 연결</b>이 멈춘다. 스레드가 CPU 개수만큼뿐이라 몇 번의 blocking으로 서버 전체가 죽는다. <code>Thread.sleep</code>·무거운 CPU도 마찬가지다. 꼭 필요하면 <code>publishOn(Schedulers.boundedElastic())</code> 같은 별도 실행기로 넘기거나, Spring Boot 3.2에서는 <code>spring.threads.virtual.enabled=true</code>일 때 WebFlux의 blocking 실행 지원이 <code>applicationTaskExecutor</code>(가상 스레드 <code>SimpleAsyncTaskExecutor</code>)를 쓴다.</li>
+        <li><b>고르는 기준:</b> 기존 blocking JDBC·HTTP 코드와 라이브러리를 그대로 쓰면서 I/O 바운드 동시성만 올리면 <b>MVC + 가상 스레드</b> — 코드 가독성, 스택트레이스, 디버거, 기존 라이브러리를 그대로 얻는다. 대규모 스트리밍·긴 fan-out·<b>백프레셔가 설계의 일부</b>이고 리액티브 드라이버 생태계가 준비돼 있으면 <b>WebFlux + R2DBC</b>. CPU 바운드는 둘 다 이득이 없다.</li>
+        <li><b>풀을 쓰면 안 되는 이유:</b> 가상 스레드는 생성 비용이 객체 하나 수준이라 풀의 전제(비싼 자원을 재사용)가 사라졌다 — JEP 444는 "should never be pooled". 풀에 넣으면 동시성이 풀 크기로 다시 막히고, 스레드 하나에 비싼 자원을 ThreadLocal로 붙이는 관용구도 작업마다 자원을 새로 만들게 되며 깨진다. 동시성 제한은 <code>Semaphore</code>로 건다(외부 API 20개면 permits 20).</li>
+        <li><b>백프레셔의 차이:</b> 가상 스레드에는 소비자가 당기는 장치가 없다 → 유한 큐·<code>Semaphore</code>·커넥션 풀 크기가 상한이고, 스트리밍 결과는 <code>for</code> 루프를 읽는 동안 커넥션을 쥔다. WebFlux는 <code>request(n)</code>이 그 역할을 DB 커서·네트워크까지 전달한다.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>11. 어제 복습 한 줄</h2>
+    <p><strong>어제(12/30) — 분산 스케줄러와 크론 중복 실행 방지.</strong> K8s CronJob은 컨트롤러(<b>10초</b> 주기)가 스케줄마다 Job을 약 1개 만들며 <code>concurrencyPolicy</code> 기본은 Allow, 놓친 실행이 <b>100개</b>를 넘으면 <code>TooManyMissedTimes</code> 경고와 함께 최근 1건만 시작합니다. ShedLock은 <code>shedlock</code> 행의 <code>lock_until &lt;= now</code> 조건부 UPDATE로 한 노드만 실행하고(못 잡으면 대기 없이 skip, 크래시 시 <code>lockAtMostFor</code>까지 유지), Quartz 클러스터는 <code>QRTZ_LOCKS</code> 행 락 + <b>15초</b> 체크인 + misfire <b>60초</b>입니다. 어느 장치도 "두 번"까지는 못 막아서 <code>(job_name, scheduled_at)</code> 멱등 키가 마지막 겹입니다.</p>
+    <div class="callout green">
+      <strong>확인 질문:</strong> ShedLock의 <code>lockAtMostFor</code>와 <code>lockAtLeastFor</code>는 각각 무엇을 막나요? 그리고 K8s CronJob에서 <code>startingDeadlineSeconds</code>를 비워 두면 놓친 스케줄이 100개를 넘었을 때 무슨 일이 나나요?
+    </div>
+  </div>
+
+  <p class="src">출처·확인: JEP 444 "Virtual Threads"(JDK 21: M:N·work-stealing FIFO ForkJoinPool·parallelism = availableProcessors, pinning 두 경우(synchronized 안 blocking, native/FFM), 스케줄러는 pinning을 확장으로 보완하지 않음, 파일 I/O·Object.wait 등 non-unmounting blocking은 maxPoolSize까지 parallelism 확장, 스택은 힙 StackChunk·GC 루트 아님·G1 humongous 512KB StackOverflowError, 항상 데몬·우선순위 NORM_PRIORITY 고정·그룹 "VirtualThreads", jdk.tracePinnedThreads=full|short, JFR jdk.VirtualThreadPinned 기본 활성 임계값 20ms, jdk.traceVirtualThreadLocals 기본 false, jcmd Thread.dump_to_file, ThreadMXBean은 플랫폼 스레드만); JEP 491 "Synchronize Virtual Threads without Pinning"(JDK 24: monitor를 가상 스레드가 보유, monitor 획득·Object.wait unmount, jdk.tracePinnedThreads 제거, native/FFM 콜백 pinning 유지 + JFR에 이유·carrier); JEP 446 Scoped Values(JDK 21 preview)·JEP 506(JDK 25 final)·JEP 453 Structured Concurrency(JDK 21 preview); OpenJDK JDK 21 <code>java.lang.VirtualThread.createDefaultScheduler()</code> 소스(parallelism=availableProcessors, maxPoolSize=max(parallelism,256)·설정 시 parallelism=min(parallelism,maxPoolSize), minRunnable=max(parallelism/2,1), asyncMode=true FIFO, core 0, keepAlive 30초); JDK 21 <code>java</code> 문서 -Xss 기본값(Linux/x64·macOS/x64 1024KB, aarch64 2048KB); Spring Boot 3.2 Reference "Virtual threads"·"Task Execution and Scheduling"·Common Application Properties(spring.threads.virtual.enabled 기본 false, SimpleAsyncTaskExecutor/SimpleAsyncTaskScheduler, server.tomcat.threads.max 200이 무효, spring.main.keep-alive 경고) 및 3.2 Release Notes; HikariCP 기본값(maximumPoolSize 10, minimumIdle 동일, connectionTimeout 30000ms, maxLifetime 1800000ms, idleTimeout 600000ms); Reactor Netty Reference Guide "Event Loop Group"(worker = availableProcessors, 최소 4, JVM 공유, selector 기본 -1); r2dbc-pool README(maxSize 10, initialSize 10, minIdle 0, maxIdleTime 30분, maxLifeTime 없음); MySQL Connector/J 9.0.0 릴리스 노트(synchronized → ReentrantLock, 2024-07-01). 코드 조각과 예시 수치는 설명용입니다.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,1347 @@
+{
+  "id": "virtual-threads-carrier-pinning",
+  "title": "가상 스레드 — carrier에 고정되는 순간과 풀지 말아야 할 것",
+  "subtitle": "플랫폼 스레드 vs 가상 스레드 · Continuation · Pinning · Semaphore · HikariCP 10 · WebFlux·R2DBC",
+  "summary": "톰캣 스레드 200개가 I/O를 기다리며 줄을 서는 대신, Java 21 가상 스레드는 힙의 StackChunk(Continuation)를 소수의 carrier 플랫폼 스레드에 올렸다 내리며 I/O에서 unmount한다. synchronized 안에서 막히면 carrier가 묶이는 pinning과 JDK 24 JEP 491, 풀링 금지와 Semaphore, ThreadLocal 대신 ScopedValue, Spring Boot 3.2의 virtual.enabled 한 줄, 그리고 HikariCP 10개가 새 병목이 되는 순간과 WebFlux·R2DBC와의 선택 기준까지 아홉 장면으로 따라간다. 수치는 JEP 444·491·446·506, JDK 21 VirtualThread 소스, Spring Boot 3.2 문서, Reactor Netty 문서, r2dbc-pool README로 확인한 값이다.",
+  "level": "advanced",
+  "minutes": 13,
+  "tags": [
+    "virtual-threads",
+    "java21",
+    "pinning",
+    "carrier-thread",
+    "continuation",
+    "spring-boot",
+    "hikaricp",
+    "webflux",
+    "r2dbc",
+    "semaphore"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "pt",
+        "label": "플랫폼 스레드",
+        "sub": "1:1 OS · -Xss 1MB",
+        "icon": "server",
+        "x": 40,
+        "y": 40
+      },
+      {
+        "id": "os",
+        "label": "OS 스레드",
+        "sub": "1:1 매핑",
+        "icon": "chip",
+        "x": 260,
+        "y": 40
+      },
+      {
+        "id": "cont",
+        "label": "Continuation",
+        "sub": "힙의 스택 청크",
+        "icon": "tray",
+        "x": 480,
+        "y": 40
+      },
+      {
+        "id": "vt",
+        "label": "가상 스레드",
+        "sub": "M:N · 항상 데몬",
+        "icon": "queue",
+        "x": 700,
+        "y": 40
+      },
+      {
+        "id": "carrier",
+        "label": "Carrier 스레드",
+        "sub": "parallelism=CPU 수",
+        "icon": "server",
+        "x": 920,
+        "y": 40
+      },
+      {
+        "id": "fwp",
+        "label": "ForkJoinPool",
+        "sub": "FIFO · 워크 스틸",
+        "icon": "refresh",
+        "x": 1140,
+        "y": 40
+      },
+      {
+        "id": "pool",
+        "label": "풀링 금지",
+        "sub": "작업마다 하나",
+        "icon": "shield",
+        "x": 40,
+        "y": 200
+      },
+      {
+        "id": "tl",
+        "label": "ThreadLocal",
+        "sub": "스레드당 1KB ×10만",
+        "icon": "tray",
+        "x": 260,
+        "y": 200
+      },
+      {
+        "id": "heap",
+        "label": "힙 StackChunk",
+        "sub": "수백 B에서 자람",
+        "icon": "database",
+        "x": 480,
+        "y": 200
+      },
+      {
+        "id": "pin",
+        "label": "Pinning",
+        "sub": "JDK 21 synchronized",
+        "icon": "lock",
+        "x": 700,
+        "y": 200
+      },
+      {
+        "id": "jfr",
+        "label": "JFR Pinned",
+        "sub": "기본 20ms 임계값",
+        "icon": "bell",
+        "x": 920,
+        "y": 200
+      },
+      {
+        "id": "jdk24",
+        "label": "JDK 24 JEP 491",
+        "sub": "synchronized pin 제거",
+        "icon": "refresh",
+        "x": 1140,
+        "y": 200
+      },
+      {
+        "id": "sem",
+        "label": "Semaphore",
+        "sub": "동시성 상한 20",
+        "icon": "lock",
+        "x": 40,
+        "y": 360
+      },
+      {
+        "id": "sv",
+        "label": "ScopedValue",
+        "sub": "JDK 25 정식",
+        "icon": "shield",
+        "x": 260,
+        "y": 360
+      },
+      {
+        "id": "rlock",
+        "label": "ReentrantLock",
+        "sub": "대기 중 unmount",
+        "icon": "shield",
+        "x": 480,
+        "y": 360
+      },
+      {
+        "id": "sb",
+        "label": "virtual.enabled",
+        "sub": "Spring Boot 3.2 한 줄",
+        "icon": "cloud",
+        "x": 700,
+        "y": 360
+      },
+      {
+        "id": "tomcat",
+        "label": "Tomcat·@Async",
+        "sub": "threads.max 200 무효",
+        "icon": "server",
+        "x": 920,
+        "y": 360
+      },
+      {
+        "id": "hikari",
+        "label": "HikariCP 10",
+        "sub": "maximumPoolSize 기본",
+        "icon": "database",
+        "x": 1140,
+        "y": 360
+      },
+      {
+        "id": "wf",
+        "label": "WebFlux",
+        "sub": "Netty 이벤트 루프",
+        "icon": "server",
+        "x": 40,
+        "y": 520
+      },
+      {
+        "id": "loop",
+        "label": "Netty 이벤트 루프",
+        "sub": "CPU 수 · 최소 4",
+        "icon": "chip",
+        "x": 260,
+        "y": 520
+      },
+      {
+        "id": "rdbc",
+        "label": "R2DBC 풀 10",
+        "sub": "maxSize 기본",
+        "icon": "database",
+        "x": 480,
+        "y": 520
+      },
+      {
+        "id": "bp",
+        "label": "백프레셔",
+        "sub": "request(n)로 당김",
+        "icon": "shield",
+        "x": 700,
+        "y": 520
+      },
+      {
+        "id": "done",
+        "label": "선택 기준",
+        "sub": "I/O 바운드 vs 스트리밍",
+        "icon": "table",
+        "x": 920,
+        "y": 520
+      },
+      {
+        "id": "wait",
+        "label": "대기 30초 타임아웃",
+        "sub": "connectionTimeout",
+        "icon": "bell",
+        "x": 1140,
+        "y": 520
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-pt-os",
+        "from": "pt",
+        "to": "os",
+        "label": "1:1",
+        "kind": "sync"
+      },
+      {
+        "id": "e-vt-cont",
+        "from": "vt",
+        "to": "cont",
+        "label": "yield",
+        "kind": "data"
+      },
+      {
+        "id": "e-vt-carrier",
+        "from": "vt",
+        "to": "carrier",
+        "label": "mount",
+        "kind": "data"
+      },
+      {
+        "id": "e-carrier-fwp",
+        "from": "carrier",
+        "to": "fwp",
+        "label": "워크 스틸",
+        "kind": "sync"
+      },
+      {
+        "id": "e-cont-heap",
+        "from": "cont",
+        "to": "heap",
+        "label": "StackChunk",
+        "kind": "sync"
+      },
+      {
+        "id": "e-vt-pin",
+        "from": "vt",
+        "to": "pin",
+        "label": "synchronized",
+        "kind": "error"
+      },
+      {
+        "id": "e-pin-jfr",
+        "from": "pin",
+        "to": "jfr",
+        "label": "진단",
+        "kind": "data"
+      },
+      {
+        "id": "e-jfr-jdk24",
+        "from": "jfr",
+        "to": "jdk24",
+        "label": "해소",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pin-rlock",
+        "from": "pin",
+        "to": "rlock",
+        "label": "교체",
+        "kind": "data"
+      },
+      {
+        "id": "e-vt-pool",
+        "from": "vt",
+        "to": "pool",
+        "label": "풀링 금지",
+        "kind": "data"
+      },
+      {
+        "id": "e-pool-sem",
+        "from": "pool",
+        "to": "sem",
+        "label": "상한은 Semaphore",
+        "kind": "sync"
+      },
+      {
+        "id": "e-vt-tl",
+        "from": "vt",
+        "to": "tl",
+        "label": "ThreadLocal 남용",
+        "kind": "data"
+      },
+      {
+        "id": "e-tl-sv",
+        "from": "tl",
+        "to": "sv",
+        "label": "대안",
+        "kind": "sync"
+      },
+      {
+        "id": "e-sb-tomcat",
+        "from": "sb",
+        "to": "tomcat",
+        "label": "요청 스레드",
+        "kind": "data"
+      },
+      {
+        "id": "e-tomcat-hikari",
+        "from": "tomcat",
+        "to": "hikari",
+        "label": "커넥션 요청",
+        "kind": "data"
+      },
+      {
+        "id": "e-hikari-wait",
+        "from": "hikari",
+        "to": "wait",
+        "label": "10개 초과",
+        "kind": "error"
+      },
+      {
+        "id": "e-wait-done",
+        "from": "wait",
+        "to": "done",
+        "label": "천장 = 풀",
+        "kind": "sync"
+      },
+      {
+        "id": "e-wf-loop",
+        "from": "wf",
+        "to": "loop",
+        "label": "이벤트 루프",
+        "kind": "data"
+      },
+      {
+        "id": "e-loop-rdbc",
+        "from": "loop",
+        "to": "rdbc",
+        "label": "R2DBC",
+        "kind": "data"
+      },
+      {
+        "id": "e-rdbc-bp",
+        "from": "rdbc",
+        "to": "bp",
+        "label": "request(n)",
+        "kind": "data"
+      },
+      {
+        "id": "e-bp-done",
+        "from": "bp",
+        "to": "done",
+        "label": "흐름 제어",
+        "kind": "data"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "conc",
+      "label": "동시 처리",
+      "unit": "요청",
+      "format": "int",
+      "max": 10000,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "pinned",
+      "label": "고정된 carrier",
+      "unit": "개",
+      "format": "int",
+      "max": 8,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "wait",
+      "label": "p99 대기",
+      "unit": "ms",
+      "format": "int",
+      "max": 30000,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "플랫폼 스레드 200개 — 요청이 줄을 선다",
+      "subtitle": "스레드 하나가 OS 스레드 하나를 붙잡는다",
+      "shortTitle": "플랫폼 스레드 200",
+      "narrative": "톰캣 기본 설정(threads.max 200)에서 요청 하나는 스레드 하나가 끝까지 처리한다. 플랫폼 스레드는 OS 스레드와 1:1이고, 스택만 -Xss 기본 1MB(64비트 Linux)를 미리 잡는다. 10,000개 요청이 동시에 오면 200개만 일하고 9,800개는 큐에서 기다린다 — 스레드 수가 곧 동시성의 천장이다.",
+      "keyIdea": "thread-per-request의 천장은 CPU가 아니라 스레드 수다.",
+      "learn": [
+        "플랫폼 스레드는 OS 스레드와 1:1 — 스택 -Xss 기본 1MB",
+        "톰캣 server.tomcat.threads.max 기본 200이 동시 요청의 상한",
+        "스레드 풀은 생성 비용을 줄일 뿐 스레드 수를 늘리지 않는다"
+      ],
+      "nodes": {
+        "pt": "active",
+        "os": "ok",
+        "cont": "idle",
+        "vt": "idle",
+        "carrier": "idle",
+        "fwp": "idle",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "idle",
+        "pin": "idle",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "idle",
+        "sb": "idle",
+        "tomcat": "idle",
+        "hikari": "idle",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "idle"
+      },
+      "edges": {
+        "e-pt-os": "active",
+        "e-vt-cont": "idle",
+        "e-vt-carrier": "idle",
+        "e-carrier-fwp": "idle",
+        "e-cont-heap": "idle",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "idle",
+        "e-tomcat-hikari": "idle",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-pt-os",
+          "count": 6,
+          "duration": 700,
+          "label": "1:1",
+          "color": "accent"
+        }
+      ],
+      "metrics": {
+        "conc": 200,
+        "pinned": 0,
+        "wait": 2500
+      },
+      "highlights": [
+        "pt",
+        "os"
+      ],
+      "callouts": [
+        {
+          "node": "pt",
+          "text": "1:1 — OS 스레드 하나를 붙잡음",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 7500
+    },
+    {
+      "n": 2,
+      "title": "가상 스레드는 힙에 스택을 둔다 — Continuation",
+      "subtitle": "M:N · 스택은 수백 바이트에서 자란다",
+      "shortTitle": "M:N·Continuation",
+      "narrative": "가상 스레드는 java.lang.Thread지만 OS 스레드에 묶이지 않는다. 스택은 힙의 StackChunk 객체(Continuation)로 저장되어 몇백 바이트에서 시작해 필요할 때 자라고, 작업을 마치면 GC가 회수한다. Thread.ofVirtual()·Thread.startVirtualThread()·Executors.newVirtualThreadPerTaskExecutor()로 작업마다 하나씩 띄운다 — 항상 데몬이고 우선순위는 NORM_PRIORITY(5)로 고정이다.",
+      "keyIdea": "가상 스레드의 스택은 네이티브가 아니라 힙에 있다.",
+      "learn": [
+        "M:N — 다수의 가상 스레드를 소수의 carrier 플랫폼 스레드에 올린다",
+        "스택은 힙의 StackChunk(Continuation) — 몇백 바이트에서 자람",
+        "항상 데몬, 우선순위 NORM_PRIORITY(5) 고정, isVirtual()=true",
+        "Executors.newVirtualThreadPerTaskExecutor() — close()가 끝나기를 기다린다"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "ok",
+        "vt": "active",
+        "carrier": "ok",
+        "fwp": "ok",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "ok",
+        "pin": "idle",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "idle",
+        "sb": "idle",
+        "tomcat": "idle",
+        "hikari": "idle",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "idle"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "ok",
+        "e-vt-carrier": "ok",
+        "e-carrier-fwp": "idle",
+        "e-cont-heap": "ok",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "idle",
+        "e-tomcat-hikari": "idle",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-vt-cont",
+          "count": 3,
+          "duration": 800,
+          "label": "yield",
+          "color": "accent"
+        },
+        {
+          "edge": "e-cont-heap",
+          "count": 3,
+          "duration": 800,
+          "label": "StackChunk",
+          "color": "ok"
+        },
+        {
+          "edge": "e-vt-carrier",
+          "count": 2,
+          "duration": 900,
+          "label": "mount",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 0,
+        "wait": 120
+      },
+      "highlights": [
+        "vt",
+        "cont"
+      ],
+      "callouts": [
+        {
+          "node": "cont",
+          "text": "스택은 힙의 StackChunk",
+          "tone": "accent"
+        },
+        {
+          "node": "carrier",
+          "text": "parallelism = CPU 코어 수",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "title": "I/O를 만나면 unmount — carrier는 다음 가상 스레드를 태운다",
+      "subtitle": "blocking 연산은 carrier를 놓아준다",
+      "shortTitle": "unmount",
+      "narrative": "소켓 read, Thread.sleep, LockSupport.park, BlockingQueue.take, ReentrantLock.lock을 만나면 가상 스레드는 스택을 힙으로 옮기고 carrier에서 내려온다(unmount). carrier는 곧바로 다른 가상 스레드를 올려 태운다. 스케줄러는 FIFO 모드의 work-stealing ForkJoinPool이고 기본 parallelism은 availableProcessors()로, 컨테이너 CPU 한도를 반영하므로 1코어 파드는 carrier가 1개다.",
+      "keyIdea": "병목이 스레드 수에서 CPU 코어 수와 남은 자원으로 옮겨간다.",
+      "learn": [
+        "I/O·sleep·park·ReentrantLock 대기에서 unmount → carrier가 다른 가상 스레드를 태운다",
+        "스케줄러 = FIFO work-stealing ForkJoinPool (commonPool과 다른 풀)",
+        "parallelism 기본 = availableProcessors(), maxPoolSize 기본 max(parallelism, 256)",
+        "minRunnable 기본 max(parallelism/2, 1), core 0, idle 30초 · time sharing 없음"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "ok",
+        "vt": "active",
+        "carrier": "active",
+        "fwp": "ok",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "ok",
+        "pin": "idle",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "idle",
+        "sb": "idle",
+        "tomcat": "idle",
+        "hikari": "idle",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "idle"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "ok",
+        "e-vt-carrier": "ok",
+        "e-carrier-fwp": "ok",
+        "e-cont-heap": "ok",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "idle",
+        "e-tomcat-hikari": "idle",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-vt-carrier",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 600,
+          "label": "unmount",
+          "color": "ok"
+        },
+        {
+          "edge": "e-vt-carrier",
+          "count": 2,
+          "duration": 900,
+          "label": "resume",
+          "color": "accent"
+        },
+        {
+          "edge": "e-carrier-fwp",
+          "count": 3,
+          "duration": 700,
+          "label": "워크 스틸",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 0,
+        "wait": 90
+      },
+      "highlights": [
+        "carrier",
+        "fwp"
+      ],
+      "callouts": [
+        {
+          "node": "carrier",
+          "text": "unmount → 다른 가상 스레드",
+          "tone": "accent"
+        },
+        {
+          "node": "fwp",
+          "text": "FIFO · CPU 코어 수",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 4,
+      "title": "synchronized 안에서 막히면 pinning — carrier가 묶인다",
+      "subtitle": "JDK 21의 함정, 스케줄러는 보완하지 않는다",
+      "shortTitle": "pinning",
+      "narrative": "JDK 21에서는 가상 스레드가 synchronized 블록·메서드 안에서 blocking을 만나거나 native·FFM을 실행하는 동안 carrier에서 unmount되지 못한다. JVM monitor가 소유자를 carrier 플랫폼 스레드로 기록하기 때문이다(JEP 491). 파일 I/O 같은 non-unmounting blocking과 달리 스케줄러는 parallelism을 늘려 보완하지 않는다 — carrier 8개가 모두 묶이면 가상 스레드 10,000개는 아무것도 못 한다. Object.wait()와 monitor 획득 대기도 pin이다.",
+      "keyIdea": "pinning은 carrier를 붙잡고, 스케줄러는 그걸 메우지 않는다.",
+      "learn": [
+        "synchronized 블록·메서드 안 blocking, native·FFM 실행 중 pin",
+        "JDK 21 monitor는 carrier 플랫폼 스레드 소유로 기록 → JVM이 unmount를 막는다",
+        "스케줄러는 pinning을 maxPoolSize 확장으로 보완하지 않는다",
+        "carrier가 모두 묶이면 기아, 심하면 데드락"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "ok",
+        "vt": "warn",
+        "carrier": "error",
+        "fwp": "warn",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "ok",
+        "pin": "error",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "idle",
+        "sb": "idle",
+        "tomcat": "idle",
+        "hikari": "idle",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "idle"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "ok",
+        "e-vt-carrier": "warn",
+        "e-carrier-fwp": "warn",
+        "e-cont-heap": "ok",
+        "e-vt-pin": "error",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "idle",
+        "e-tomcat-hikari": "idle",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-vt-pin",
+          "count": 3,
+          "duration": 700,
+          "label": "synchronized",
+          "color": "error"
+        },
+        {
+          "edge": "e-vt-carrier",
+          "count": 1,
+          "duration": 1600,
+          "label": "unmount 안 됨",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 8,
+        "wait": 1400
+      },
+      "highlights": [
+        "pin",
+        "carrier"
+      ],
+      "callouts": [
+        {
+          "node": "pin",
+          "text": "monitor 주인 = carrier",
+          "tone": "error"
+        },
+        {
+          "node": "carrier",
+          "text": "8개 모두 묶이면 멈춤",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 5,
+      "title": "진단과 회피 — JFR 20ms · ReentrantLock · JDK 24 JEP 491",
+      "subtitle": "-Djdk.tracePinnedThreads · jcmd 덤프 · synchronized 제거(JDK 24)",
+      "shortTitle": "진단·회피",
+      "narrative": "JFR의 jdk.VirtualThreadPinned 이벤트가 기본 활성이고 임계값 20ms다. -Djdk.tracePinnedThreads=short|full로 pin 순간의 스택을 찍고, jcmd Thread.dump_to_file로 가상 스레드 덤프를 뜬다. 자주 지나가며 I/O를 감싸는 synchronized만 ReentrantLock으로 바꾸면 다시 unmount된다. JDK 24(JEP 491)부터는 synchronized 자체가 pin하지 않고 Object.wait도 unmount되며 tracePinnedThreads 옵션은 사라진다 — 남는 pin은 native/FFM 콜백뿐이다.",
+      "keyIdea": "핫한 synchronized를 ReentrantLock으로, JDK 24에서는 synchronized가 pin하지 않는다.",
+      "learn": [
+        "JFR jdk.VirtualThreadPinned 기본 활성 · 임계값 20ms",
+        "-Djdk.tracePinnedThreads=full|short, jcmd Thread.dump_to_file -format=json",
+        "ReentrantLock은 대기 중 unmount, 짧은 인메모리 synchronized는 그대로 둬도 된다",
+        "JDK 24 JEP 491: synchronized pinning 제거 · Object.wait unmount · tracePinnedThreads 제거"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "ok",
+        "vt": "ok",
+        "carrier": "ok",
+        "fwp": "ok",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "ok",
+        "pin": "warn",
+        "jfr": "active",
+        "jdk24": "ok",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "active",
+        "sb": "idle",
+        "tomcat": "idle",
+        "hikari": "idle",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "idle"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "ok",
+        "e-vt-carrier": "ok",
+        "e-carrier-fwp": "ok",
+        "e-cont-heap": "ok",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "ok",
+        "e-jfr-jdk24": "ok",
+        "e-pin-rlock": "ok",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "idle",
+        "e-tomcat-hikari": "idle",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-pin-jfr",
+          "count": 2,
+          "duration": 700,
+          "label": "20ms 이상",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pin-rlock",
+          "count": 2,
+          "duration": 700,
+          "label": "교체",
+          "color": "ok"
+        },
+        {
+          "edge": "e-jfr-jdk24",
+          "count": 1,
+          "duration": 900,
+          "label": "해소",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 1,
+        "wait": 200
+      },
+      "highlights": [
+        "jfr",
+        "rlock"
+      ],
+      "callouts": [
+        {
+          "node": "jfr",
+          "text": "기본 켜짐 · 20ms",
+          "tone": "accent"
+        },
+        {
+          "node": "jdk24",
+          "text": "synchronized pin 제거",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "풀링 금지 — 동시성 제한은 Semaphore, ThreadLocal 대신 ScopedValue",
+      "subtitle": "가상 스레드는 싸고 일회성이다",
+      "shortTitle": "풀링 금지",
+      "narrative": "가상 스레드는 작업마다 하나 만들고 풀에 넣지 않는다(JEP 444: never be pooled). 동시성을 N개로 제한하려면 스레드 풀이 아니라 Semaphore다. ThreadLocal은 그대로 동작하지만 스레드마다 값이 붙어 10만 스레드 × 1KB = 100MB가 되고, 비싼 자원을 풀 스레드에 붙여 두던 관용구도 깨진다. 대안 ScopedValue는 범위를 벗어나면 사라지는 불변 값으로 JDK 21 프리뷰(JEP 446)에서 JDK 25 정식(JEP 506)이 됐다.",
+      "keyIdea": "동시성 제한은 스레드 풀이 아니라 Semaphore로 건다.",
+      "learn": [
+        "가상 스레드는 풀에 넣지 않는다 — 작업마다 하나",
+        "동시성 상한은 Semaphore.acquire()/release()",
+        "ThreadLocal은 스레드마다 붙는다 — 10만 × 1KB = 100MB",
+        "ScopedValue(JDK 21 프리뷰 → JDK 25 정식), jdk.traceVirtualThreadLocals=true로 추적"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "ok",
+        "vt": "ok",
+        "carrier": "ok",
+        "fwp": "ok",
+        "pool": "active",
+        "tl": "warn",
+        "heap": "ok",
+        "pin": "idle",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "active",
+        "sv": "ok",
+        "rlock": "idle",
+        "sb": "idle",
+        "tomcat": "idle",
+        "hikari": "idle",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "idle"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "ok",
+        "e-vt-carrier": "ok",
+        "e-carrier-fwp": "ok",
+        "e-cont-heap": "ok",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "warn",
+        "e-pool-sem": "ok",
+        "e-vt-tl": "warn",
+        "e-tl-sv": "ok",
+        "e-sb-tomcat": "idle",
+        "e-tomcat-hikari": "idle",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-vt-pool",
+          "count": 2,
+          "duration": 800,
+          "label": "풀링 금지",
+          "color": "warn"
+        },
+        {
+          "edge": "e-pool-sem",
+          "count": 1,
+          "duration": 700,
+          "label": "상한 20",
+          "color": "accent"
+        },
+        {
+          "edge": "e-vt-tl",
+          "count": 1,
+          "duration": 900,
+          "label": "1KB × 10만",
+          "color": "warn"
+        },
+        {
+          "edge": "e-tl-sv",
+          "count": 1,
+          "duration": 800,
+          "label": "대안",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 0,
+        "wait": 150
+      },
+      "highlights": [
+        "pool",
+        "sem"
+      ],
+      "callouts": [
+        {
+          "node": "pool",
+          "text": "작업마다 하나",
+          "tone": "accent"
+        },
+        {
+          "node": "sem",
+          "text": "동시성 상한은 Semaphore",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "Spring Boot 3.2 한 줄 — Tomcat·@Async·@Scheduled가 가상 스레드로",
+      "subtitle": "spring.threads.virtual.enabled=true (기본 false)",
+      "shortTitle": "virtual.enabled",
+      "narrative": "Java 21+에서 spring.threads.virtual.enabled=true를 켜면 Tomcat·Jetty 요청 처리가 가상 스레드로 돌고(server.tomcat.threads.max 200은 무효), applicationTaskExecutor는 가상 스레드 SimpleAsyncTaskExecutor(@Async·MVC async·WebFlux blocking 실행), taskScheduler는 SimpleAsyncTaskScheduler(@Scheduled)가 되며 풀 관련 프로퍼티는 무시된다. 가상 스레드는 항상 데몬이라 @Scheduled로 앱을 살려 두는 구조면 spring.main.keep-alive=true가 필요하다.",
+      "keyIdea": "한 줄로 요청 스레드는 바뀌지만, 바뀌지 않는 병목이 남아 있다.",
+      "learn": [
+        "spring.threads.virtual.enabled=true — 기본 false, Java 21+",
+        "Tomcat·Jetty 요청 처리 + applicationTaskExecutor(@Async) + taskScheduler(@Scheduled)",
+        "server.tomcat.threads.max 200은 무효, 풀 관련 프로퍼티 무시",
+        "가상 스레드는 데몬 → spring.main.keep-alive=true"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "ok",
+        "vt": "ok",
+        "carrier": "ok",
+        "fwp": "ok",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "ok",
+        "pin": "idle",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "idle",
+        "sb": "active",
+        "tomcat": "active",
+        "hikari": "ok",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "idle"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "ok",
+        "e-vt-carrier": "ok",
+        "e-carrier-fwp": "ok",
+        "e-cont-heap": "ok",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "ok",
+        "e-tomcat-hikari": "ok",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-sb-tomcat",
+          "count": 4,
+          "duration": 700,
+          "label": "요청 가상 스레드",
+          "color": "accent"
+        },
+        {
+          "edge": "e-tomcat-hikari",
+          "count": 3,
+          "duration": 800,
+          "label": "커넥션 요청",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 0,
+        "wait": 120
+      },
+      "highlights": [
+        "sb",
+        "tomcat"
+      ],
+      "callouts": [
+        {
+          "node": "sb",
+          "text": "virtual.enabled=true",
+          "tone": "accent"
+        },
+        {
+          "node": "tomcat",
+          "text": "threads.max 200 무효",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 8,
+      "title": "병목은 커넥션 풀로 옮겨간다 — HikariCP 10, 대기 30초",
+      "subtitle": "maximumPoolSize 10 · connectionTimeout 30000ms",
+      "shortTitle": "HikariCP 10",
+      "narrative": "요청 스레드만 가상 스레드로 바뀌고 DB 커넥션 풀은 그대로다 — HikariCP maximumPoolSize 기본 10, connectionTimeout 30000ms. 톰캣 200 제한이 사라진 만큼 10,000 요청이 한꺼번에 getConnection()으로 몰리고, 10개만 돌고 나머지는 30초를 기다린 뒤 SQLTransientConnectionException으로 실패한다. 풀을 무작정 키우면 DB가 넘어지므로 Semaphore 게이트·짧은 트랜잭션·짧은 connectionTimeout·pending 메트릭으로 다룬다.",
+      "keyIdea": "줄은 사라지지 않고 Tomcat 200에서 HikariCP 10으로 옮겨간다.",
+      "learn": [
+        "HikariCP maximumPoolSize 기본 10 · minimumIdle 동일 · connectionTimeout 30000ms",
+        "커넥션 대기 30초 → SQLTransientConnectionException",
+        "풀 확대는 DB 한계다 — Semaphore 게이트·짧은 트랜잭션·짧은 timeout"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "ok",
+        "vt": "ok",
+        "carrier": "ok",
+        "fwp": "ok",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "ok",
+        "pin": "idle",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "idle",
+        "sb": "ok",
+        "tomcat": "warn",
+        "hikari": "error",
+        "wf": "idle",
+        "loop": "idle",
+        "rdbc": "idle",
+        "bp": "idle",
+        "done": "idle",
+        "wait": "error"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "ok",
+        "e-vt-carrier": "ok",
+        "e-carrier-fwp": "ok",
+        "e-cont-heap": "ok",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "ok",
+        "e-tomcat-hikari": "warn",
+        "e-hikari-wait": "error",
+        "e-wait-done": "idle",
+        "e-wf-loop": "idle",
+        "e-loop-rdbc": "idle",
+        "e-rdbc-bp": "idle",
+        "e-bp-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-tomcat-hikari",
+          "count": 8,
+          "duration": 500,
+          "label": "10개 초과",
+          "color": "warn"
+        },
+        {
+          "edge": "e-hikari-wait",
+          "count": 4,
+          "duration": 700,
+          "label": "대기 30초",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 0,
+        "wait": 30000
+      },
+      "highlights": [
+        "hikari",
+        "wait"
+      ],
+      "callouts": [
+        {
+          "node": "hikari",
+          "text": "maximumPoolSize 10",
+          "tone": "error"
+        },
+        {
+          "node": "wait",
+          "text": "30000ms 뒤 실패",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 9,
+      "title": "WebFlux + R2DBC — 이벤트 루프 · 백프레셔 · 선택 기준",
+      "subtitle": "적은 스레드로 많이 다루기 vs 동기 코드로 많이 띄우기",
+      "shortTitle": "WebFlux·R2DBC",
+      "narrative": "WebFlux는 Netty 이벤트 루프(Reactor Netty 기본 worker = availableProcessors, 최소 4, JVM 공유)가 non-blocking으로 연결을 다루고, DB는 R2DBC(r2dbc-pool maxSize 기본 10)로 친다. 이벤트 루프 스레드에서 JDBC를 부르면 그 루프의 모든 연결이 멈춘다. 백프레셔는 request(n) — 소비자가 당기는 만큼만 흐르고, 가상 스레드에는 그 장치가 없어 유한 큐·Semaphore·풀 크기가 상한이다. I/O 바운드 기존 코드는 가상 스레드, 스트리밍·긴 fan-out·백프레셔가 핵심이면 WebFlux다.",
+      "keyIdea": "가상 스레드는 동기 코드로 비동기 확장성을, WebFlux는 비동기 코드로 백프레셔까지 산다.",
+      "learn": [
+        "Reactor Netty 이벤트 루프 worker = availableProcessors(최소 4), JVM 공유",
+        "이벤트 루프에서 blocking 금지 — JDBC·sleep 하나가 루프의 모든 연결을 멈춘다",
+        "R2DBC + r2dbc-pool maxSize 10, 백프레셔는 request(n)",
+        "CPU 바운드는 둘 다 이득 없음"
+      ],
+      "nodes": {
+        "pt": "idle",
+        "os": "idle",
+        "cont": "idle",
+        "vt": "ok",
+        "carrier": "ok",
+        "fwp": "idle",
+        "pool": "idle",
+        "tl": "idle",
+        "heap": "idle",
+        "pin": "idle",
+        "jfr": "idle",
+        "jdk24": "idle",
+        "sem": "idle",
+        "sv": "idle",
+        "rlock": "idle",
+        "sb": "idle",
+        "tomcat": "idle",
+        "hikari": "idle",
+        "wf": "active",
+        "loop": "active",
+        "rdbc": "ok",
+        "bp": "ok",
+        "done": "active",
+        "wait": "ok"
+      },
+      "edges": {
+        "e-pt-os": "idle",
+        "e-vt-cont": "idle",
+        "e-vt-carrier": "ok",
+        "e-carrier-fwp": "idle",
+        "e-cont-heap": "idle",
+        "e-vt-pin": "idle",
+        "e-pin-jfr": "idle",
+        "e-jfr-jdk24": "idle",
+        "e-pin-rlock": "idle",
+        "e-vt-pool": "idle",
+        "e-pool-sem": "idle",
+        "e-vt-tl": "idle",
+        "e-tl-sv": "idle",
+        "e-sb-tomcat": "idle",
+        "e-tomcat-hikari": "idle",
+        "e-hikari-wait": "idle",
+        "e-wait-done": "ok",
+        "e-wf-loop": "ok",
+        "e-loop-rdbc": "ok",
+        "e-rdbc-bp": "ok",
+        "e-bp-done": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-wf-loop",
+          "count": 4,
+          "duration": 600,
+          "label": "이벤트 루프",
+          "color": "accent"
+        },
+        {
+          "edge": "e-loop-rdbc",
+          "count": 2,
+          "duration": 800,
+          "label": "R2DBC",
+          "color": "ok"
+        },
+        {
+          "edge": "e-rdbc-bp",
+          "count": 2,
+          "duration": 800,
+          "label": "request(n)",
+          "color": "ok"
+        },
+        {
+          "edge": "e-bp-done",
+          "count": 1,
+          "duration": 900,
+          "label": "흐름 제어",
+          "color": "accent"
+        },
+        {
+          "edge": "e-wait-done",
+          "count": 1,
+          "duration": 1000,
+          "label": "천장은 풀 10",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "conc": 10000,
+        "pinned": 0,
+        "wait": 45
+      },
+      "highlights": [
+        "wf",
+        "bp"
+      ],
+      "callouts": [
+        {
+          "node": "loop",
+          "text": "블로킹 금지 · CPU 수",
+          "tone": "accent"
+        },
+        {
+          "node": "bp",
+          "text": "request(n)로 당김",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    }
+  ]
+}
