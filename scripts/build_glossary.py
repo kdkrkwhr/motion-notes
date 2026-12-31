@@ -2360,6 +2360,76 @@ atlas += [
      [(VT, 9)], ["백프레셔", "backpressure", "request(n)"]),
 ]
 
+PB = "pgbouncer-connection-pooling"
+atlas += [
+    ("PgBouncer", "PostgreSQL 앞에 서는 커넥션 풀러 — 기본 포트 6432",
+     "클라이언트 연결과 서버 연결을 분리한다. 단일 스레드 이벤트 루프 프로세스로 연결당 메모리 기본 약 2kB, 코어 활용은 so_reuseport·peering. pool_mode 기본 session, default_pool_size 20, max_client_conn 100, query_wait_timeout 120초. 1.24+는 max_prepared_statements 기본 200으로 transaction 모드의 프로토콜 준비문을 추적한다.",
+     [(PB, 2), (PB, 3)], ["pgbouncer"]),
+    ("max_connections", "PostgreSQL 동시 연결 상한 — 기본 100, 재시작해야 바뀐다",
+     "연결마다 backend 프로세스를 fork하는 process per user 모델이라 한도를 키우면 공유 메모리·프로세스 메모리·컨텍스트 스위치 비용이 함께 커진다. superuser_reserved_connections 기본 3과 reserved_connections 기본 0을 빼면 일반 역할의 실질 한도는 97이다.",
+     [(PB, 1)], ["max connections", "superuser_reserved_connections"]),
+    ("process per user", "PostgreSQL이 연결마다 backend 프로세스를 fork하는 모델",
+     "postmaster가 연결을 받을 때마다 backend 프로세스를 fork하고, 클라이언트 하나는 정확히 backend 하나와 대화한다. backend끼리 공유 메모리·세마포어로 통신하며, backend마다 work_mem(기본 4MB, 노드마다)·카탈로그 캐시를 자기 주소 공간에 둔다.",
+     [(PB, 1)], ["backend process", "프로세스 per 연결"]),
+    ("pool_mode", "PgBouncer가 서버 연결을 언제 반납하는지 정하는 모드",
+     "session(기본)은 클라이언트가 끊을 때, transaction은 COMMIT/ROLLBACK 때, statement는 쿼리 한 문장이 끝날 때 반납한다. transaction은 세션 기능을 지원하지 않고, statement는 여러 문장 트랜잭션(BEGIN~COMMIT)을 금지한다.",
+     [(PB, 2), (PB, 3)], ["session pooling", "transaction pooling", "statement pooling"]),
+    ("default_pool_size", "PgBouncer 서버 연결 상한 — user·db 쌍마다 기본 20",
+     "user와 database 조합 하나마다 PostgreSQL로 여는 서버 연결 최대 수. [databases]의 pool_size로 덮는다. min_pool_size 기본 0, reserve_pool_size 기본 0(꺼짐), max_db_connections 0(무제한)이면 user가 여럿일 때 합계가 max_connections를 넘을 수 있다.",
+     [(PB, 2), (PB, 3), (PB, 8)], ["pool_size", "max_db_connections"]),
+    ("max_client_conn", "PgBouncer가 받는 클라이언트 연결 상한 — 기본 100",
+     "앱 대수 × HikariCP maximumPoolSize가 이 값을 넘으면 입구에서 막힌다. 파일 디스크립터 한도는 max_client_conn + (pool_size × DB × user) 이상으로 잡아야 한다.",
+     [(PB, 2), (PB, 8)], ["max client connections"]),
+    ("query_wait_timeout", "서버 연결을 못 받은 클라이언트가 기다릴 수 있는 시간 — 기본 120초",
+     "넘으면 PgBouncer가 클라이언트 연결을 끊는다. Hikari connectionTimeout(30000ms)이나 요청 SLA 예산보다 길면 앱은 이미 포기했는데 PgBouncer 큐에 요청이 남으므로 5~10초처럼 짧게 잡는다.",
+     [(PB, 2), (PB, 7), (PB, 8)], ["대기 큐 타임아웃"]),
+    ("SET LOCAL", "트랜잭션이 끝나면 자동으로 풀리는 트랜잭션 범위 SET",
+     "transaction 풀링에서 일반 SET이 깨지는 대신 쓸 수 있는 방법. 명시적 트랜잭션 안에서만 유효하고 COMMIT/ROLLBACK과 함께 사라진다. 시작 파라미터(application_name·TimeZone 등)는 PgBouncer가 추적해 클라이언트가 바뀔 때 다시 적용한다.",
+     [(PB, 4)], ["set local", "세션 상태"]),
+    ("pg_advisory_xact_lock", "트랜잭션이 끝나면 풀리는 트랜잭션 수준 advisory 락",
+     "세션 수준 pg_advisory_lock은 transaction 풀링에서 깨진다. 트랜잭션 수준 락은 트랜잭션과 함께 풀려 transaction 모드에서도 동작한다. 세션 수준이 꼭 필요하면 직접 연결을 따로 둔다.",
+     [(PB, 4)], ["advisory lock", "세션 advisory lock"]),
+    ("LISTEN / NOTIFY", "세션에 리스너를 붙이는 LISTEN과 알림을 보내는 NOTIFY",
+     "NOTIFY는 트랜잭션 단위라 transaction 풀링에서도 되지만 LISTEN은 세션에 붙어 다음 트랜잭션에 다른 backend로 가면 깨진다(feature map에서 Never). LISTEN이 필요하면 직접 연결을 따로 둔다. WITH HOLD 커서·PRESERVE ROWS 임시 테이블도 같은 이유로 Never다.",
+     [(PB, 4)], ["LISTEN", "NOTIFY", "WITH HOLD 커서"]),
+    ("prepareThreshold", "pgJDBC가 서버 준비문을 만들기까지의 실행 횟수 — 기본 5",
+     "PreparedStatement가 이 횟수에 닿으면 이름 붙은 서버 준비문(S_1…)을 만든다. 서버 준비문은 backend 프로세스에 붙어 transaction 풀링에서 다른 backend로 가면 prepared statement does not exist가 난다. 0으로 두면 서버 준비문을 아예 만들지 않는다(PgBouncer FAQ 권장).",
+     [(PB, 5), (PB, 6), (PB, 8)], ["prepare threshold", "prepared statement does not exist"]),
+    ("preferQueryMode", "pgJDBC가 쓰는 쿼리 프로토콜 — 기본 extended",
+     "extended(기본)는 항상 Bind/Execute 메시지를 쓴다. simple은 Q 텍스트 프로토콜만 써서 바인드 파라미터·바이너리 전송·서버 준비문이 모두 빠지고(진단용), extendedForPrepared·extendedCacheEverything도 있다.",
+     [(PB, 5)], ["extended protocol", "simple protocol"]),
+    ("max_prepared_statements", "PgBouncer가 서버 연결당 유지하는 프로토콜 준비문 수 — 1.24+ 기본 200",
+     "0이면 transaction·statement 모드에서 준비문 추적이 꺼진다. 1.21에서 추가(당시 기본 0), 1.24에서 기본 200. 쿼리 문자열마다 내부 이름 PGBOUNCER_{id}를 붙이고, 배정된 서버 연결에 없으면 미리 Prepare해 실행한다. SQL 수준 PREPARE/EXECUTE/DEALLOCATE는 추적하지 않는다.",
+     [(PB, 5), (PB, 6)], ["max prepared statements", "PGBOUNCER_n"]),
+    ("cached plan must not change result type", "DDL 뒤 준비문의 결과 타입이 바뀌면 나는 PostgreSQL 오류",
+     "SELECT *를 준비해 둔 상태에서 컬럼을 추가·타입 변경하면 다음 실행에서 나고 트랜잭션이 실패한다. PgBouncer 콘솔에서 RECONNECT로 서버 연결을 다시 만들거나, SELECT * 대신 컬럼을 명시한다.",
+     [(PB, 5), (PB, 6)], ["cached plan", "RECONNECT"]),
+    ("DISCARD ALL", "서버 연결 반납 시 세션 상태를 비우는 기본 리셋 질의",
+     "PgBouncer server_reset_query 기본값. session 모드에서만 실행되고 transaction·statement 모드에서는 돌지 않는다(server_reset_query_always 기본 0). server_idle_timeout 600초·server_lifetime 3600초·server_check_delay 30초와 함께 서버 연결 수명을 정한다.",
+     [(PB, 7)], ["server_reset_query", "server_lifetime", "server_idle_timeout"]),
+    ("이중 풀링", "HikariCP와 PgBouncer가 겹쳐 한도도 두 겹이 되는 구조",
+     "Hikari maximumPoolSize 10은 인스턴스마다 PgBouncer까지의 클라이언트 연결(12대 × 10 = 120 ≤ max_client_conn)이고, DB 서버 연결은 default_pool_size 20 ≤ max_connections − 3 = 97이다. DB 한도는 PgBouncer에서 정하고 Hikari는 인스턴스당 입구만 책정한다.",
+     [(PB, 8)], ["double pooling", "이중 커넥션 풀"]),
+    ("SHOW POOLS", "PgBouncer 관리 콘솔에서 풀 상태를 보는 명령",
+     "database·user 쌍마다 한 행. cl_waiting(서버 연결을 못 받은 클라이언트), sv_active, sv_idle, maxwait(큐 맨 앞 대기 시간), pool_mode를 본다. cl_waiting이 쌓이고 maxwait가 커지면 pool_size가 작거나 쿼리가 느리다. SHOW STATS의 total_wait_time·avg_wait_time도 함께 본다.",
+     [(PB, 2), (PB, 3), (PB, 7), (PB, 8)], ["pgbouncer 관리 콘솔", "cl_waiting"]),
+    ("RDS Proxy", "AWS 관리형 커넥션 풀러 — 페일오버 때 앱 연결 유지",
+     "커넥션을 풀링·공유하고 DB 장애 때 앱 연결을 유지한 채 스탠바이로 붙는다. IAM 인증·Secrets Manager, 계정당 프록시 20개·프록시당 시크릿 200개, writer 인스턴스에만 연결. PostgreSQL은 SET, PREPARE/EXECUTE/DEALLOCATE/DISCARD, 임시 테이블·커서·LISTEN·LOAD·advisory 락, 16KB 초과 문장에서 세션을 특정 커넥션에 고정(pinning)한다.",
+     [(PB, 9)], ["pinning", "RDS Proxy pinning"]),
+    ("Supavisor", "Supabase의 멀티테넌트 PostgreSQL 풀러",
+     "shared pooler는 여러 프로젝트가 함께 쓰고 IPv4를 제공한다. transaction·session·native(직결) 모드가 있다. 자체 호스팅 기본값은 세션 5432·transaction 6543, POOLER_DEFAULT_POOL_SIZE 20·POOLER_MAX_CLIENT_CONN 100. 문서상 transaction 모드에서 prepared statement는 지원하지 않는다.",
+     [(PB, 9)], ["supavisor pooler"]),
+    ("Odyssey", "Yandex의 멀티스레드 PostgreSQL 풀러·라우터",
+     "워커 스레드 여러 개가 전역 서버 풀을 공유한다(기본 워커 1). pool은 session·transaction·statement, pool_size 기본 0(무제한), pool_discard 기본 yes(DISCARD ALL), pool_rollback·pool_cancel 기본 yes, pool_reserve_prepared_statement는 기본 꺼짐이며 켜면 transaction 모드에서 prepared statement를 지원한다.",
+     [(PB, 9)], ["yandex odyssey"]),
+    ("커넥션 풀", "DB 커넥션을 미리 열어 두고 빌려주는 풀",
+     "앱에서는 HikariCP가 대표라며 maximumPoolSize 기본 10, connectionTimeout 30000ms. 앞에 PgBouncer를 두면 앱 쪽 풀(Hikari)과 DB 쪽 풀(PgBouncer)이 겹치는 이중 풀링이 된다.",
+     [(PB, 8)], ["connection pool"]),
+    ("HikariCP", "커넥션 풀 — maximumPoolSize 기본 10, connectionTimeout 30000ms",
+     "가상 스레드를 켜도 풀은 그대로다. maximumPoolSize 기본 10, connectionTimeout 30000ms, autoCommit true, maxLifetime 30분, idleTimeout 10분. PgBouncer와 함께 쓸 때는 maximumPoolSize × 인스턴스 수가 max_client_conn 안에 들어야 하고 DB 한도는 PgBouncer default_pool_size에서 정한다.",
+     [(PB, 5), (PB, 8)], ["maximumPoolSize", "connectionTimeout", "Hikari"]),
+]
+
 by_term = {term["term"].strip().casefold(): term for term in T}
 for name, short, detail, refs, aliases in atlas:
     key = name.strip().casefold()
@@ -2378,7 +2448,7 @@ atlas += [('gRPC', 'HTTP/2 위에 스키마 기반 RPC를 얹은 통신 방식',
            '호출 하나가 HTTP/2 스트림 하나이고, 경로는 /패키지.서비스/메서드로 고정된다. 결과는 본문이 아니라 트레일러로 온다.',
            [(GG, 2), (GG, 9)], ['grpc'])]
 
-doc = {"version": 1, "updated": "2026-12-31", "terms": T}
+doc = {"version": 1, "updated": "2027-01-01", "terms": T}
 out = pathlib.Path("data/glossary.json")
 out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print("terms", len(T), "bytes", out.stat().st_size)

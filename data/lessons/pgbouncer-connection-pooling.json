@@ -1,0 +1,1411 @@
+{
+  "id": "pgbouncer-connection-pooling",
+  "title": "PgBouncer — 커넥션 풀러와 prepared statement 함정",
+  "subtitle": "max_connections 100 · session/transaction/statement · prepareThreshold 5 · HikariCP 조합",
+  "summary": "PostgreSQL은 연결마다 backend 프로세스를 fork하고 max_connections 기본값은 100(일반 역할 97개)이다. 앱 대수 × 풀 크기가 그대로 서버 한도가 되는 자리에서 PgBouncer가 클라이언트 연결과 서버 연결을 분리한다. pool_mode 기본 session과 transaction·statement에서 무엇이 깨지는지, pgJDBC prepareThreshold 5가 만드는 S_1이 다른 backend에서 사라지는 함정과 max_prepared_statements 200·prepareThreshold=0 해법, HikariCP와 겹치는 이중 풀링의 한도·타임아웃, 그리고 RDS Proxy pinning·Supavisor·Odyssey 비교까지 아홉 장면으로 따라간다. 수치는 PostgreSQL 문서, PgBouncer 1.21~1.26 문서·체인지로그, pgJDBC 문서, HikariCP 문서, AWS RDS Proxy·Supabase·Odyssey 문서로 확인한 값이다.",
+  "level": "advanced",
+  "minutes": 13,
+  "tags": [
+    "pgbouncer",
+    "postgresql",
+    "connection-pool",
+    "transaction-pooling",
+    "prepared-statements",
+    "hikaricp",
+    "jdbc",
+    "max-connections",
+    "rds-proxy",
+    "supavisor"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "app",
+        "label": "앱 12대",
+        "sub": "Spring Boot",
+        "icon": "server",
+        "x": 30,
+        "y": 40
+      },
+      {
+        "id": "hikari",
+        "label": "HikariCP",
+        "sub": "maximumPoolSize 10",
+        "icon": "tray",
+        "x": 250,
+        "y": 40
+      },
+      {
+        "id": "pgb",
+        "label": "PgBouncer",
+        "sub": ":6432 · 기본 session",
+        "icon": "shield",
+        "x": 470,
+        "y": 40
+      },
+      {
+        "id": "pg",
+        "label": "PostgreSQL",
+        "sub": "max_connections 100",
+        "icon": "database",
+        "x": 690,
+        "y": 40
+      },
+      {
+        "id": "proc",
+        "label": "backend 1:1",
+        "sub": "연결마다 fork",
+        "icon": "chip",
+        "x": 910,
+        "y": 40
+      },
+      {
+        "id": "limit",
+        "label": "한도 97개",
+        "sub": "100 − 3 예약",
+        "icon": "lock",
+        "x": 1130,
+        "y": 40
+      },
+      {
+        "id": "mode-session",
+        "label": "session 모드",
+        "sub": "클라이언트 수명 내내",
+        "icon": "lock",
+        "x": 30,
+        "y": 220
+      },
+      {
+        "id": "mode-tx",
+        "label": "transaction 모드",
+        "sub": "커밋하면 반납",
+        "icon": "refresh",
+        "x": 250,
+        "y": 220
+      },
+      {
+        "id": "mode-stmt",
+        "label": "statement 모드",
+        "sub": "쿼리마다 반납",
+        "icon": "queue",
+        "x": 470,
+        "y": 220
+      },
+      {
+        "id": "set",
+        "label": "SET · TEMP TABLE",
+        "sub": "트랜잭션 넘어가면 사라짐",
+        "icon": "table",
+        "x": 690,
+        "y": 220
+      },
+      {
+        "id": "prep",
+        "label": "프로토콜 prepared",
+        "sub": "1.21+ 추적 · 기본 200",
+        "icon": "table",
+        "x": 910,
+        "y": 220
+      },
+      {
+        "id": "listen",
+        "label": "LISTEN · advisory",
+        "sub": "세션 기능은 깨짐",
+        "icon": "bell",
+        "x": 1130,
+        "y": 220
+      },
+      {
+        "id": "jdbc",
+        "label": "pgJDBC",
+        "sub": "prepareThreshold 5",
+        "icon": "chip",
+        "x": 30,
+        "y": 400
+      },
+      {
+        "id": "maxprep",
+        "label": "max_prepared_statements",
+        "sub": "200 · 연결당 LRU",
+        "icon": "tray",
+        "x": 250,
+        "y": 400
+      },
+      {
+        "id": "thr0",
+        "label": "prepareThreshold=0",
+        "sub": "서버 준비문 끄기",
+        "icon": "shield",
+        "x": 470,
+        "y": 400
+      },
+      {
+        "id": "plan",
+        "label": "cached plan 오류",
+        "sub": "DDL 뒤 RECONNECT",
+        "icon": "refresh",
+        "x": 690,
+        "y": 400
+      },
+      {
+        "id": "wait",
+        "label": "query_wait_timeout",
+        "sub": "기본 120초",
+        "icon": "bell",
+        "x": 910,
+        "y": 400
+      },
+      {
+        "id": "poolsz",
+        "label": "default_pool_size 20",
+        "sub": "user·db 쌍마다",
+        "icon": "queue",
+        "x": 1130,
+        "y": 400
+      },
+      {
+        "id": "clconn",
+        "label": "max_client_conn 100",
+        "sub": "클라이언트 입구",
+        "icon": "shield",
+        "x": 30,
+        "y": 580
+      },
+      {
+        "id": "lifet",
+        "label": "server_lifetime 3600s",
+        "sub": "idle 600s · DISCARD ALL",
+        "icon": "refresh",
+        "x": 250,
+        "y": 580
+      },
+      {
+        "id": "stats",
+        "label": "SHOW POOLS",
+        "sub": "cl_waiting · maxwait",
+        "icon": "globe",
+        "x": 470,
+        "y": 580
+      },
+      {
+        "id": "alt",
+        "label": "관리형 풀러",
+        "sub": "RDS Proxy·Supavisor·Odyssey",
+        "icon": "cloud",
+        "x": 690,
+        "y": 580
+      },
+      {
+        "id": "dbl",
+        "label": "이중 풀링",
+        "sub": "12대 × 10 = 120 클라이언트",
+        "icon": "tray",
+        "x": 910,
+        "y": 580
+      },
+      {
+        "id": "done",
+        "label": "안정 상태",
+        "sub": "DB 커넥션 20",
+        "icon": "shield",
+        "x": 1130,
+        "y": 580
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-app-hikari",
+        "from": "app",
+        "to": "hikari",
+        "label": "getConnection",
+        "kind": "sync"
+      },
+      {
+        "id": "e-hikari-pgb",
+        "from": "hikari",
+        "to": "pgb",
+        "label": "클라이언트 연결",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pgb-pg",
+        "from": "pgb",
+        "to": "pg",
+        "label": "서버 연결",
+        "kind": "data"
+      },
+      {
+        "id": "e-pg-proc",
+        "from": "pg",
+        "to": "proc",
+        "label": "fork",
+        "kind": "sync"
+      },
+      {
+        "id": "e-proc-limit",
+        "from": "proc",
+        "to": "limit",
+        "label": "슬롯 97",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pgb-mode-session",
+        "from": "pgb",
+        "to": "mode-session",
+        "label": "session",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pgb-mode-tx",
+        "from": "pgb",
+        "to": "mode-tx",
+        "label": "transaction",
+        "kind": "data"
+      },
+      {
+        "id": "e-pgb-mode-stmt",
+        "from": "pgb",
+        "to": "mode-stmt",
+        "label": "statement",
+        "kind": "async"
+      },
+      {
+        "id": "e-mode-tx-set",
+        "from": "mode-tx",
+        "to": "set",
+        "label": "깨짐",
+        "kind": "error"
+      },
+      {
+        "id": "e-set-prep",
+        "from": "set",
+        "to": "prep",
+        "label": "세션 기능",
+        "kind": "sync"
+      },
+      {
+        "id": "e-prep-listen",
+        "from": "prep",
+        "to": "listen",
+        "label": "예외",
+        "kind": "sync"
+      },
+      {
+        "id": "e-jdbc-prep",
+        "from": "jdbc",
+        "to": "prep",
+        "label": "5회 뒤 S_1",
+        "kind": "sync"
+      },
+      {
+        "id": "e-maxprep-prep",
+        "from": "maxprep",
+        "to": "prep",
+        "label": "PGBOUNCER_n",
+        "kind": "data"
+      },
+      {
+        "id": "e-jdbc-thr0",
+        "from": "jdbc",
+        "to": "thr0",
+        "label": "끄기",
+        "kind": "sync"
+      },
+      {
+        "id": "e-maxprep-plan",
+        "from": "maxprep",
+        "to": "plan",
+        "label": "DDL 뒤",
+        "kind": "error"
+      },
+      {
+        "id": "e-pgb-wait",
+        "from": "pgb",
+        "to": "wait",
+        "label": "대기 큐",
+        "kind": "data"
+      },
+      {
+        "id": "e-pgb-poolsz",
+        "from": "pgb",
+        "to": "poolsz",
+        "label": "풀 상한",
+        "kind": "data"
+      },
+      {
+        "id": "e-app-clconn",
+        "from": "app",
+        "to": "clconn",
+        "label": "입구",
+        "kind": "sync"
+      },
+      {
+        "id": "e-poolsz-lifet",
+        "from": "poolsz",
+        "to": "lifet",
+        "label": "재사용",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pgb-stats",
+        "from": "pgb",
+        "to": "stats",
+        "label": "SHOW POOLS",
+        "kind": "sync"
+      },
+      {
+        "id": "e-alt-dbl",
+        "from": "alt",
+        "to": "dbl",
+        "label": "비교",
+        "kind": "sync"
+      },
+      {
+        "id": "e-dbl-pgb",
+        "from": "dbl",
+        "to": "pgb",
+        "label": "풀 두 겹",
+        "kind": "sync"
+      },
+      {
+        "id": "e-lifet-done",
+        "from": "lifet",
+        "to": "done",
+        "label": "안정",
+        "kind": "sync"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "conn",
+      "label": "DB 서버 커넥션",
+      "unit": "개",
+      "format": "int",
+      "max": 200,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "waiting",
+      "label": "대기 클라이언트",
+      "unit": "개",
+      "format": "int",
+      "max": 120,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "wait",
+      "label": "대기 p95",
+      "unit": "ms",
+      "format": "int",
+      "max": 30000,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "rps",
+      "label": "처리량",
+      "unit": "req/s",
+      "format": "int",
+      "max": 2000,
+      "betterWhen": "higher"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "직접 연결 — 12대 × HikariCP 10 = 120 연결이 한도 97을 넘는다",
+      "subtitle": "PostgreSQL은 연결마다 backend 프로세스를 fork한다",
+      "narrative": "앱 12대가 각자 HikariCP 기본 maximumPoolSize 10으로 PostgreSQL에 바로 붙으면 클라이언트 연결이 120개다. PostgreSQL은 클라이언트 하나마다 backend 프로세스를 fork하는 process per user 모델이고, max_connections 기본 100에서 superuser_reserved_connections 3을 뺀 97개가 일반 역할의 실질 한도다. 98번째 연결부터는 거절되고, 남은 요청은 HikariCP connectionTimeout 30초를 기다리다 실패한다.",
+      "keyIdea": "PostgreSQL에서 커넥션 하나는 프로세스 하나다 — 앱 대수 × 풀 크기가 그대로 서버 한도가 된다.",
+      "learn": [
+        "process per user — postmaster가 연결마다 backend 프로세스를 fork한다",
+        "max_connections 기본 100(재시작 필요), superuser_reserved_connections 기본 3 → 일반 역할 97",
+        "backend마다 메모리 맵이 따로다 — work_mem 4MB·hash_mem_multiplier 2.0도 연결 수만큼 곱해진다",
+        "12대 × HikariCP maximumPoolSize 10 = 120 → 한도 초과, 연결 거절과 30초 대기"
+      ],
+      "nodes": {
+        "app": "active",
+        "hikari": "ok",
+        "pgb": "idle",
+        "pg": "warn",
+        "proc": "active",
+        "limit": "error",
+        "mode-session": "idle",
+        "mode-tx": "idle",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "idle",
+        "listen": "idle",
+        "jdbc": "idle",
+        "maxprep": "idle",
+        "thr0": "idle",
+        "plan": "idle",
+        "wait": "idle",
+        "poolsz": "idle",
+        "clconn": "idle",
+        "lifet": "idle",
+        "stats": "idle",
+        "alt": "idle",
+        "dbl": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-app-hikari": "active",
+        "e-hikari-pgb": "idle",
+        "e-pgb-pg": "idle",
+        "e-pg-proc": "active",
+        "e-proc-limit": "error",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "idle",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "idle",
+        "e-maxprep-prep": "idle",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "idle",
+        "e-pgb-wait": "idle",
+        "e-pgb-poolsz": "idle",
+        "e-app-clconn": "idle",
+        "e-poolsz-lifet": "idle",
+        "e-pgb-stats": "idle",
+        "e-alt-dbl": "idle",
+        "e-dbl-pgb": "idle",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-app-hikari",
+          "count": 6,
+          "duration": 700,
+          "label": "커넥션 요청",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pg-proc",
+          "count": 6,
+          "duration": 800,
+          "label": "fork",
+          "color": "warn"
+        },
+        {
+          "edge": "e-proc-limit",
+          "count": 4,
+          "duration": 600,
+          "label": "97 초과",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "conn": 120,
+        "waiting": 23,
+        "wait": 5000,
+        "rps": 380
+      },
+      "highlights": [
+        "proc",
+        "limit"
+      ],
+      "callouts": [
+        {
+          "node": "proc",
+          "text": "연결 하나 = backend 하나",
+          "tone": "error"
+        },
+        {
+          "node": "limit",
+          "text": "100 − 3 = 97개",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 2,
+      "title": "PgBouncer 기본 session 모드 — 120 클라이언트가 20 서버 커넥션에 막힌다",
+      "subtitle": "pool_mode 기본 session · default_pool_size 20 · max_client_conn 100",
+      "narrative": "앞에 PgBouncer를 두면 앱은 6432 포트로 붙고 서버 연결 수는 기본 20개로 묶인다. 그런데 pool_mode 기본값은 session이라 클라이언트가 연결을 끊을 때까지 서버 연결을 붙잡는다 — 풀 20개로는 동시에 20 클라이언트만 일하고 나머지 100은 큐에서 query_wait_timeout 120초를 기다리다 끊긴다. 게다가 max_client_conn 기본 100 때문에 120개 클라이언트는 입구에서부터 막힌다.",
+      "keyIdea": "session 모드는 커넥션을 재사용하지 않는다 — 서버 커넥션 수만큼만 동시에 일한다.",
+      "learn": [
+        "pool_mode 기본 session — 클라이언트가 끊을 때 서버 연결 반납(모든 기능 지원, 풀링 효과 작음)",
+        "default_pool_size 20(user·db 쌍마다), max_client_conn 100(입구)",
+        "query_wait_timeout 120초를 넘겨 기다린 클라이언트는 PgBouncer가 연결을 끊는다",
+        "server_reset_query DISCARD ALL은 session 모드에서만 실행된다"
+      ],
+      "nodes": {
+        "app": "ok",
+        "hikari": "ok",
+        "pgb": "active",
+        "pg": "ok",
+        "proc": "ok",
+        "limit": "ok",
+        "mode-session": "active",
+        "mode-tx": "idle",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "idle",
+        "listen": "idle",
+        "jdbc": "idle",
+        "maxprep": "idle",
+        "thr0": "idle",
+        "plan": "idle",
+        "wait": "warn",
+        "poolsz": "active",
+        "clconn": "warn",
+        "lifet": "idle",
+        "stats": "ok",
+        "alt": "idle",
+        "dbl": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-app-hikari": "ok",
+        "e-hikari-pgb": "ok",
+        "e-pgb-pg": "ok",
+        "e-pg-proc": "ok",
+        "e-proc-limit": "idle",
+        "e-pgb-mode-session": "active",
+        "e-pgb-mode-tx": "idle",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "idle",
+        "e-maxprep-prep": "idle",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "idle",
+        "e-pgb-wait": "warn",
+        "e-pgb-poolsz": "ok",
+        "e-app-clconn": "warn",
+        "e-poolsz-lifet": "idle",
+        "e-pgb-stats": "ok",
+        "e-alt-dbl": "idle",
+        "e-dbl-pgb": "idle",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-hikari-pgb",
+          "count": 8,
+          "duration": 600,
+          "label": "120 클라이언트",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pgb-pg",
+          "count": 3,
+          "duration": 900,
+          "label": "서버 20개",
+          "color": "ok"
+        },
+        {
+          "edge": "e-pgb-wait",
+          "count": 6,
+          "duration": 900,
+          "label": "120초 대기",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 100,
+        "wait": 12000,
+        "rps": 350
+      },
+      "highlights": [
+        "mode-session",
+        "clconn"
+      ],
+      "callouts": [
+        {
+          "node": "mode-session",
+          "text": "기본값 session",
+          "tone": "warn"
+        },
+        {
+          "node": "clconn",
+          "text": "max_client_conn 100",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 3,
+      "title": "transaction 모드 — 커밋하면 반납, 120 클라이언트가 20 서버 커넥션을 나눠 쓴다",
+      "subtitle": "pool_mode=transaction · 트랜잭션 끝에 서버 연결 반납",
+      "narrative": "pool_mode를 transaction으로 바꾸면 서버 연결은 트랜잭션이 끝나는 순간 풀에 돌아온다. 이제 서버 연결 20개로 120 클라이언트의 짧은 트랜잭션이 순번을 받고, 유휴 클라이언트는 서버 연결을 점유하지 않는다. 대기는 120초에서 수백 ms로 줄지만, 다음 트랜잭션이 다른 backend에 배정될 수 있다는 조건이 붙는다.",
+      "keyIdea": "transaction 모드는 서버 연결을 트랜잭션 단위로 빌려준다 — 대신 backend가 바뀔 수 있다.",
+      "learn": [
+        "transaction 모드 — COMMIT/ROLLBACK 때 서버 연결 반납, 유휴 클라이언트는 서버 연결을 안 잡는다",
+        "120 클라이언트를 20 서버 커넥션으로 멀티플렉싱 — max_client_conn은 500처럼 올려야 받는다",
+        "트랜잭션 밖에서 세션 상태를 기대할 수 없다",
+        "statement 모드는 여기서 한 발 더 — 여러 문장 트랜잭션(BEGIN~COMMIT)을 금지한다"
+      ],
+      "nodes": {
+        "app": "ok",
+        "hikari": "ok",
+        "pgb": "active",
+        "pg": "ok",
+        "proc": "ok",
+        "limit": "ok",
+        "mode-session": "idle",
+        "mode-tx": "active",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "idle",
+        "listen": "idle",
+        "jdbc": "idle",
+        "maxprep": "idle",
+        "thr0": "idle",
+        "plan": "idle",
+        "wait": "ok",
+        "poolsz": "ok",
+        "clconn": "ok",
+        "lifet": "ok",
+        "stats": "active",
+        "alt": "idle",
+        "dbl": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-app-hikari": "ok",
+        "e-hikari-pgb": "ok",
+        "e-pgb-pg": "active",
+        "e-pg-proc": "ok",
+        "e-proc-limit": "idle",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "active",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "idle",
+        "e-maxprep-prep": "idle",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "idle",
+        "e-pgb-wait": "ok",
+        "e-pgb-poolsz": "ok",
+        "e-app-clconn": "ok",
+        "e-poolsz-lifet": "ok",
+        "e-pgb-stats": "active",
+        "e-alt-dbl": "idle",
+        "e-dbl-pgb": "idle",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-hikari-pgb",
+          "count": 6,
+          "duration": 600,
+          "label": "BEGIN…COMMIT",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pgb-pg",
+          "count": 4,
+          "duration": 700,
+          "label": "빌려 반납",
+          "color": "ok"
+        },
+        {
+          "edge": "e-pgb-wait",
+          "count": 1,
+          "duration": 900,
+          "label": "대기 ms",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 4,
+        "wait": 350,
+        "rps": 1500
+      },
+      "highlights": [
+        "mode-tx",
+        "pgb"
+      ],
+      "callouts": [
+        {
+          "node": "mode-tx",
+          "text": "커밋하면 반납",
+          "tone": "accent"
+        },
+        {
+          "node": "pgb",
+          "text": "120 → 20 멀티플렉싱",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "title": "transaction 모드가 깨뜨리는 기능 — SET · LISTEN · WITH HOLD · 세션 advisory lock",
+      "subtitle": "PgBouncer feature map의 Never 목록과 대안",
+      "narrative": "트랜잭션마다 backend가 바뀌니 세션에 붙은 상태는 다음 트랜잭션에 남지 않는다. PgBouncer 공식 feature map은 transaction 모드에서 SET/RESET, LISTEN, WITH HOLD 커서, SQL PREPARE/DEALLOCATE, PRESERVE/DELETE ROWS 임시 테이블, LOAD, 세션 advisory lock을 Never로 적어 둔다. 대신 SET LOCAL, pg_advisory_xact_lock, ON COMMIT DROP 임시 테이블, NOTIFY, WITHOUT HOLD 커서는 유지된다.",
+      "keyIdea": "트랜잭션이 바뀌면 backend도 바뀐다 — 세션에 붙은 상태는 다음 트랜잭션에 남지 않는다.",
+      "learn": [
+        "Never: SET/RESET·LISTEN·WITH HOLD 커서·PREPARE/DEALLOCATE·PRESERVE ROWS 임시 테이블·세션 advisory lock",
+        "Yes: NOTIFY, WITHOUT HOLD 커서, ON COMMIT DROP 임시 테이블, 시작 파라미터(application_name·TimeZone 등 추적)",
+        "1.26부터 search_path(PG 18+)·default_transaction_read_only(PG 14+)도 기본 추적한다",
+        "대안: SET LOCAL(트랜잭션 안에서만), pg_advisory_xact_lock, CONNECT 부트 파라미터, 리스너는 직접 연결"
+      ],
+      "nodes": {
+        "app": "idle",
+        "hikari": "idle",
+        "pgb": "ok",
+        "pg": "idle",
+        "proc": "idle",
+        "limit": "idle",
+        "mode-session": "idle",
+        "mode-tx": "active",
+        "mode-stmt": "ok",
+        "set": "error",
+        "prep": "warn",
+        "listen": "error",
+        "jdbc": "idle",
+        "maxprep": "idle",
+        "thr0": "idle",
+        "plan": "idle",
+        "wait": "idle",
+        "poolsz": "idle",
+        "clconn": "idle",
+        "lifet": "idle",
+        "stats": "idle",
+        "alt": "idle",
+        "dbl": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-app-hikari": "idle",
+        "e-hikari-pgb": "idle",
+        "e-pgb-pg": "idle",
+        "e-pg-proc": "idle",
+        "e-proc-limit": "idle",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "ok",
+        "e-pgb-mode-stmt": "ok",
+        "e-mode-tx-set": "error",
+        "e-set-prep": "warn",
+        "e-prep-listen": "error",
+        "e-jdbc-prep": "idle",
+        "e-maxprep-prep": "idle",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "idle",
+        "e-pgb-wait": "idle",
+        "e-pgb-poolsz": "idle",
+        "e-app-clconn": "idle",
+        "e-poolsz-lifet": "idle",
+        "e-pgb-stats": "idle",
+        "e-alt-dbl": "idle",
+        "e-dbl-pgb": "idle",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-mode-tx-set",
+          "count": 3,
+          "duration": 700,
+          "label": "SET 사라짐",
+          "color": "error"
+        },
+        {
+          "edge": "e-set-prep",
+          "count": 2,
+          "duration": 800,
+          "label": "TEMP",
+          "color": "warn"
+        },
+        {
+          "edge": "e-prep-listen",
+          "count": 2,
+          "duration": 800,
+          "label": "LISTEN",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 6,
+        "wait": 420,
+        "rps": 1400
+      },
+      "highlights": [
+        "set",
+        "listen"
+      ],
+      "callouts": [
+        {
+          "node": "set",
+          "text": "SET은 다음 트랜잭션에 없음",
+          "tone": "error"
+        },
+        {
+          "node": "listen",
+          "text": "LISTEN·세션 락 불가",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 5,
+      "title": "Prepared Statement 함정 — prepareThreshold 5가 만든 S_1이 다른 backend에서 사라진다",
+      "subtitle": "pgJDBC 5회 실행 → 이름 붙은 서버 준비문 · backend에 붙는다",
+      "narrative": "pgJDBC는 PreparedStatement를 extended 프로토콜로 보내다가, 문장마다 prepareThreshold(기본 5)에 닿으면 이름 붙은 서버 준비문 S_1을 만든다. 서버 준비문은 backend 프로세스 메모리에 있어서, transaction 모드에서 다음 트랜잭션이 다른 backend로 가면 그 backend는 S_1을 모른다. PgBouncer 1.21 이전에는 이걸 몰랐고, 지금도 max_prepared_statements가 0이면 같은 오류가 난다.",
+      "keyIdea": "서버 준비문은 backend에 붙는다 — PgBouncer가 챙기거나(1.21+), JDBC가 아예 안 만들거나(prepareThreshold=0).",
+      "learn": [
+        "pgJDBC prepareThreshold 기본 5 — 5회째부터 S_1 같은 이름 붙은 서버 준비문",
+        "preferQueryMode 기본 extended(extended·extendedForPrepared·extendedCacheEverything·simple)",
+        "준비문은 backend 프로세스에 붙어 다른 backend에서 prepared statement does not exist",
+        "pgJDBC 캐시 기본값: preparedStatementCacheQueries 256, preparedStatementCacheSizeMiB 5(연결당)"
+      ],
+      "nodes": {
+        "app": "idle",
+        "hikari": "idle",
+        "pgb": "ok",
+        "pg": "idle",
+        "proc": "idle",
+        "limit": "idle",
+        "mode-session": "idle",
+        "mode-tx": "ok",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "error",
+        "listen": "idle",
+        "jdbc": "active",
+        "maxprep": "warn",
+        "thr0": "idle",
+        "plan": "warn",
+        "wait": "idle",
+        "poolsz": "idle",
+        "clconn": "idle",
+        "lifet": "idle",
+        "stats": "idle",
+        "alt": "idle",
+        "dbl": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-app-hikari": "idle",
+        "e-hikari-pgb": "ok",
+        "e-pgb-pg": "idle",
+        "e-pg-proc": "idle",
+        "e-proc-limit": "idle",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "ok",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "error",
+        "e-maxprep-prep": "warn",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "warn",
+        "e-pgb-wait": "idle",
+        "e-pgb-poolsz": "idle",
+        "e-app-clconn": "idle",
+        "e-poolsz-lifet": "idle",
+        "e-pgb-stats": "idle",
+        "e-alt-dbl": "idle",
+        "e-dbl-pgb": "idle",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-jdbc-prep",
+          "count": 3,
+          "duration": 700,
+          "label": "S_1",
+          "color": "error"
+        },
+        {
+          "edge": "e-maxprep-prep",
+          "count": 1,
+          "duration": 900,
+          "label": "0이면 없음",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 8,
+        "wait": 620,
+        "rps": 1150
+      },
+      "highlights": [
+        "jdbc",
+        "prep"
+      ],
+      "callouts": [
+        {
+          "node": "jdbc",
+          "text": "5회째 서버 준비문",
+          "tone": "error"
+        },
+        {
+          "node": "prep",
+          "text": "backend 바뀌면 없음",
+          "tone": "error"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 6,
+      "title": "두 가지 해법 — max_prepared_statements 200 유지 또는 prepareThreshold=0",
+      "subtitle": "PGBOUNCER_{id}로 추적·재Prepare vs 드라이버에서 끄기",
+      "narrative": "PgBouncer 1.21부터 max_prepared_statements가 0이 아니면 프로토콜 준비문을 추적한다. 쿼리 문자열마다 PGBOUNCER_{id}라는 내부 이름을 붙이고, 배정된 서버 연결에 그 준비문이 없으면 투명하게 미리 Prepare해 실행한다. 1.24부터 기본값이 200이다. 다른 길은 JDBC URL의 prepareThreshold=0으로 서버 준비문 자체를 안 만드는 것 — PgBouncer FAQ가 권하는 해법이다. DDL 뒤 cached plan must not change result type는 RECONNECT로 다시 Prepare하게 한다.",
+      "keyIdea": "준비문은 풀러가 관리하게 두거나(max_prepared_statements), 드라이버에서 끈다(prepareThreshold=0).",
+      "learn": [
+        "max_prepared_statements = 서버 연결 하나당 유지하는 준비문 수(LRU). 1.21 추가(당시 0) → 1.24 기본 200",
+        "PgBouncer가 이름을 PGBOUNCER_{id}로 바꿔 필요할 때 재Prepare — 서버엔 서버 연결당 한 번만 Parse",
+        "SQL 수준 PREPARE/EXECUTE/DEALLOCATE는 추적 밖, DEALLOCATE ALL·DISCARD ALL만 추적 상태를 비운다",
+        "prepareThreshold=0(공식 FAQ) 또는 preferQueryMode=simple(텍스트 전용·진단용)",
+        "cached plan must not change result type → DDL 뒤 콘솔 RECONNECT, SELECT * 대신 컬럼 명시"
+      ],
+      "nodes": {
+        "app": "idle",
+        "hikari": "idle",
+        "pgb": "ok",
+        "pg": "idle",
+        "proc": "idle",
+        "limit": "idle",
+        "mode-session": "idle",
+        "mode-tx": "ok",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "ok",
+        "listen": "idle",
+        "jdbc": "ok",
+        "maxprep": "active",
+        "thr0": "active",
+        "plan": "warn",
+        "wait": "idle",
+        "poolsz": "idle",
+        "clconn": "idle",
+        "lifet": "idle",
+        "stats": "idle",
+        "alt": "idle",
+        "dbl": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-app-hikari": "idle",
+        "e-hikari-pgb": "ok",
+        "e-pgb-pg": "ok",
+        "e-pg-proc": "idle",
+        "e-proc-limit": "idle",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "ok",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "ok",
+        "e-maxprep-prep": "active",
+        "e-jdbc-thr0": "active",
+        "e-maxprep-plan": "warn",
+        "e-pgb-wait": "idle",
+        "e-pgb-poolsz": "idle",
+        "e-app-clconn": "idle",
+        "e-poolsz-lifet": "idle",
+        "e-pgb-stats": "idle",
+        "e-alt-dbl": "idle",
+        "e-dbl-pgb": "idle",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-maxprep-prep",
+          "count": 3,
+          "duration": 600,
+          "label": "재Prepare",
+          "color": "ok"
+        },
+        {
+          "edge": "e-jdbc-thr0",
+          "count": 2,
+          "duration": 700,
+          "label": "unnamed",
+          "color": "accent"
+        },
+        {
+          "edge": "e-maxprep-plan",
+          "count": 1,
+          "duration": 900,
+          "label": "RECONNECT",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 3,
+        "wait": 260,
+        "rps": 1800
+      },
+      "highlights": [
+        "maxprep",
+        "thr0"
+      ],
+      "callouts": [
+        {
+          "node": "maxprep",
+          "text": "기본 200 (1.24+)",
+          "tone": "accent"
+        },
+        {
+          "node": "thr0",
+          "text": "prepareThreshold=0",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 7,
+      "title": "운영 파라미터 — query_wait_timeout 120초 · server_lifetime 3600초 · DISCARD ALL",
+      "subtitle": "기본 타임아웃은 길거나 꺼져 있다",
+      "narrative": "장애 모양을 정하는 건 시간 파라미터다. query_wait_timeout 기본 120초는 서버 연결을 못 받은 클라이언트를 끊고, server_idle_timeout 600초·server_lifetime 3600초가 서버 연결 수명을 정한다. reserve_pool_size는 0으로 꺼져 있고 reserve_pool_timeout만 5초다. server_reset_query DISCARD ALL은 session 모드에서만 돌고, idle_transaction_timeout은 기본 0이라 커밋 안 한 커넥션이 서버 연결을 붙잡는다.",
+      "keyIdea": "풀러의 기본 타임아웃은 꺼져 있거나(0) 120초처럼 길다 — 클라이언트 예산에 맞춰 줄여야 장애가 빨리 보인다.",
+      "learn": [
+        "query_wait_timeout 기본 120초 — Hikari connectionTimeout·statement_timeout보다 짧게 잡는다",
+        "server_idle_timeout 600초·server_lifetime 3600초·connect_timeout 15초·login_retry 15초",
+        "server_check_delay 30초 동안은 검사 없이 재사용, 그 뒤 기본 <empty> 빈 질의로 확인",
+        "reserve_pool_size 0(꺼짐)·reserve_pool_timeout 5초·idle_transaction_timeout 0(꺼짐) — 기본이 꺼져 있다",
+        "server_reset_query DISCARD ALL은 session 모드 전용(server_reset_query_always 기본 0)"
+      ],
+      "nodes": {
+        "app": "idle",
+        "hikari": "idle",
+        "pgb": "ok",
+        "pg": "idle",
+        "proc": "idle",
+        "limit": "idle",
+        "mode-session": "idle",
+        "mode-tx": "ok",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "idle",
+        "listen": "idle",
+        "jdbc": "idle",
+        "maxprep": "idle",
+        "thr0": "idle",
+        "plan": "idle",
+        "wait": "active",
+        "poolsz": "ok",
+        "clconn": "ok",
+        "lifet": "active",
+        "stats": "active",
+        "alt": "idle",
+        "dbl": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-app-hikari": "idle",
+        "e-hikari-pgb": "idle",
+        "e-pgb-pg": "idle",
+        "e-pg-proc": "idle",
+        "e-proc-limit": "idle",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "ok",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "idle",
+        "e-maxprep-prep": "idle",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "idle",
+        "e-pgb-wait": "active",
+        "e-pgb-poolsz": "ok",
+        "e-app-clconn": "ok",
+        "e-poolsz-lifet": "active",
+        "e-pgb-stats": "active",
+        "e-alt-dbl": "idle",
+        "e-dbl-pgb": "idle",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-poolsz-lifet",
+          "count": 2,
+          "duration": 800,
+          "label": "3600s",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pgb-wait",
+          "count": 2,
+          "duration": 700,
+          "label": "120s 초과 → 끊음",
+          "color": "error"
+        },
+        {
+          "edge": "e-pgb-stats",
+          "count": 1,
+          "duration": 900,
+          "label": "maxwait",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 2,
+        "wait": 190,
+        "rps": 1750
+      },
+      "highlights": [
+        "wait",
+        "lifet"
+      ],
+      "callouts": [
+        {
+          "node": "wait",
+          "text": "기본 120초",
+          "tone": "warn"
+        },
+        {
+          "node": "lifet",
+          "text": "idle 600s · 수명 3600s",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 8,
+      "title": "HikariCP + PgBouncer 이중 풀링 — 입구 120, 출구 20, 타임아웃 정렬",
+      "subtitle": "12대 × 10 = 120 ≤ max_client_conn · DB 서버 커넥션 20",
+      "narrative": "풀이 두 겹이다. HikariCP maximumPoolSize 10은 인스턴스마다 PgBouncer까지의 클라이언트 연결이므로 12대면 120개이고, PgBouncer는 그 120개를 max_client_conn 안에서 받아 서버 연결 20개로 DB에 보낸다. DB 한도는 PgBouncer에서 정하고 Hikari는 인스턴스당 입구만 책정한다. Hikari connectionTimeout 30000ms·autoCommit true·maxLifetime 30분을 그대로 두되 query_wait_timeout을 그보다 짧게 내리고, SHOW POOLS의 cl_waiting·maxwait로 병목을 본다.",
+      "keyIdea": "Hikari는 앱 쪽 입구, PgBouncer는 DB 쪽 출구 — DB 한도는 PgBouncer에서 정하고 Hikari는 인스턴스 수만큼만.",
+      "learn": [
+        "12대 × Hikari 10 = 120 클라이언트 ≤ max_client_conn, DB 서버 커넥션 = default_pool_size 20 ≤ 97",
+        "Hikari 기본: maximumPoolSize 10·connectionTimeout 30000ms·autoCommit true·maxLifetime 30분",
+        "connection-init-sql에 SET 금지(transaction 모드) — 시작 파라미터나 connect_query로",
+        "query_wait_timeout < connectionTimeout < statement_timeout 순서로 짧게, idle_transaction_timeout으로 정리",
+        "SHOW POOLS의 cl_waiting·maxwait, SHOW STATS의 avg_wait_time로 큐가 풀 크기 문제인지 쿼리 문제인지 가른다"
+      ],
+      "nodes": {
+        "app": "active",
+        "hikari": "active",
+        "pgb": "active",
+        "pg": "ok",
+        "proc": "ok",
+        "limit": "ok",
+        "mode-session": "idle",
+        "mode-tx": "idle",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "idle",
+        "listen": "idle",
+        "jdbc": "idle",
+        "maxprep": "idle",
+        "thr0": "idle",
+        "plan": "idle",
+        "wait": "ok",
+        "poolsz": "active",
+        "clconn": "active",
+        "lifet": "idle",
+        "stats": "active",
+        "alt": "idle",
+        "dbl": "active",
+        "done": "ok"
+      },
+      "edges": {
+        "e-app-hikari": "active",
+        "e-hikari-pgb": "active",
+        "e-pgb-pg": "ok",
+        "e-pg-proc": "ok",
+        "e-proc-limit": "ok",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "idle",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "idle",
+        "e-maxprep-prep": "idle",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "idle",
+        "e-pgb-wait": "idle",
+        "e-pgb-poolsz": "active",
+        "e-app-clconn": "active",
+        "e-poolsz-lifet": "idle",
+        "e-pgb-stats": "active",
+        "e-alt-dbl": "ok",
+        "e-dbl-pgb": "active",
+        "e-lifet-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-app-hikari",
+          "count": 8,
+          "duration": 600,
+          "label": "120 클라이언트",
+          "color": "accent"
+        },
+        {
+          "edge": "e-hikari-pgb",
+          "count": 8,
+          "duration": 600,
+          "label": "120",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pgb-pg",
+          "count": 4,
+          "duration": 700,
+          "label": "서버 20",
+          "color": "ok"
+        },
+        {
+          "edge": "e-pgb-stats",
+          "count": 1,
+          "duration": 900,
+          "label": "cl_waiting 0",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 1,
+        "wait": 160,
+        "rps": 1920
+      },
+      "highlights": [
+        "dbl",
+        "poolsz"
+      ],
+      "callouts": [
+        {
+          "node": "dbl",
+          "text": "입구 120 · 출구 20",
+          "tone": "accent"
+        },
+        {
+          "node": "poolsz",
+          "text": "DB 한도는 여기서 정한다",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 9,
+      "title": "다른 풀러와 마무리 — RDS Proxy pinning · Supavisor · Odyssey",
+      "subtitle": "같은 문제, 다른 타협: pinning · prepared statement · 멀티스레드",
+      "narrative": "RDS Proxy는 관리형으로 커넥션을 풀링·공유하고 페일오버 때 앱 연결을 유지하며 IAM·Secrets Manager 인증을 붙인다. 대신 PostgreSQL에서 SET, PREPARE/EXECUTE/DEALLOCATE, 임시 테이블, 커서, LISTEN, advisory 락, 16KB 넘는 문장을 쓰면 그 세션을 DB 커넥션에 고정(pinning)한다. Supavisor는 Supabase의 멀티테넌트 풀러로 transaction 모드에서 prepared statement를 지원하지 않고, Odyssey는 워커 여러 개가 전역 풀을 공유하며 pool_reserve_prepared_statement 옵션으로 준비문을 지원한다.",
+      "keyIdea": "풀러는 하나같이 같은 문제를 푼다 — pinning·prepared statement·멀티스레드에서 각자 다른 타협을 한다.",
+      "learn": [
+        "RDS Proxy — 페일오버 때 앱 연결 유지·IAM·Secrets Manager·계정당 20 프록시·writer에만 연결",
+        "RDS Proxy pinning: SET·PREPARE/EXECUTE/DEALLOCATE·임시 테이블·커서·LISTEN·advisory 락·16KB 초과",
+        "Supavisor — transaction·session·native, 자체호스팅 기본 pool 20·max client 100, prepared statement 미지원",
+        "Odyssey — 멀티스레드 워커(기본 1)·pool_reserve_prepared_statement(기본 꺼짐)·자동 Cancel·Rollback",
+        "선택: 셀프호스트 PostgreSQL=PgBouncer, AWS 관리형=RDS Proxy, Supabase=Supavisor, 멀티코어·라우팅=Odyssey"
+      ],
+      "nodes": {
+        "app": "idle",
+        "hikari": "idle",
+        "pgb": "ok",
+        "pg": "idle",
+        "proc": "idle",
+        "limit": "idle",
+        "mode-session": "idle",
+        "mode-tx": "idle",
+        "mode-stmt": "idle",
+        "set": "idle",
+        "prep": "ok",
+        "listen": "idle",
+        "jdbc": "idle",
+        "maxprep": "idle",
+        "thr0": "idle",
+        "plan": "idle",
+        "wait": "ok",
+        "poolsz": "ok",
+        "clconn": "ok",
+        "lifet": "ok",
+        "stats": "ok",
+        "alt": "active",
+        "dbl": "ok",
+        "done": "active"
+      },
+      "edges": {
+        "e-app-hikari": "idle",
+        "e-hikari-pgb": "idle",
+        "e-pgb-pg": "idle",
+        "e-pg-proc": "idle",
+        "e-proc-limit": "idle",
+        "e-pgb-mode-session": "idle",
+        "e-pgb-mode-tx": "idle",
+        "e-pgb-mode-stmt": "idle",
+        "e-mode-tx-set": "idle",
+        "e-set-prep": "idle",
+        "e-prep-listen": "idle",
+        "e-jdbc-prep": "idle",
+        "e-maxprep-prep": "ok",
+        "e-jdbc-thr0": "idle",
+        "e-maxprep-plan": "idle",
+        "e-pgb-wait": "ok",
+        "e-pgb-poolsz": "ok",
+        "e-app-clconn": "ok",
+        "e-poolsz-lifet": "ok",
+        "e-pgb-stats": "ok",
+        "e-alt-dbl": "active",
+        "e-dbl-pgb": "ok",
+        "e-lifet-done": "active"
+      },
+      "packets": [
+        {
+          "edge": "e-alt-dbl",
+          "count": 3,
+          "duration": 700,
+          "label": "비교",
+          "color": "accent"
+        },
+        {
+          "edge": "e-lifet-done",
+          "count": 2,
+          "duration": 800,
+          "label": "안정",
+          "color": "ok"
+        },
+        {
+          "edge": "e-dbl-pgb",
+          "count": 1,
+          "duration": 900,
+          "label": "체크리스트",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "conn": 20,
+        "waiting": 0,
+        "wait": 120,
+        "rps": 2000
+      },
+      "highlights": [
+        "alt",
+        "done"
+      ],
+      "callouts": [
+        {
+          "node": "alt",
+          "text": "관리형·멀티스레드 풀러",
+          "tone": "accent"
+        },
+        {
+          "node": "done",
+          "text": "DB 커넥션 20으로 안정",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9500
+    }
+  ]
+}

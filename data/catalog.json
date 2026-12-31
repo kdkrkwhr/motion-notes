@@ -278,6 +278,14 @@
           "level": "advanced",
           "minutes": 13,
           "path": "data/lessons/virtual-threads-carrier-pinning.json"
+        },
+        {
+          "id": "pgbouncer-connection-pooling",
+          "title": "PgBouncer — 커넥션 풀러와 prepared statement 함정",
+          "subtitle": "max_connections 100 · session/transaction/statement · prepareThreshold 5 · HikariCP 조합",
+          "level": "advanced",
+          "minutes": 13,
+          "path": "data/lessons/pgbouncer-connection-pooling.json"
         }
       ]
     },

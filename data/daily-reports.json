@@ -1,8 +1,26 @@
 {
   "title": "데일리 리포트",
-  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~49일차",
-  "updated": "2026-12-31",
+  "subtitle": "매일 하나씩 쌓이는 백엔드 핵심 리포트 · 1~50일차",
+  "updated": "2027-01-01",
   "reports": [
+    {
+      "day": 50,
+      "date": "2027-01-01",
+      "title": "PostgreSQL 커넥션 풀러와 PgBouncer (max_connections · Session / Transaction / Statement Pooling · Prepared Statement 함정 · HikariCP 조합) — max_connections 100·97·default_pool_size 20·max_client_conn 100·query_wait_timeout 120초·prepareThreshold 5·max_prepared_statements 200",
+      "subtitle": "process per user·backend fork·max_connections 100·superuser_reserved_connections 3 → 97 · work_mem 4MB(노드마다)·hash_mem_multiplier 2.0 · PgBouncer :6432·연결당 약 2kB·단일 스레드·so_reuseport·peering · pool_mode 기본 session·transaction·statement · SET/RESET·LISTEN·WITH HOLD 커서·PREPARE/DEALLOCATE·세션 advisory lock Never · default_pool_size 20·max_client_conn 100·reserve_pool_size 0·reserve_pool_timeout 5.0초·max_db_connections 0 · server_idle_timeout 600s·server_lifetime 3600s·server_check_delay 30s·server_reset_query DISCARD ALL(session 모드만)·query_wait_timeout 120s·idle_transaction_timeout 0 · pgJDBC prepareThreshold 5·preferQueryMode extended·preparedStatementCacheQueries 256·5MiB · max_prepared_statements 1.21 추가(당시 0)→1.24 기본 200·PGBOUNCER_{id}·cached plan must not change result type→RECONNECT · HikariCP maximumPoolSize 10·connectionTimeout 30000ms·autoCommit true·maxLifetime 30분·idleTimeout 10분·이중 풀링 12대×10=120 · RDS Proxy pinning·Supavisor·Odyssey",
+      "topic": "PostgreSQL 커넥션 풀러와 PgBouncer (max_connections · Session / Transaction / Statement Pooling · Prepared Statement 함정 · HikariCP 조합)",
+      "summary": [
+        "PostgreSQL은 process per user 모델 — postmaster가 연결마다 backend 프로세스를 fork하고, 클라이언트 하나는 정확히 backend 하나와 대화한다. max_connections 기본 100(재시작 필요), superuser_reserved_connections 기본 3·reserved_connections 기본 0이라 일반 역할의 실질 한도는 97이다. work_mem 기본 4MB는 연결당이 아니라 쿼리 안 정렬·해시 노드마다 적용되고 해시는 hash_mem_multiplier 2.0을 곱해 최대 2배까지 쓰며, shared_buffers 기본 128MB. 12대 × HikariCP maximumPoolSize 10 = 120 연결이면 97을 넘어 연결이 거절된다(FATAL: sorry, too many clients already).",
+        "PgBouncer는 PostgreSQL 앞(:6432)에 앉아 클라이언트 연결과 서버 연결을 분리한다. 단일 스레드 이벤트 루프 프로세스, 연결당 메모리 기본 약 2kB, 코어 활용은 so_reuseport·peering. pool_mode 기본 session(클라이언트가 끊을 때 반납, 모든 기능 지원, 풀 크기만큼 동시 클라이언트) / transaction(COMMIT·ROLLBACK 때 반납, 멀티플렉싱) / statement(쿼리 하나마다 반납, 다문장 트랜잭션 금지). default_pool_size 20(user·db 쌍마다), max_client_conn 100, reserve_pool_size 0·reserve_pool_timeout 5.0초, max_db_connections 0(무제한), server_idle_timeout 600초·server_lifetime 3600초, server_check_delay 30초·server_check_query <empty>, server_connect_timeout 15초·server_login_retry 15초, query_wait_timeout 120초(넘으면 클라이언트 연결을 끊음)·query_timeout 0·idle_transaction_timeout 0, server_reset_query DISCARD ALL은 session 모드에서만(server_reset_query_always 0), server_round_robin 0(LIFO 기본). 1.26은 로그인 때 pgbouncer.version·pool_mode·max_prepared_statements ParameterStatus를 보내고 search_path(PG 18+)·default_transaction_read_only(PG 14+)를 기본 추적한다.",
+        "공식 feature map: transaction 모드에서 SET/RESET·LISTEN·WITH HOLD 커서·PREPARE/DEALLOCATE·PRESERVE/DELETE ROWS 임시 테이블·LOAD·세션 advisory lock은 Never, NOTIFY·WITHOUT HOLD 커서·ON COMMIT DROP 임시 테이블·시작 파라미터·cached plan reset은 Yes. 대안은 SET LOCAL·pg_advisory_xact_lock·직접 연결. pgJDBC는 prepareThreshold 기본 5회째부터 이름 붙은 서버 준비문(S_1…)을 만들고(preferQueryMode 기본 extended, preparedStatementCacheQueries 256·preparedStatementCacheSizeMiB 5) 준비문은 backend에 붙어 다른 backend에서 prepared statement does not exist가 난다. max_prepared_statements는 1.21 추가(당시 0)→1.24 기본 200, 값은 서버 연결당 LRU이고 PgBouncer가 쿼리마다 PGBOUNCER_{id}로 이름을 바꿔 재Prepare한다(SQL 수준 PREPARE/EXECUTE/DEALLOCATE는 추적 밖, DEALLOCATE ALL·DISCARD ALL만 예외). 공식 FAQ의 JDBC 해법은 prepareThreshold=0. DDL 뒤 cached plan must not change result type은 콘솔 RECONNECT·SELECT 컬럼 명시. HikariCP 기본 maximumPoolSize 10·minimumIdle 동일·connectionTimeout 30000ms·autoCommit true·maxLifetime 1800000ms·idleTimeout 600000ms·keepaliveTime 120000ms이며 이중 풀링에서 DB 한도는 PgBouncer default_pool_size·max_db_connections로 정하고 Hikari는 인스턴스당 입구만 책정한다(12대×10=120 ≤ max_client_conn, 서버 20 ≤ 97). RDS Proxy는 관리형으로 풀링·페일오버 시 앱 연결 유지·IAM·Secrets Manager(계정당 20 프록시·시크릿 200·writer만), PostgreSQL pinning은 SET(명시적 트랜잭션 SET LOCAL 예외)·PREPARE/EXECUTE/DEALLOCATE/DISCARD·임시 테이블·커서·LISTEN·LOAD·nextval/setval·advisory 락(pg_advisory_xact_lock 예외)·16KB 초과 문장. Supavisor는 shared pooler 멀티테넌트·transaction/session/native·자체호스팅 기본 pool 20·max client 100·transaction 모드 prepared statement 미지원. Odyssey는 멀티스레드 워커(기본 1) 전역 풀 공유·pool_reserve_prepared_statement(기본 꺼짐)·pool_discard yes·pool_rollback·pool_cancel yes·끊긴 트랜잭션 자동 Cancel/Rollback."
+      ],
+      "questions": [
+        "Spring Boot 12대가 HikariCP 기본값으로 PostgreSQL에 직접 붙습니다. max_connections는 기본값입니다. 무슨 일이 나고, PgBouncer를 transaction 모드로 앞에 두면 무엇이 달라지나요? 그때 무엇을 조심해야 합니까?",
+        "PgBouncer transaction 모드로 바꾼 뒤 배포하면 간헐적으로 prepared statement \"S_1\" does not exist와 cached plan must not change result type이 납니다. 각각의 원인과 해결책, 그리고 PgBouncer·HikariCP의 타임아웃을 어떻게 맞추겠습니까?"
+      ],
+      "html": "reports/day-50.html",
+      "lessonId": "pgbouncer-connection-pooling"
+    },
     {
       "day": 49,
       "date": "2026-12-31",
