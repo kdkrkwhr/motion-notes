@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>01/02 (51일차) · 백엔드 핵심 보안 (CORS · CSRF · SSRF · SQLi · XSS · 비밀번호 해싱)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    background: #f4f6f9;
+    color: #1e293b;
+    line-height: 1.65;
+    padding: 20px 14px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .header {
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 22px;
+    margin-bottom: 18px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .header h1 { font-size: 21px; font-weight: 800; line-height: 1.35; margin-bottom: 8px; }
+  .header p { font-size: 14px; color: #cbd5e1; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .card h2 {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h3 { font-size: 14px; font-weight: 700; color: #1e293b; margin: 16px 0 6px; }
+  p + p { margin-top: 8px; }
+  ul, ol { padding-left: 18px; margin-top: 6px; }
+  li { margin-bottom: 6px; font-size: 14px; }
+  code {
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 15px;
+    margin-top: 10px;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: 12.5px; }
+  .num { font-weight: 700; color: #0284c7; }
+  .warn { font-weight: 700; color: #dc2626; }
+  .ok { font-weight: 700; color: #16a34a; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #e2e8f0;
+    padding: 9px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f8fafc; font-weight: 700; color: #334155; }
+  .scroll { overflow-x: auto; }
+  .scroll table { min-width: 560px; }
+  .flow {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .callout {
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    padding: 11px 14px;
+    border-radius: 0 10px 10px 0;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+  .callout.red {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+  }
+  .callout.green {
+    background: #f0fdf4;
+    border-left-color: #16a34a;
+  }
+  details {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+    background: #fafbfc;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+  }
+  details p, details ul { margin-top: 8px; font-size: 13.5px; color: #334155; }
+  .review {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+  }
+  .two { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .two > div {
+    flex: 1 1 46%;
+    min-width: 240px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .two > div b { display: block; margin-bottom: 4px; color: #0f172a; }
+  .two > div.bad { background: #fef2f2; border-color: #fecaca; }
+  .two > div.good { background: #f0fdf4; border-color: #bbf7d0; }
+  .layers { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .layer {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    background: #f8fafc;
+  }
+  .layer b { flex: 0 0 108px; color: #0f172a; }
+  .src { font-size: 11.5px; color: #94a3b8; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <span class="badge">01/02 · 51일차 백엔드 핵심 리포트</span>
+    <h1>01/02 (51일차) · 백엔드 핵심 보안 — CORS · CSRF · SSRF · SQLi · XSS · 비밀번호 해싱 (Argon2id · bcrypt)</h1>
+    <p>지금까지 50일은 성능·일관성·장애를 다뤘고, 오늘은 <strong>요청이 들어와 DB와 화면, 저장소까지 지나가는 길에 어디서 뚫리고 어디서 막는가</strong>를 봅니다. <strong>CORS</strong>의 preflight와 <code>Access-Control-Max-Age</code>, <strong>CSRF</strong>와 기본값이 <code>Lax</code>가 된 SameSite, <strong>SSRF</strong>가 <code>169.254.169.254</code>까지 가는 길과 IMDSv2, <strong>SQLi</strong>와 바인딩할 수 없는 자리, <strong>XSS</strong> 컨텍스트 이스케이프·CSP, 그리고 <strong>SHA-256이 아니라 Argon2id/bcrypt</strong>를 골라야 하는 이유와 bcrypt 72바이트 함정을 숫자로 정리합니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. 오늘의 주제 한 줄</h2>
+    <p>보안은 "하나의 방화벽"이 아니라 <strong>경계마다 한 겹씩</strong>입니다 — 브라우저가 막는 것(CORS·SameSite·CSP)은 서버가 직접 호출하면 다 우회되고, 서버가 막아야 하는 것(SSRF·SQLi·권한)은 브라우저가 해 주지 않습니다. 오늘은 여섯 주제를 <strong>공격이 실제로 지나가는 길</strong> 순서로 놓고, 각 자리에서 기본값이 무엇이고 무엇을 명시해야 하는지 확인한 수치로 정리합니다.</p>
+    <div class="callout">
+      <strong>면접에서 왜 나오나:</strong> "CORS는 왜 필요한가요, 서버 보안인가요?", "SameSite=Lax면 CSRF는 끝인가요?", "이미지 URL을 서버가 대신 받아오는데 무엇을 조심하나요?", "PreparedStatement를 쓰면 SQL 인젝션이 다 막히나요?", "bcrypt로 24자 한글 비밀번호를 받으면 어떻게 되나요?" — 정의보다 <em>기본값(<code>SameSite=Lax</code> · <code>Access-Control-Max-Age</code> 기본 5초/Chrome 7200초 · IMDSv2 TTL 최대 21,600초 · hop limit 1 · Argon2id 19MiB·t=2·p=1 · bcrypt cost 10+ · 72바이트)</em>과 <em>어디서 막히는지(브라우저 차단 vs 서버 검증)</em>로 답이 갈립니다. 수치는 MDN·WHATWG Fetch, Chromium SameSite 문서, OWASP Cheat Sheet(Password Storage · CSRF Prevention), AWS EC2 IMDS 문서, hashcat RTX 4090 벤치마크로 확인한 값만 썼습니다.</div>
+  </div>
+
+  <div class="card">
+    <h2>2. CORS — Same-Origin과 Preflight, 그리고 자격증명</h2>
+    <p>브라우저는 스크립트(<code>fetch</code>·<code>XMLHttpRequest</code>)가 <strong>다른 Origin</strong>의 응답을 <em>읽지 못하게</em> 막습니다(같은 출처 정책). Origin은 <strong>스킴 + 호스트 + 포트</strong> 세 가지가 모두 같아야 같습니다 — <code>https://app.example.com</code>과 <code>http://app.example.com</code>, <code>https://app.example.com:8443</code>, <code>https://api.example.com</code>은 전부 다른 Origin입니다. CORS는 서버가 응답 헤더로 "이 Origin에는 읽게 해 준다"고 알려 주는 <strong>브라우저 대상의 허가증</strong>입니다. curl·서버 간 호출은 CORS를 무시하므로 <strong>인증·인가가 아닙니다</strong>.</p>
+
+    <h3>Simple request — preflight 없이 바로 가는 요청</h3>
+    <p>Fetch 명세는 이제 "simple request"라는 말을 쓰지 않지만, 조건은 그대로입니다. 아래를 <strong>모두</strong> 만족하면 <code>OPTIONS</code> 없이 실제 요청이 바로 나갑니다.</p>
+    <ul>
+      <li><b>메서드</b>: <code>GET</code>, <code>HEAD</code>, <code>POST</code> 중 하나</li>
+      <li><b>헤더</b>: 자동 헤더를 빼면 CORS-safelisted request header만 — <code>Accept</code>, <code>Accept-Language</code>, <code>Content-Language</code>, <code>Content-Type</code>, <code>Range</code>(단일 범위)</li>
+      <li><b>Content-Type</b>: <code>application/x-www-form-urlencoded</code>, <code>multipart/form-data</code>, <code>text/plain</code> 세 가지뿐</li>
+      <li><code>ReadableStream</code> 본문 없음, XHR이면 <code>upload</code>에 이벤트 리스너 없음</li>
+    </ul>
+    <p>그래서 HTML <code>&lt;form&gt;</code>은 어느 사이트에서든 이 조건으로 다른 사이트에 POST할 수 있고(이게 CSRF의 출발점입니다), 반대로 <code>Content-Type: application/json</code>을 쓰는 API 호출, <code>Authorization</code>·<code>X-CSRF-Token</code> 같은 커스텀 헤더, <code>PUT</code>·<code>DELETE</code>·<code>PATCH</code>는 <strong>전부 preflight</strong>를 탑니다.</p>
+
+    <h3>Preflight — <code>OPTIONS</code>로 먼저 묻는다</h3>
+    <div class="flow">
+      <b>① 브라우저 → 서버 (preflight)</b><br>
+      <code>OPTIONS /api/orders HTTP/1.1</code><br>
+      <code>Origin: https://app.example.com</code><br>
+      <code>Access-Control-Request-Method: POST</code><br>
+      <code>Access-Control-Request-Headers: content-type, x-csrf-token</code><br><br>
+      <b>② 서버 → 브라우저 (허가)</b><br>
+      <code>HTTP/1.1 204 No Content</code><br>
+      <code>Access-Control-Allow-Origin: https://app.example.com</code><br>
+      <code>Access-Control-Allow-Methods: GET, POST</code><br>
+      <code>Access-Control-Allow-Headers: Content-Type, X-CSRF-Token</code><br>
+      <code>Access-Control-Allow-Credentials: true</code><br>
+      <code>Access-Control-Max-Age: 7200</code><br>
+      <code>Vary: Origin</code><br><br>
+      <b>③ 통과하면 실제 요청</b> — preflight 요청에는 쿠키·인증 헤더가 붙지 않습니다. preflight 응답이 <code>Access-Control-Allow-Credentials: true</code>가 아니면 실제 요청 자체를 보내지 않습니다.
+    </div>
+
+    <div class="scroll">
+    <table>
+      <thead><tr><th>헤더/규칙</th><th>확인된 값</th><th>면접 포인트</th></tr></thead>
+      <tbody>
+        <tr><td><code>Access-Control-Max-Age</code></td><td>기본 <b>5초</b>. Firefox 상한 <b>86,400초(24시간)</b>, Chromium은 v76부터 <b>7,200초(2시간)</b> 상한(v76 이전 600초 = 10분)</td><td>preflight 결과를 브라우저가 캐시하는 시간. 서버가 86400을 줘도 Chrome은 7200에서 자릅니다. 캐시가 만료되면 <code>OPTIONS</code>가 다시 나가 왕복이 하나 더 붙습니다</td></tr>
+        <tr><td><code>Access-Control-Allow-Origin: *</code> + <code>Allow-Credentials: true</code></td><td><span class="warn">동시 사용 불가</span> — 브라우저가 응답을 차단</td><td>쿠키를 포함(<code>fetch</code>의 <code>credentials: "include"</code>, XHR <code>withCredentials = true</code>)하면 <code>*</code>는 허용되지 않습니다. 허용 목록에서 <b>요청 Origin을 그대로 반사</b>해야 하고, <code>Access-Control-Allow-Credentials</code>는 <code>true</code>만 유효한 값입니다</td></tr>
+        <tr><td><code>Vary: Origin</code></td><td>Origin별로 응답 헤더가 달라질 때 필수</td><td>CDN·프록시 캐시가 A Origin용 <code>Allow-Origin</code> 응답을 B Origin에 그대로 내주는 사고를 막습니다</td></tr>
+        <tr><td>허용 목록 반사 vs <code>*</code></td><td>인증 없는 공개 API만 <code>*</code></td><td>Origin 헤더는 위조 요청(curl)에서 마음대로 바꿀 수 있으므로 <b>인가는 서버 토큰·세션으로</b> 따로 합니다</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <div class="two">
+      <div class="bad">
+        <b>자주 하는 실수</b>
+        <code>Access-Control-Allow-Origin: *</code><br>
+        <code>Access-Control-Allow-Credentials: true</code><br>
+        → 쿠키 요청이면 브라우저가 차단하고, 어느 Origin이든 읽게 되는 설정을 고민하는 함정
+      </div>
+      <div class="good">
+        <b>정석</b>
+        <code>Access-Control-Allow-Origin: https://app.example.com</code> (허용 목록에서 반사)<br>
+        <code>Access-Control-Allow-Credentials: true</code><br>
+        <code>Vary: Origin</code><br>
+        <code>Access-Control-Max-Age: 7200</code>
+      </div>
+    </div>
+    <p class="src">출처: MDN Cross-Origin Resource Sharing, Access-Control-Max-Age, Access-Control-Allow-Credentials / WHATWG Fetch Standard</p>
+  </div>
+
+  <div class="card">
+    <h2>3. CSRF — 쿠키는 자동으로 따라간다 · SameSite 기본값 Lax</h2>
+    <p>CSRF는 <strong>로그인된 사용자의 브라우저가 쿠키를 자동으로 붙여 보내는 성질</strong>을 이용합니다. <code>evil.com</code>에 숨은 <code>&lt;form action="https://bank.example.com/transfer" method="POST"&gt;</code>를 두면, 사용자가 버튼을 누르거나 스크립트로 자동 제출하는 순간 <code>bank.example.com</code>으로 <strong>세션 쿠키가 함께 간 POST</strong>가 나가고 서버는 정상 요청과 구별하지 못합니다. <code>&lt;form&gt;</code>은 simple request 조건을 만족해서 <strong>preflight 없이</strong> 나갈 수 있습니다(CORS는 <em>응답을 읽는 것</em>만 막지 요청이 서버에 닿는 것·부작용을 막지 않습니다).</p>
+
+    <h3>SameSite — 쿠키가 언제 붙는지의 기본값</h3>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>값</th><th>동작</th><th>주의</th></tr></thead>
+      <tbody>
+        <tr><td><code>Strict</code></td><td>같은 Site 요청에만 전송</td><td>외부 링크를 타고 처음 들어오면 쿠키가 없어 <b>로그아웃된 것처럼</b> 보임</td></tr>
+        <tr><td><code>Lax</code> <b>(미지정 시 기본)</b></td><td>같은 Site + <b>최상위 탐색(top-level navigation)의 안전한 메서드(GET 등)</b>에만 전송</td><td>최상위 GET으로 상태를 바꾸는 엔드포인트는 그대로 뚫립니다 → <b>GET으로 상태 변경 금지</b>. 최상위 POST는 원칙적으로 미전송</td></tr>
+        <tr><td><code>None</code></td><td>크로스 사이트에도 전송</td><td><code>Secure</code> 필수. 서드파티 쿠키를 꼭 써야 하는 경우에만</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul>
+      <li><b>기본값이 된 시점</b>: Chrome 80(2020년 2월 배포 시작, 같은 달 말부터 점진 적용)이 <code>SameSite</code>를 선언하지 않은 쿠키를 <code>SameSite=Lax</code>로 취급하기 시작했습니다. 다른 브라우저도 이를 따릅니다.</li>
+      <li><b>Lax + POST 2분 예외</b>: Chrome은 SSO 흐름을 위해 <strong>설정된 지 2분 이내의 쿠키</strong>는 최상위 크로스 사이트 POST에도 붙이는 한시 완화(Lax+POST)를 둡니다. 이 예외에 기대면 안 됩니다.</li>
+      <li><b>Lax가 막지 못하는 것</b>: 최상위 GET(<code>&lt;a href&gt;</code>, <code>location.href</code>)으로 상태를 바꾸는 엔드포인트, 같은 Site 안에 있는 다른 서브도메인/포트의 XSS, 그리고 <code>SameSite</code>를 모르는 오래된 브라우저.</li>
+    </ul>
+
+    <h3>방어선 — 하나가 아니라 겹으로</h3>
+    <div class="layers">
+      <div class="layer"><b>① SameSite</b><span>세션 쿠키에 <code>HttpOnly; Secure; SameSite=Lax</code>를 <strong>명시</strong>(브라우저 기본값에 의존하지 않기). <code>Domain</code>을 넓게 잡으면 서브도메인 전체가 공유하므로 피하고, <code>__Host-</code> 접두사(Secure + Path=/ + Domain 없음)까지 쓰면 호스트에 묶입니다.</span></div>
+      <div class="layer"><b>② Synchronizer Token</b><span>서버가 세션(또는 요청)마다 예측 불가능한 랜덤 토큰을 만들어 서버 세션에 저장하고, 폼 hidden 필드나 <strong>커스텀 헤더</strong>(<code>X-CSRF-Token</code>)로 받아 비교합니다. 토큰을 쿠키에 넣거나 URL에 넣지 않습니다(로그·Referer·히스토리로 샘). 헤더에 넣으면 크로스 사이트 요청은 preflight에 걸립니다.</span></div>
+      <div class="layer"><b>③ Double Submit Cookie</b><span>서버 상태 없이: 랜덤 토큰을 쿠키에 심고 클라이언트가 같은 값을 헤더/본문으로 보내면 서버가 둘이 같은지 비교. 서브도메인 쿠키 주입에 약하므로 <strong>서명(HMAC)된 토큰</strong>(서명된 Double Submit)이나 세션에 묶은 값을 권장합니다.</span></div>
+      <div class="layer"><b>④ Origin / Referer</b><span>상태 변경 요청의 <code>Origin</code>(없으면 <code>Referer</code>)이 허용 목록과 맞는지 검사. <code>Referer</code>는 <code>Referrer-Policy</code>로 비어 있을 수 있어 <code>Origin</code>이 우선이고, 없으면 거부하는 쪽이 안전합니다.</span></div>
+      <div class="layer"><b>⑤ Fetch Metadata</b><span><code>Sec-Fetch-Site</code>(<code>same-origin</code>/<code>same-site</code>/<code>cross-site</code>/<code>none</code>)로 크로스 사이트 상태 변경 요청을 일괄 차단. 브라우저가 강제로 붙이는 헤더라 위조가 어렵습니다(최신 브라우저 한정).</span></div>
+    </div>
+    <div class="callout red">
+      <strong>XSS가 있으면 CSRF 방어는 전부 무력화됩니다</strong> — 같은 Origin에서 실행되는 스크립트는 토큰을 읽어 헤더에 넣을 수 있습니다(OWASP 명시). 그래서 CSRF 토큰과 함께 XSS(6장)를 반드시 같이 봐야 하고, <code>GET</code>으로 상태를 바꾸지 않으며(<code>logout</code>·주문 취소 포함), 로그아웃처럼 민감한 동작은 사용자 확인을 한 번 더 받습니다.
+    </div>
+    <p class="src">출처: OWASP Cross-Site Request Forgery Prevention Cheat Sheet, MDN Set-Cookie(SameSite), Chromium Blog(2020-02) SameSite Cookie Changes, Chromium SameSite FAQ</p>
+  </div>
+
+  <div class="card">
+    <h2>4. SSRF — 서버가 대신 요청할 때 · 169.254.169.254와 IMDSv2</h2>
+    <p>SSRF(Server-Side Request Forgery)는 사용자가 준 URL을 <strong>서버가 대신 요청</strong>하는 기능(이미지 미리보기, 웹훅 테스트, PDF 렌더링, URL 단축)에서 공격자가 <code>http://169.254.169.254/latest/meta-data/</code> 같은 <strong>내부 주소</strong>를 넣어 서버의 네트워크 권한으로 내부망·클라우드 메타데이터를 읽게 하는 공격입니다. 밖에서 못 붙는 주소에 서버가 대신 붙어 주는 것이니까 <strong>방화벽이 아니라 애플리케이션이 막아야</strong> 합니다.</p>
+
+    <h3>AWS EC2 인스턴스 메타데이터 — IMDSv1 vs IMDSv2</h3>
+    <div class="flow">
+      <b>IMDSv1</b> — 그냥 GET. SSRF로 서버가 대신 불러 주면 그대로 읽힙니다.<br>
+      <code>curl http://169.254.169.254/latest/meta-data/iam/security-credentials/&lt;role&gt;</code><br><br>
+      <b>IMDSv2</b> — 세션 토큰이 있어야 합니다.<br>
+      ① <code>PUT http://169.254.169.254/latest/api/token</code><br>
+      &nbsp;&nbsp;&nbsp;<code>-H "X-aws-ec2-metadata-token-ttl-seconds: 21600"</code> &nbsp;→ 토큰 응답<br>
+      ② <code>GET http://169.254.169.254/latest/meta-data/</code><br>
+      &nbsp;&nbsp;&nbsp;<code>-H "X-aws-ec2-metadata-token: $TOKEN"</code>
+    </div>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>항목</th><th>확인된 값</th><th>뜻</th></tr></thead>
+      <tbody>
+        <tr><td>토큰 TTL</td><td>최소 1초 ~ 최대 <b>21,600초(6시간)</b></td><td><code>PUT</code>의 <code>X-aws-ec2-metadata-token-ttl-seconds</code> 헤더. 토큰은 그 인스턴스 전용이라 다른 곳에서 재사용 불가</td></tr>
+        <tr><td>접근 제어</td><td>기본은 IMDSv1·v2 모두 허용(token 선택). <code>HttpTokens=required</code>로 <b>IMDSv2 전용</b>으로 바꿀 수 있음(없는 토큰은 401)</td><td>SSRF로 단순 GET만 되는 취약점을 token required 하나로 크게 줄입니다</td></tr>
+        <tr><td>Hop limit</td><td>기본 <b>1</b>. AMI에 <code>ImdsSupport: v2.0</code>이면 2. 컨테이너는 1이면 문제가 생겨 <b>2</b>를 권장(1~64)</td><td>PUT 응답이 지나갈 수 있는 네트워크 홉 수. hop limit 1이면 컨테이너/프록시를 거친 요청이 토큰을 받지 못합니다 → 컨테이너에서 IMDSv2를 쓰려면 2</td></tr>
+        <tr><td>주소</td><td>IPv4 <code>169.254.169.254</code>, IPv6 <code>[fd00:ec2::254]</code>(Nitro·IPv6 서브넷)</td><td>링크 로컬(169.254.0.0/16) 대역</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>방어 — URL 검증은 "해석한 IP에 실제로 연결"까지 묶어야</h3>
+    <ul>
+      <li><b>도메인 허용 목록</b>이 먼저입니다. 굳이 자유 URL을 받아야 하면 <code>http</code>/<code>https</code>만 허용하고, DNS를 해석한 결과 <strong>모든 IP</strong>가 공인 대역인지 확인합니다.</li>
+      <li><b>DNS 리바인딩</b>: 검사할 때는 공인 IP(TTL 0)를 주고, 실제 연결 때 다시 해석하면 <code>127.0.0.1</code>·<code>10.x</code>로 바뀌는 공격. 검사한 IP로 <strong>연결을 고정</strong>(resolve → 검증 → 그 IP로 connect)해야 검사와 연결 사이가 벌어지지 않습니다.</li>
+      <li><b>리다이렉트</b>: <code>302 Location: http://169.254.169.254/...</code>로 우회하므로 리다이렉트를 끄거나 <strong>매 홉마다</strong> 같은 검사를 다시 합니다.</li>
+      <li><b>네트워크 이중 방어</b>: 인스턴스에서 IMDSv2 전용(<code>HttpTokens=required</code>), egress 방화벽·프록시 허용 목록, 메타데이터 서비스 비활성화, 별도 서브넷/워커에서 가져오기.</li>
+      <li><b>응답</b>은 크기 제한을 두고 그대로 돌려주지 않으며(블라인드 SSRF라도 시간 차이·오류로 정보가 샙니다), 내부 전용 주소 차단 목록은 아래 대역을 전부 덮어야 합니다.</li>
+    </ul>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>막아야 하는 대역(RFC 예약)</th><th>예</th></tr></thead>
+      <tbody>
+        <tr><td>사설 IPv4</td><td><code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code></td></tr>
+        <tr><td>루프백·링크 로컬</td><td><code>127.0.0.0/8</code>, <code>169.254.0.0/16</code> (메타데이터 포함), <code>0.0.0.0/8</code></td></tr>
+        <tr><td>기타 특수 대역</td><td><code>100.64.0.0/10</code>(CGNAT), <code>198.18.0.0/15</code>, IPv4-mapped IPv6 <code>::ffff:127.0.0.1</code> 같은 우회 표기</td></tr>
+        <tr><td>IPv6</td><td><code>::1</code>, <code>fc00::/7</code>(ULA), <code>fe80::/10</code>(링크 로컬)</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="callout red">
+      <strong>문자열 검사만으로는 부족합니다</strong> — <code>http://127.0.0.1</code>을 막아도 <code>http://2130706433/</code>(10진수 IP), <code>http://0x7f.1/</code>, <code>http://[::ffff:127.0.0.1]/</code>, <code>localtest.me</code> 같은 도메인으로 우회됩니다. 그래서 <b>정규화된 IP 기준</b>으로 검증하고, 검증한 IP로 연결합니다.
+    </div>
+    <p class="src">출처: AWS EC2 User Guide — Use the Instance Metadata Service / Configure the Instance Metadata Service options / Configure instance metadata options for new instances / How IMDSv2 works</p>
+  </div>
+
+  <div class="card">
+    <h2>5. SQL Injection — 문자열 결합 vs 바인딩, 바인딩 못 하는 자리</h2>
+    <p>SQL 인젝션은 입력이 <strong>SQL 문법의 일부로</strong> 파싱될 때 생깁니다. <code>"SELECT * FROM users WHERE email = '" + email + "'"</code>에 <code>' OR '1'='1' --</code>를 넣으면 조건이 참이 되어 전체 행이 나옵니다. 방어는 필터링이 아니라 <strong>Prepared Statement(바인딩 파라미터)</strong>입니다 — SQL 텍스트를 먼저 파싱해 계획을 만들고, 값은 나중에 <code>?</code> 자리에 데이터로만 넣습니다. 값이 아무리 기댓값을 벗어나도 <strong>문법으로 해석되지 않습니다</strong>.</p>
+    <div class="two">
+      <div class="bad">
+        <b>취약 — 문자열 결합</b>
+        <code>String sql = "SELECT * FROM orders WHERE status = '" + status + "'";</code><br>
+        <code>jdbcTemplate.query(sql, ...)</code><br>
+        <code>status = "PAID' OR '1'='1"</code> → 조건이 전체 참
+      </div>
+      <div class="good">
+        <b>안전 — 바인딩</b>
+        <code>String sql = "SELECT * FROM orders WHERE status = ?";</code><br>
+        <code>jdbcTemplate.query(sql, rs -&gt; ..., status)</code><br>
+        <code>status</code>는 값으로만 전달
+      </div>
+    </div>
+    <ul>
+      <li><b>프레임워크별 표기</b>: JDBC <code>PreparedStatement</code>의 <code>?</code>, JPA <code>@Query</code>의 <code>:name</code>, JdbcTemplate의 <code>?</code>는 바인딩입니다. <b>MyBatis는 <code>#{}</code>가 바인딩이고 <code>${}</code>는 문자열 치환</b>이라 <code>${}</code>에 사용자 입력을 넣으면 결합과 같습니다(정렬·컬럼명 외에는 쓰지 않습니다).</li>
+      <li><b>바인딩할 수 없는 자리</b>: <code>ORDER BY</code>의 컬럼·방향, 테이블명·컬럼명 같은 <strong>식별자</strong>, 일부 <code>LIMIT</code>/키워드 자리는 <code>?</code>로 넘길 수 없습니다(값이 아니라 문법 구조라서). 이 자리는 입력을 그대로 넣지 말고 <strong>허용 목록(allowlist)으로 매핑</strong>합니다 — <code>sort=name → "name"</code>, <code>sort=created → "created_at"</code>, 목록에 없으면 기본값.</li>
+      <li><b><code>IN</code> 절</b>은 값 개수만큼 <code>?</code>를 만들어(<code>?, ?, ?</code>) 바인딩합니다. 문자열로 이어 붙이면 같은 구멍이 됩니다.</li>
+      <li><b>2차 인젝션</b>: 저장할 때는 안전했는데 다른 쿼리에서 문자열을 다시 이어 붙여 쓰면 그때 터집니다. 최소 권한 DB 계정·오류 메시지 비노출·입력 검증은 보조 수단이고, WAF는 우회 대상이라 대체가 아닙니다.</li>
+    </ul>
+    <pre><code>// 정렬 파라미터 — 바인딩 대신 허용 목록 매핑
+Map&lt;String, String&gt; SORTS = Map.of(
+    "latest", "created_at DESC",
+    "price",  "price ASC",
+    "name",   "name ASC");
+
+String orderBy = SORTS.getOrDefault(sort, "created_at DESC");
+String sql = "SELECT id, name, price FROM products ORDER BY " + orderBy + " LIMIT ? OFFSET ?";
+jdbcTemplate.query(sql, ..., limit, offset);</code></pre>
+    <p class="src">출처: OWASP SQL Injection Prevention Cheat Sheet, JDBC PreparedStatement 명세, MyBatis 문서(<code>#{}</code> vs <code>${}</code>)</p>
+  </div>
+
+  <div class="card">
+    <h2>6. XSS — 출력 컨텍스트별 이스케이프와 CSP</h2>
+    <p>XSS는 공격자가 넣은 스크립트가 <strong>우리 사이트의 Origin 안에서</strong> 실행되는 것입니다. 실행되면 그 Origin이 할 수 있는 모든 것(쿠키 읽기·<code>localStorage</code>·사용자 대신 요청)을 할 수 있고, CSRF 방어도 함께 무너집니다. 세 가지 유형으로 나눠 봅니다.</p>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>유형</th><th>경로</th><th>예</th></tr></thead>
+      <tbody>
+        <tr><td><b>Stored</b></td><td>공격자 입력이 DB에 저장되고 다른 사용자 화면에 출력</td><td>리뷰에 <code>&lt;img src=x onerror=...&gt;</code>를 저장 → 모두에게 실행</td></tr>
+        <tr><td><b>Reflected</b></td><td>요청 값이 응답 HTML에 그대로 반사</td><td><code>/search?q=&lt;script&gt;...</code> 링크를 크게 보내 클릭 유도</td></tr>
+        <tr><td><b>DOM-based</b></td><td>서버를 거치지 않고 클라이언트 JS가 위험한 sink에 쓰기</td><td><code>el.innerHTML = location.hash.slice(1)</code>, <code>eval</code>, <code>document.write</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul>
+      <li><b>출력 컨텍스트별로 다르게 이스케이프</b>: HTML 본문(<code>&lt;</code>·<code>&gt;</code>·<code>&amp;</code>·<code>"</code>·<code>'</code>), HTML 속성, <code>&lt;script&gt;</code> 안 JS 문자열, URL(<code>javascript:</code> 스킴 차단 포함), CSS — 자리마다 규칙이 다릅니다. 블랙리스트로 <code>&lt;script&gt;</code>만 지우는 방식은 속성 이벤트·<code>javascript:</code>로 쉽게 우회됩니다. HTML을 꼭 허용해야 하면 DOMPurify 같은 검증된 sanitizer를 씁니다.</li>
+      <li><b>DOM sink를 바꿉니다</b>: <code>innerHTML</code>·<code>insertAdjacentHTML</code>·<code>document.write</code> 대신 <code>textContent</code>·<code>createElement</code>. React는 JSX에 넣은 값을 <strong>기본으로 이스케이프</strong>하지만 <code>dangerouslySetInnerHTML</code>은 그 보호를 끕니다.</li>
+      <li><b>CSP(Content-Security-Policy)</b>: 실행할 수 있는 출처를 브라우저에 알려 주는 헤더. <code>default-src 'self'</code>로 기본을 자기 Origin으로 묶고, 인라인 스크립트는 <strong>nonce</strong>(응답마다 새로 만드는 추측 불가 랜덤 값) 또는 <strong>hash</strong>로만 허용합니다. <code>script-src 'self' 'nonce-&lt;random&gt;' 'strict-dynamic'</code>처럼 씁니다. XSS를 없애는 도구가 아니라 <em>주입되더라도 실행을 어렵게 하는</em> 마지막 겹입니다.</li>
+      <li><b>쿠키 플래그</b>: <code>HttpOnly</code>(<code>document.cookie</code>로 못 읽음 — 단 <code>fetch</code>에는 자동 전송됨), <code>Secure</code>(HTTPS에서만), <code>SameSite=Lax</code>. <code>__Host-</code> 접두사는 Secure + Path=/ + Domain 없음을 강제합니다.</li>
+    </ul>
+    <pre><code>Content-Security-Policy: default-src 'self'; script-src 'nonce-r4Nd0mPerResponse' 'strict-dynamic';
+  object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+
+Set-Cookie: SESSION=...; HttpOnly; Secure; SameSite=Lax; Path=/</code></pre>
+    <p class="src">출처: MDN Cross-site scripting (XSS), MDN Content Security Policy (CSP), MDN Set-Cookie(HttpOnly·Secure·SameSite·접두사), OWASP XSS Prevention Cheat Sheet, React 문서(dangerouslySetInnerHTML)</p>
+  </div>
+
+  <div class="card">
+    <h2>7. 비밀번호 해싱 — SHA-256 ✗, Argon2id / bcrypt, 그리고 72바이트 함정</h2>
+    <p>비밀번호는 복호화가 필요 없으니 <strong>단방향 해시</strong>로 저장합니다. 문제는 <strong>빠른 해시가 비밀번호 저장에는 독</strong>이라는 점입니다. SHA-256은 GPU에서 초당 <strong>수십억 번</strong> 계산됩니다 — hashcat 벤치마크 기준 RTX 4090 한 장이 SHA2-256을 약 <span class="num">18.9~21.4 GH/s</span>(약 189억~214억 해시/초) 냅니다. 영문 소문자+숫자 8자(36⁸ ≈ 2.8조)면 GPU 한 장으로 <strong>2~3분</strong>에 전부 훑습니다. 게다가 솔트가 없으면 여러 사용자 해시를 한 번에 대조합니다.</p>
+
+    <h3>솔트·페퍼, 그리고 "느린" 해시</h3>
+    <ul>
+      <li><b>솔트(salt)</b>: 사용자마다 다른 랜덤 값. 같은 비밀번호도 다른 해시가 되고 레인보우 테이블이 무력화됩니다. 현대 라이브러리는 솔트를 자동 생성해 해시 문자열에 함께 저장합니다.</li>
+      <li><b>페퍼(pepper)</b>: DB 밖(시크릿 볼트·HSM)에 두는 공용 비밀 값. DB가 통째로 유출돼도 바로 크래킹되지 않는 추가 겹 — 단독으로는 보안 특성이 늘지 않고, 바꾸면 전원 비밀번호 재설정이 필요합니다.</li>
+      <li><b>작업 인자(work factor)</b>: 해시 하나가 걸리는 시간을 조절해 공격자의 시도 속도를 늦춥니다. OWASP 기준 <strong>해시 하나가 1초 미만</strong>이 되도록 서버에서 측정해 고르고, 하드웨어가 좋아지면 인자를 올려 <strong>로그인 성공 시점에 재해시</strong>합니다.</li>
+    </ul>
+
+    <div class="scroll">
+    <table>
+      <thead><tr><th>알고리즘</th><th>OWASP 권장(확인값)</th><th>메모</th></tr></thead>
+      <tbody>
+        <tr><td><b>Argon2id</b> <span class="ok">1순위</span></td><td>최소 설정 중 하나 — <b>m=19,456 KiB(19 MiB), t=2, p=1</b><br>동급: m=47,104(46 MiB) t=1 p=1 · m=12,288(12 MiB) t=3 p=1 · m=9,216(9 MiB) t=4 p=1 · m=7,168(7 MiB) t=5 p=1 (모두 p=1, Argon2i 금지)</td><td>메모리와 연산을 함께 쓰는 메모리 하드 해시. 다섯 설정은 방어 수준이 같고 CPU/RAM 배분만 다릅니다. 메모리 사용 때문에 동시 로그인 폭주(DoS)를 로그인 레이트 리밋으로 막아야 합니다</td></tr>
+        <tr><td><b>scrypt</b></td><td>N=2¹⁷(128 MiB), r=8, p=1 (동급: 2¹⁶·p=2, 2¹⁵·p=3 …)</td><td>Argon2id를 못 쓸 때</td></tr>
+        <tr><td><b>bcrypt</b> <span class="warn">레거시</span></td><td>work factor(cost) <b>10 이상</b>, 입력 <b>최대 72바이트</b></td><td>Argon2·scrypt가 없는 기존 시스템용. 새 시스템엔 Argon2id 우선</td></tr>
+        <tr><td><b>PBKDF2</b></td><td>HMAC-SHA-256 <b>600,000회</b> (SHA-512 220,000회, SHA-1 1,400,000회는 레거시)</td><td>FIPS-140 검증이 필요할 때</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3>bcrypt 72바이트 절단 함정 — 한글 24자</h3>
+    <div class="callout red">
+      bcrypt는 <strong>대부분 구현이 입력을 72바이트에서 자릅니다</strong>. UTF-8 한글은 글자당 3바이트라 <strong>24글자(72바이트)를 넘으면 뒷부분이 잘려</strong> 24글자 이후가 다른 두 비밀번호가 같은 해시로 통과합니다. OWASP는 입력 최대 길이를 <strong>72바이트 이하</strong>로 제한하라고 명시합니다. <code>"a"×72 + "X"</code>와 <code>"a"×72 + "Y"</code>가 같습니다.
+    </div>
+    <ul>
+      <li><b>미리 해시(pre-hash)해서 넣을 때의 함정</b>: SHA-256 등 빠른 해시 결과를 그대로 bcrypt에 넣으면 원본 bcrypt가 <strong>null 바이트에서 문자열을 끊는</strong> 특성 때문에 해시가 비는 경우가 있고, <code>bcrypt(base64(H(password)))</code>는 다른 곳에서 같은 H의 해시가 유출되면 그 해시로 바로 대조하는 <em>password shucking</em>에 걸립니다. 꼭 필요한 조합은 <code>bcrypt(base64(hmac-sha384(password, pepper)), salt, cost)</code> 형태로.</li>
+      <li><b>저장 형식</b>: 알고리즘·파라미터·솔트·해시를 한 문자열에 담습니다(예: PHC 형식 <code>$argon2id$v=19$m=19456,t=2,p=1$&lt;salt&gt;$&lt;hash&gt;</code>). 그래서 파라미터를 올린 뒤에는 로그인 성공 시 새 파라미터로 투명하게 재해시할 수 있습니다.</li>
+    </ul>
+    <p class="src">출처: OWASP Password Storage Cheat Sheet, RFC 9106(Argon2), hashcat 8.1.0 RTX 4090 벤치마크(OnlineHashCrack·Hashcat v8.0.0 gist·cyclone-github 벤치마크)</p>
+  </div>
+
+  <div class="card">
+    <h2>8. 기본값·수치 치트시트</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>주제</th><th>항목</th><th>기본값 / 확인값</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="4">CORS</td><td>Simple request 메서드</td><td><code>GET</code> · <code>HEAD</code> · <code>POST</code></td></tr>
+        <tr><td>Simple Content-Type 3종</td><td><code>application/x-www-form-urlencoded</code>, <code>multipart/form-data</code>, <code>text/plain</code></td></tr>
+        <tr><td><code>Access-Control-Max-Age</code></td><td>기본 <b>5초</b> · Chrome(76+) 상한 <b>7,200초</b> · Firefox 상한 <b>86,400초</b> · Chrome 76 이전 600초</td></tr>
+        <tr><td><code>ACAO: *</code> + <code>ACAC: true</code></td><td><b>불가</b> — 자격증명 요청(<code>credentials: include</code>)은 Origin을 정확히 반사 + <code>Vary: Origin</code></td></tr>
+        <tr><td rowspan="3">CSRF</td><td><code>SameSite</code> 미지정</td><td><b>Lax</b> (Chrome 80, 2020-02 <code>Lax</code> 기본 시작) · <code>Lax+POST</code> 2분 예외</td></tr>
+        <tr><td><code>SameSite=None</code></td><td><code>Secure</code> 필수</td></tr>
+        <tr><td>방어 패턴</td><td>Synchronizer Token · Double Submit(서명) · Origin/Referer · Fetch Metadata(<code>Sec-Fetch-Site</code>)</td></tr>
+        <tr><td rowspan="3">SSRF</td><td>AWS IMDS</td><td><code>169.254.169.254</code> (IPv6 <code>fd00:ec2::254</code>)</td></tr>
+        <tr><td>IMDSv2 토큰</td><td><code>PUT /latest/api/token</code> · <code>X-aws-ec2-metadata-token-ttl-seconds</code> 최대 <b>21,600초(6시간)</b> · GET에 <code>X-aws-ec2-metadata-token</code></td></tr>
+        <tr><td>Hop limit / 기본 버전</td><td>기본 <b>1</b> (AMI <code>ImdsSupport v2.0</code>이면 2, 컨테이너 2) · 기본은 IMDSv1·v2 모두 허용 → <code>HttpTokens=required</code></td></tr>
+        <tr><td rowspan="2">SQLi / XSS</td><td>바인딩 불가 자리</td><td><code>ORDER BY</code>·테이블명·컬럼명 → <b>허용 목록 매핑</b> (MyBatis <code>#{}</code> O / <code>${}</code> X)</td></tr>
+        <tr><td>CSP·쿠키</td><td><code>default-src 'self'</code> · <code>script-src 'nonce-…'</code>(또는 hash) · <code>HttpOnly; Secure; SameSite=Lax</code></td></tr>
+        <tr><td rowspan="4">비밀번호 해싱</td><td>Argon2id 최소</td><td><b>m=19 MiB(19,456 KiB), t=2, p=1</b> (동급 46MiB·t=1 · 12MiB·t=3 · 9MiB·t=4 · 7MiB·t=5)</td></tr>
+        <tr><td>bcrypt</td><td>cost <b>10 이상</b> · 입력 <b>72바이트</b> 절단 (한글 24자)</td></tr>
+        <tr><td>scrypt / PBKDF2</td><td>N=2¹⁷, r=8, p=1 / HMAC-SHA-256 <b>600,000회</b></td></tr>
+        <tr><td>튜닝 기준</td><td>해시 하나 <b>1초 미만</b>, 로그인 성공 시 재해시</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>9. 면접 예상 질문과 답변 뼈대</h2>
+
+    <details>
+      <summary>Q1. 프론트가 다른 도메인에서 API를 호출합니다. <code>Access-Control-Allow-Origin: *</code>에 <code>Allow-Credentials: true</code>를 주면 왜 브라우저가 막나요? 어떻게 설정하시겠습니까? 그리고 SameSite=Lax가 막는 CSRF와, GET 요청·XSS가 있으면 뚫리는 이유까지 설명해 보세요.</summary>
+      <p><b>답변 뼈대 (30초 → 2분)</b></p>
+      <ul>
+        <li><b>CORS의 위치</b>: CORS는 브라우저가 스크립트의 크로스 Origin 응답 읽기를 제한하는 장치다. Origin은 스킴+호스트+포트. <code>application/json</code>이나 커스텀 헤더(<code>X-CSRF-Token</code>), <code>PUT</code>/<code>DELETE</code>는 preflight(<code>OPTIONS</code>)를 타고, <code>GET</code>/<code>HEAD</code>/<code>POST</code> + safelisted 헤더 + Content-Type 3종만 simple request로 바로 나간다. preflight 결과는 <code>Access-Control-Max-Age</code>로 캐시되는데 기본 5초, Chrome은 7200초 상한, Firefox는 86400초 상한이다.</li>
+        <li><b>왜 막나</b>: 자격증명을 포함(<code>credentials: "include"</code>·<code>withCredentials</code>)하면 응답에 <code>Access-Control-Allow-Credentials: true</code>가 있어야 하고, 이때 <code>Access-Control-Allow-Origin: *</code>는 허용되지 않는다(와일드카드로 아무 사이트나 쿠키를 실은 응답을 읽게 두지 않기 위해). 허용 목록에서 요청 Origin을 그대로 반사하고, 응답이 Origin마다 달라지니 <code>Vary: Origin</code>을 붙인다. Origin 헤더는 위조 가능하므로 인가는 세션·토큰으로 따로 한다.</li>
+        <li><b>CSRF와 SameSite</b>: 쿠키는 대상 사이트로 가는 요청에 브라우저가 자동으로 붙인다. <code>SameSite</code> 미지정 쿠키는 Chrome 80부터 기본 <code>Lax</code>라 크로스 사이트 POST·fetch·iframe에는 안 실다. 하지만 <code>Lax</code>는 <b>최상위 탐색의 safe 메서드(GET)</b>에는 쿠키를 붙이므로, <code>GET /logout</code>·<code>GET /order/cancel</code>처럼 GET으로 상태를 바꾸면 그대로 뚫린다(게다가 2분 이내 신규 쿠키는 최상위 POST에도 붙는 Lax+POST 예외가 있다). 그래서 상태 변경은 POST/PUT/DELETE로만 하고, <b>Synchronizer Token</b>(세션에 저장, hidden 필드·커스텀 헤더로 받아 비교)·서명된 <b>Double Submit</b>·<code>Origin</code>/<code>Referer</code> 검증·<code>Sec-Fetch-Site</code>를 하나 이상 더 얹는다. 쿠키는 <code>HttpOnly; Secure; SameSite=Lax</code>를 명시한다.</li>
+        <li><b>XSS가 있으면 끝</b>: 같은 Origin에서 도는 스크립트는 CSRF 토큰을 읽어 헤더에 넣을 수 있다. 그래서 출력 컨텍스트별 이스케이프(React JSX 기본 이스케이프, <code>dangerouslySetInnerHTML</code> 금지, <code>innerHTML</code> 대신 <code>textContent</code>)와 CSP(<code>default-src 'self'</code>, <code>script-src 'nonce-…'</code>), <code>HttpOnly</code>로 XSS·CSRF를 함께 막는다.</li>
+      </ul>
+    </details>
+
+    <details>
+      <summary>Q2. 사용자가 입력한 이미지 URL을 서버가 대신 받아 썸네일을 만드는 기능이 있습니다. SSRF가 왜 위험하고 169.254.169.254는 무엇이며 IMDSv2가 무엇을 막나요? 그리고 같은 입력이 검색·리뷰·회원가입으로 흘러갈 때 SQLi·XSS·비밀번호 저장을 각각 어디서 막겠습니까?</summary>
+      <p><b>답변 뼈대</b></p>
+      <ul>
+        <li><b>SSRF 흐름</b>: 서버가 공격자 URL을 대신 요청하니, 외부에서 못 닿는 내부 주소에 서버 권한으로 닿는다. AWS EC2는 <code>http://169.254.169.254/latest/meta-data/</code>에서 인스턴스 메타데이터(=IAM 역할 자격증명 포함)를 주고, IMDSv1은 토큰 없이 GET 한 번이면 읽힌다. IMDSv2는 <code>PUT /latest/api/token</code>에 <code>X-aws-ec2-metadata-token-ttl-seconds</code>(최대 21,600초)를 보내 세션 토큰을 받아야 하고, 이후 GET에 <code>X-aws-ec2-metadata-token</code>을 붙여야 한다. 토큰은 그 인스턴스 전용이고, hop limit 기본 1(컨테이너는 2)이라 홉을 거친 SSRF 요청은 토큰을 못 받는다. <code>HttpTokens=required</code>로 IMDSv2만 허용한다.</li>
+        <li><b>SSRF 방어</b>: 자유 URL이면 스킴을 http/https로 제한하고, DNS를 해석한 <b>모든 IP</b>가 공인 대역인지 검사(<code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>, <code>127.0.0.0/8</code>, <code>169.254.0.0/16</code>, <code>100.64.0.0/10</code>, <code>::1</code>, <code>fc00::/7</code>, <code>fe80::/10</code>, IPv4-mapped IPv6까지)하고 <b>검사한 IP로 연결을 고정</b>해 DNS 리바인딩을 막는다. 리다이렉트는 끄거나 홉마다 재검증, <code>127.0.0.1</code>·10진수 IP 같은 우회 표기를 정규화된 IP로 잡는다. 네트워크 측 egress 허용 목록·IMDSv2 전용으로 이중 방어한다.</li>
+        <li><b>SQLi</b>: 검색 조건은 문자열 결합 대신 <code>PreparedStatement</code>의 <code>?</code>·JPA <code>:param</code>·MyBatis <code>#{}</code>로 바인딩한다. 정렬(<code>ORDER BY</code>)·테이블/컬럼명은 바인딩할 수 없으니 <b>허용 목록으로 매핑</b>한다(입력을 그대로 넣지 않는다). <code>IN</code> 절은 값 수만큼 <code>?</code>를 만든다.</li>
+        <li><b>XSS</b>: 리뷰 출력은 저장할 때가 아니라 <b>출력 컨텍스트</b>에서 이스케이프한다(HTML 본문·속성·JS·URL 각각). React JSX는 기본 이스케이프, <code>dangerouslySetInnerHTML</code>·<code>innerHTML</code>은 피하고 필요하면 DOMPurify. CSP <code>default-src 'self'</code> + <code>script-src 'nonce-…'</code>와 <code>HttpOnly; Secure; SameSite=Lax</code> 쿠키로 피해를 줄인다.</li>
+        <li><b>비밀번호</b>: SHA-256은 GPU에서 초당 189억 회(RTX 4090)라 부적합 — <b>Argon2id</b>(최소 19 MiB·t=2·p=1, 또는 46 MiB·t=1)를 자동 솔트와 함께 쓴다. 기존 bcrypt는 cost 10 이상으로 두되 <b>72바이트 절단</b>을 기억한다(한글 24자 초과 금지, 입력 최대 길이를 72바이트 이하로 제한). 인자를 올린 뒤 로그인 성공 시 재해시하고, 해시 하나는 1초 미만이 되게 튜닝하며 로그인 레이트 리밋으로 Argon2 메모리 폭주를 막는다.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="card review">
+    <h2>10. 어제 복습 한 줄</h2>
+    <p><b>01/01 (50일차) — PostgreSQL 커넥션 풀러와 PgBouncer:</b> PostgreSQL은 연결마다 backend 프로세스를 fork하는 process per user 모델이라 <code>max_connections</code> 기본 100에서 <code>superuser_reserved_connections</code> 3을 뺀 <b>97개</b>가 일반 역할 한도였고, 앱 대수 × HikariCP <code>maximumPoolSize</code>(기본 10)가 그대로 서버 연결이 됩니다. PgBouncer(:6432, <code>pool_mode</code> 기본 <b>session</b>, <code>default_pool_size</code> 20, <code>max_client_conn</code> 100, <code>query_wait_timeout</code> 120초)가 클라이언트 연결과 서버 연결을 분리하고, transaction 모드에서는 SET·LISTEN·WITH HOLD 커서 같은 세션 기능이 깨지며 pgJDBC <code>prepareThreshold</code> 5가 만든 서버 준비문은 <code>max_prepared_statements</code>(1.24+ 기본 200) 또는 <code>prepareThreshold=0</code>으로 해결했습니다.</p>
+    <div class="callout green">
+      <b>확인 질문:</b> PgBouncer를 <code>pool_mode=transaction</code>으로 바꿨을 때 <b>세션에 묶인 기능이 깨지는 대신 대안으로 쓰는 것</b>(<code>SET LOCAL</code>, <code>pg_advisory_xact_lock</code> 등) 두 가지와, pgJDBC <code>prepareThreshold</code> 기본 5가 만드는 오류의 해법 두 가지를 말해 보세요.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>11. 출처</h2>
+    <p class="src">MDN Web Docs — Cross-Origin Resource Sharing(Simple request 조건·메서드·safelisted 헤더·Content-Type 3종·preflight), Access-Control-Max-Age(기본 5초·Firefox 상한 86400·Chromium v76부터 7200·이전 600), Access-Control-Allow-Credentials(true만 유효·preflight에 자격증명 없음), Access-Control-Allow-Origin, Set-Cookie(HttpOnly·Secure·SameSite Lax/Strict/None·Lax는 최상위 탐색의 safe 메서드만·2분 Lax+POST·None은 Secure 필수·<code>__Host-</code>/<code>__Secure-</code> 접두사), Cross-site scripting(XSS), Content Security Policy(CSP), React <code>dangerouslySetInnerHTML</code> 문서; WHATWG Fetch Standard(CORS protocol·credentials에서 <code>*</code> 불가); Chromium Blog 2020-02-03 "SameSite Cookie Changes in February 2020"(Chrome 80, <code>SameSite</code> 미지정 → Lax, Lax+POST 2분 완화), Chromium SameSite FAQ; OWASP Cheat Sheet Series — Cross-Site Request Forgery Prevention(Synchronizer Token·Double Submit·Origin/Referer·Fetch Metadata·GET 상태 변경 금지·XSS가 CSRF 방어를 무력화), Password Storage Cheat Sheet(Argon2id 최소 m=47104·t=1·p=1 / m=19456·t=2·p=1 / m=12288·t=3·p=1 / m=9216·t=4·p=1 / m=7168·t=5·p=1, scrypt N=2^17·r=8·p=1, bcrypt work factor 10 이상·입력 최대 72바이트·pre-hash의 null 바이트와 shucking·base64(hmac-sha384(password, pepper)), PBKDF2-HMAC-SHA256 600,000회·SHA-512 220,000회, 해시 하나 1초 미만·로그인 시 재해시·페퍼·솔트), SQL Injection Prevention Cheat Sheet, XSS Prevention Cheat Sheet; AWS EC2 User Guide — Use the Instance Metadata Service(IMDSv2: <code>PUT /latest/api/token</code>·<code>X-aws-ec2-metadata-token-ttl-seconds</code> 최대 21,600초·<code>X-aws-ec2-metadata-token</code>·토큰은 인스턴스 전용·기본은 IMDSv1/v2 모두 허용), Configure the Instance Metadata Service options(hop limit 1~64·기본 1·AMI ImdsSupport v2.0이면 2·컨테이너는 1이면 문제), Configure instance metadata options for new instances(계정 기본 IMDSv2 시 hop limit 2), IPv6 엔드포인트 <code>fd00:ec2::254</code>; hashcat 8.1.0·8.0.0 RTX 4090 벤치마크(SHA2-256 18,924.7 MH/s·19,400.6 MH/s·21,361.2 MH/s), RFC 9106(Argon2); MyBatis 문서(<code>#{}</code> 바인딩·<code>${}</code> 치환). 코드 조각과 예시 계산(36⁸ ≈ 2.8조 / 약 189억 해시/초 ≈ 2~3분, 한글 3바이트 × 24자 = 72바이트, 19MiB × 동시 로그인)은 설명용입니다.</p>
+  </div>
+</div>
+</body>
+</html>

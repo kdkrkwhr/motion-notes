@@ -1,0 +1,1387 @@
+{
+  "id": "backend-web-security-basics",
+  "title": "웹 보안 6경계 — CORS·CSRF·SSRF·SQLi·XSS·비밀번호 해싱",
+  "subtitle": "SameSite=Lax · ACAO *와 쿠키 · IMDSv2 hop 1 · ? 바인딩 · CSP nonce · Argon2id 19MiB",
+  "summary": "한 쇼핑몰 API의 요청이 브라우저에서 DB·화면·비밀번호 저장소까지 지나며 어디서 뚫리고 어디서 막는지 아홉 장면으로 따라간다. CORS preflight와 Access-Control-Max-Age(기본 5초, Chrome 7200초 상한)와 자격증명에 *를 못 쓰는 이유, SameSite 기본 Lax가 최상위 GET은 막지 못해 CSRF 토큰이 여전히 필요한 이유, 서버가 대신 URL을 받을 때 169.254.169.254와 IMDSv2(hop limit 1)가 막는 것, PreparedStatement가 막는 자리와 ORDER BY처럼 바인딩할 수 없는 자리, XSS 출력 컨텍스트·CSP nonce·HttpOnly, 그리고 SHA-256 대신 Argon2id(19MiB·t=2·p=1)와 bcrypt 72바이트 절단(한글 24자)까지 숫자로 확인한 값만 담았다. 수치는 MDN·WHATWG Fetch, Chromium SameSite 문서, OWASP Cheat Sheet, AWS EC2 IMDS 문서, hashcat RTX 4090 벤치마크로 확인한 값이다.",
+  "level": "advanced",
+  "minutes": 13,
+  "tags": [
+    "security",
+    "cors",
+    "csrf",
+    "ssrf",
+    "sqli",
+    "xss",
+    "password-hashing",
+    "argon2id",
+    "bcrypt",
+    "csp"
+  ],
+  "stage": {
+    "width": 1400,
+    "height": 760,
+    "nodes": [
+      {
+        "id": "browser",
+        "label": "브라우저",
+        "sub": "fetch · form",
+        "icon": "user",
+        "x": 30,
+        "y": 40
+      },
+      {
+        "id": "cors",
+        "label": "CORS preflight",
+        "sub": "OPTIONS · 기본 5초",
+        "icon": "shield",
+        "x": 250,
+        "y": 40
+      },
+      {
+        "id": "acao",
+        "label": "ACAO * + 쿠키",
+        "sub": "브라우저가 차단",
+        "icon": "bell",
+        "x": 470,
+        "y": 40
+      },
+      {
+        "id": "samesite",
+        "label": "SameSite=Lax",
+        "sub": "기본값 · 최상위 GET",
+        "icon": "lock",
+        "x": 690,
+        "y": 40
+      },
+      {
+        "id": "csrf",
+        "label": "CSRF 토큰",
+        "sub": "Synchronizer·Double Submit",
+        "icon": "lock",
+        "x": 910,
+        "y": 40
+      },
+      {
+        "id": "apiserver",
+        "label": "API 서버",
+        "sub": "Spring Boot",
+        "icon": "server",
+        "x": 1130,
+        "y": 40
+      },
+      {
+        "id": "ssrf",
+        "label": "URL 가져오기",
+        "sub": "서버가 대신 요청",
+        "icon": "refresh",
+        "x": 30,
+        "y": 230
+      },
+      {
+        "id": "meta",
+        "label": "169.254.169.254",
+        "sub": "IMDSv2 · PUT 토큰",
+        "icon": "cloud",
+        "x": 250,
+        "y": 230
+      },
+      {
+        "id": "allowlist",
+        "label": "IP 검증·고정",
+        "sub": "DNS 리바인딩 · hop 1",
+        "icon": "shield",
+        "x": 470,
+        "y": 230
+      },
+      {
+        "id": "db",
+        "label": "DB",
+        "sub": "PostgreSQL",
+        "icon": "database",
+        "x": 690,
+        "y": 230
+      },
+      {
+        "id": "sqli",
+        "label": "SQLi",
+        "sub": "문자열 결합",
+        "icon": "table",
+        "x": 910,
+        "y": 230
+      },
+      {
+        "id": "prepared",
+        "label": "PreparedStatement",
+        "sub": "? 바인딩 · ORDER BY 허용목록",
+        "icon": "tray",
+        "x": 1130,
+        "y": 230
+      },
+      {
+        "id": "view",
+        "label": "화면 렌더링",
+        "sub": "innerHTML · JSX",
+        "icon": "globe",
+        "x": 30,
+        "y": 420
+      },
+      {
+        "id": "xss",
+        "label": "XSS",
+        "sub": "Stored·Reflected·DOM",
+        "icon": "chip",
+        "x": 250,
+        "y": 420
+      },
+      {
+        "id": "csp",
+        "label": "CSP",
+        "sub": "default-src 'self' · nonce",
+        "icon": "shield",
+        "x": 470,
+        "y": 420
+      },
+      {
+        "id": "cookieflags",
+        "label": "쿠키 플래그",
+        "sub": "HttpOnly·Secure·SameSite",
+        "icon": "lock",
+        "x": 690,
+        "y": 420
+      },
+      {
+        "id": "pw",
+        "label": "비밀번호 저장",
+        "sub": "SHA-256 ✗ · 솔트",
+        "icon": "chip",
+        "x": 910,
+        "y": 420
+      },
+      {
+        "id": "argon",
+        "label": "Argon2id",
+        "sub": "19MiB · t=2 · p=1",
+        "icon": "lock",
+        "x": 1130,
+        "y": 420
+      },
+      {
+        "id": "bcrypt",
+        "label": "bcrypt",
+        "sub": "cost 10+ · 72바이트 절단",
+        "icon": "bell",
+        "x": 30,
+        "y": 610
+      },
+      {
+        "id": "pbkdf2",
+        "label": "PBKDF2",
+        "sub": "FIPS · 600,000회",
+        "icon": "tray",
+        "x": 250,
+        "y": 610
+      },
+      {
+        "id": "done",
+        "label": "방어선 완성",
+        "sub": "경계마다 한 겹",
+        "icon": "shield",
+        "x": 470,
+        "y": 610
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-browser-cors",
+        "from": "browser",
+        "to": "cors",
+        "label": "cross-origin",
+        "kind": "sync"
+      },
+      {
+        "id": "e-cors-acao",
+        "from": "cors",
+        "to": "acao",
+        "label": "자격증명",
+        "kind": "sync"
+      },
+      {
+        "id": "e-acao-samesite",
+        "from": "acao",
+        "to": "samesite",
+        "label": "쿠키 조건",
+        "kind": "data"
+      },
+      {
+        "id": "e-samesite-csrf",
+        "from": "samesite",
+        "to": "csrf",
+        "label": "함께 방어",
+        "kind": "sync"
+      },
+      {
+        "id": "e-csrf-api",
+        "from": "csrf",
+        "to": "apiserver",
+        "label": "토큰 검증",
+        "kind": "sync"
+      },
+      {
+        "id": "e-browser-api",
+        "from": "browser",
+        "to": "apiserver",
+        "label": "요청",
+        "kind": "sync"
+      },
+      {
+        "id": "e-api-ssrf",
+        "from": "apiserver",
+        "to": "ssrf",
+        "label": "URL 대리 요청",
+        "kind": "data"
+      },
+      {
+        "id": "e-ssrf-meta",
+        "from": "ssrf",
+        "to": "meta",
+        "label": "169.254.169.254",
+        "kind": "error"
+      },
+      {
+        "id": "e-ssrf-allowlist",
+        "from": "ssrf",
+        "to": "allowlist",
+        "label": "검증",
+        "kind": "sync"
+      },
+      {
+        "id": "e-allowlist-meta",
+        "from": "allowlist",
+        "to": "meta",
+        "label": "hop 1 막음",
+        "kind": "sync"
+      },
+      {
+        "id": "e-api-db",
+        "from": "apiserver",
+        "to": "db",
+        "label": "쿼리",
+        "kind": "sync"
+      },
+      {
+        "id": "e-db-sqli",
+        "from": "db",
+        "to": "sqli",
+        "label": "문자열 결합",
+        "kind": "error"
+      },
+      {
+        "id": "e-sqli-prepared",
+        "from": "sqli",
+        "to": "prepared",
+        "label": "? 바인딩",
+        "kind": "sync"
+      },
+      {
+        "id": "e-api-view",
+        "from": "apiserver",
+        "to": "view",
+        "label": "응답 HTML",
+        "kind": "sync"
+      },
+      {
+        "id": "e-view-xss",
+        "from": "view",
+        "to": "xss",
+        "label": "주입",
+        "kind": "error"
+      },
+      {
+        "id": "e-xss-csp",
+        "from": "xss",
+        "to": "csp",
+        "label": "방어",
+        "kind": "sync"
+      },
+      {
+        "id": "e-xss-cookieflags",
+        "from": "xss",
+        "to": "cookieflags",
+        "label": "쿠키 탈취",
+        "kind": "error"
+      },
+      {
+        "id": "e-api-pw",
+        "from": "apiserver",
+        "to": "pw",
+        "label": "회원가입",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pw-argon",
+        "from": "pw",
+        "to": "argon",
+        "label": "권장",
+        "kind": "sync"
+      },
+      {
+        "id": "e-argon-bcrypt",
+        "from": "argon",
+        "to": "bcrypt",
+        "label": "레거시",
+        "kind": "sync"
+      },
+      {
+        "id": "e-argon-pbkdf2",
+        "from": "argon",
+        "to": "pbkdf2",
+        "label": "FIPS",
+        "kind": "sync"
+      },
+      {
+        "id": "e-csp-done",
+        "from": "csp",
+        "to": "done",
+        "label": "마무리",
+        "kind": "sync"
+      },
+      {
+        "id": "e-pbkdf2-done",
+        "from": "pbkdf2",
+        "to": "done",
+        "label": "정리",
+        "kind": "sync"
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "id": "exposed",
+      "label": "공격면",
+      "unit": "개",
+      "format": "int",
+      "max": 6,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "blocked",
+      "label": "차단율",
+      "unit": "%",
+      "format": "int",
+      "max": 100,
+      "betterWhen": "higher"
+    },
+    {
+      "id": "latency",
+      "label": "API p95",
+      "unit": "ms",
+      "format": "int",
+      "max": 300,
+      "betterWhen": "lower"
+    },
+    {
+      "id": "login",
+      "label": "로그인 p95",
+      "unit": "ms",
+      "format": "int",
+      "max": 150,
+      "betterWhen": "lower"
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "title": "가장 단순한 쇼핑몰 API — 경계가 하나도 없다",
+      "subtitle": "문자열 결합 · innerHTML · 서버 대리 요청 · SHA-256",
+      "narrative": "프론트와 API가 다른 도메인에 있고, 서버는 검색어를 문자열로 이어 SQL을 만들고, 리뷰는 innerHTML로 그리고, 이미지 URL은 서버가 대신 받아오며, 비밀번호는 솔트 없이 SHA-256으로 저장합니다. 기능은 다 돌아가지만 요청이 지나가는 네 자리 어디에도 경계가 없습니다.",
+      "keyIdea": "기능이 도는 것과 경계가 있는 것은 다르다 — 입력은 브라우저·서버·화면·저장소 네 자리를 모두 지난다.",
+      "learn": [
+        "브라우저는 cross-origin 응답 읽기를 막지만 요청이 서버에 닿는 것과 부작용은 막지 않는다",
+        "문자열 결합 SQL·innerHTML·서버 대리 URL 요청·SHA-256 저장은 모두 우리가 만든 구멍이다",
+        "입력은 신뢰 경계마다 다시 검증한다 — 브라우저 검사는 서버에서 우회된다",
+        "오늘의 여섯 주제: CORS · CSRF · SSRF · SQLi · XSS · 비밀번호 해싱"
+      ],
+      "nodes": {
+        "browser": "active",
+        "cors": "idle",
+        "acao": "idle",
+        "samesite": "idle",
+        "csrf": "idle",
+        "apiserver": "active",
+        "ssrf": "idle",
+        "meta": "idle",
+        "allowlist": "idle",
+        "db": "ok",
+        "sqli": "idle",
+        "prepared": "idle",
+        "view": "idle",
+        "xss": "idle",
+        "csp": "idle",
+        "cookieflags": "idle",
+        "pw": "idle",
+        "argon": "idle",
+        "bcrypt": "idle",
+        "pbkdf2": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "idle",
+        "e-cors-acao": "idle",
+        "e-acao-samesite": "idle",
+        "e-samesite-csrf": "idle",
+        "e-csrf-api": "idle",
+        "e-browser-api": "active",
+        "e-api-ssrf": "idle",
+        "e-ssrf-meta": "idle",
+        "e-ssrf-allowlist": "idle",
+        "e-allowlist-meta": "idle",
+        "e-api-db": "ok",
+        "e-db-sqli": "idle",
+        "e-sqli-prepared": "idle",
+        "e-api-view": "idle",
+        "e-view-xss": "idle",
+        "e-xss-csp": "idle",
+        "e-xss-cookieflags": "idle",
+        "e-api-pw": "idle",
+        "e-pw-argon": "idle",
+        "e-argon-bcrypt": "idle",
+        "e-argon-pbkdf2": "idle",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-browser-api",
+          "count": 2,
+          "duration": 900,
+          "label": "요청",
+          "color": "accent"
+        },
+        {
+          "edge": "e-browser-api",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 900,
+          "label": "응답",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-db",
+          "count": 2,
+          "duration": 700,
+          "label": "쿼리",
+          "color": "warn"
+        }
+      ],
+      "metrics": {
+        "exposed": 6,
+        "blocked": 0,
+        "latency": 120,
+        "login": 3
+      },
+      "highlights": [
+        "browser",
+        "apiserver"
+      ],
+      "callouts": [
+        {
+          "node": "apiserver",
+          "text": "경계 없음 — 결합·innerHTML·SHA-256",
+          "tone": "error"
+        }
+      ],
+      "dwell": 8000
+    },
+    {
+      "n": 2,
+      "title": "CORS preflight — JSON 요청은 OPTIONS로 먼저 묻는다",
+      "subtitle": "Simple request 3조건 · Max-Age 기본 5초 · Chrome 상한 7200초",
+      "narrative": "프론트가 application/json으로 API를 부르면 simple request 조건(메서드·safelisted 헤더·Content-Type 3종)을 벗어나 브라우저가 OPTIONS preflight를 먼저 보냅니다. 서버가 Access-Control-Allow-Origin·Methods·Headers로 허가하면 실제 요청이 나가고, 이 결과는 Access-Control-Max-Age로 캐시됩니다 — 기본 5초, Chrome은 7200초 상한이라 7200을 줘도 그 이상은 못 가집니다. 왕복이 하나 늘어 p95가 오르는 대신, 허용 목록 밖 Origin은 브라우저가 막습니다.",
+      "keyIdea": "preflight는 브라우저가 먼저 묻는 허가 절차 — 캐시 기간은 Cache-Control이 아니라 Access-Control-Max-Age가 정한다.",
+      "learn": [
+        "simple request: GET·HEAD·POST + safelisted 헤더 + Content-Type 3종(urlencoded·multipart·text/plain)",
+        "JSON·커스텀 헤더·PUT/DELETE/PATCH는 OPTIONS preflight(Access-Control-Request-Method/Headers)",
+        "Access-Control-Max-Age 기본 5초, Chromium v76+ 7200초·이전 600초, Firefox 86400초 상한",
+        "preflight에는 쿠키가 붙지 않고, Access-Control-Allow-Origin으로 브라우저가 응답 읽기를 허가한다"
+      ],
+      "nodes": {
+        "browser": "active",
+        "cors": "active",
+        "acao": "idle",
+        "samesite": "idle",
+        "csrf": "idle",
+        "apiserver": "ok",
+        "ssrf": "idle",
+        "meta": "idle",
+        "allowlist": "idle",
+        "db": "ok",
+        "sqli": "idle",
+        "prepared": "idle",
+        "view": "idle",
+        "xss": "idle",
+        "csp": "idle",
+        "cookieflags": "idle",
+        "pw": "idle",
+        "argon": "idle",
+        "bcrypt": "idle",
+        "pbkdf2": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "active",
+        "e-cors-acao": "idle",
+        "e-acao-samesite": "idle",
+        "e-samesite-csrf": "idle",
+        "e-csrf-api": "idle",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "idle",
+        "e-ssrf-meta": "idle",
+        "e-ssrf-allowlist": "idle",
+        "e-allowlist-meta": "idle",
+        "e-api-db": "ok",
+        "e-db-sqli": "idle",
+        "e-sqli-prepared": "idle",
+        "e-api-view": "idle",
+        "e-view-xss": "idle",
+        "e-xss-csp": "idle",
+        "e-xss-cookieflags": "idle",
+        "e-api-pw": "idle",
+        "e-pw-argon": "idle",
+        "e-argon-bcrypt": "idle",
+        "e-argon-pbkdf2": "idle",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-browser-cors",
+          "count": 2,
+          "duration": 600,
+          "label": "OPTIONS",
+          "color": "accent"
+        },
+        {
+          "edge": "e-browser-cors",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 600,
+          "label": "204 허가",
+          "color": "ok"
+        },
+        {
+          "edge": "e-browser-api",
+          "count": 2,
+          "duration": 800,
+          "label": "POST JSON",
+          "color": "ok"
+        },
+        {
+          "edge": "e-api-db",
+          "count": 1,
+          "duration": 800,
+          "label": "쿼리",
+          "color": "muted"
+        }
+      ],
+      "metrics": {
+        "exposed": 5,
+        "blocked": 15,
+        "latency": 230,
+        "login": 122
+      },
+      "highlights": [
+        "browser",
+        "cors"
+      ],
+      "callouts": [
+        {
+          "node": "cors",
+          "text": "기본 5초 · Chrome 상한 7200초",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 8500
+    },
+    {
+      "n": 3,
+      "title": "자격증명 CORS와 SameSite Lax — 쿠키가 자동으로 따라간다",
+      "subtitle": "ACAO * + Allow-Credentials 불가 · 최상위 GET은 쿠키 전송 · CSRF 토큰",
+      "narrative": "쿠키를 포함한 요청(credentials: include)에는 Access-Control-Allow-Credentials: true가 필요하고, 이때 Access-Control-Allow-Origin: *는 브라우저가 막습니다. 허용 목록에서 Origin을 반사하고 Vary: Origin을 붙입니다. CSRF 쪽은 SameSite 미지정 쿠키가 Chrome 80부터 기본 Lax가 됐지만, Lax는 최상위 탐색의 safe 메서드(GET)에는 쿠키를 붙입니다 — GET으로 상태를 바꾸면 그대로 뚫리므로 상태 변경은 POST로만 하고 Synchronizer Token이나 Origin 검증을 얹습니다.",
+      "keyIdea": "CORS는 응답 읽기를, SameSite는 쿠키 전송을 막는다 — 상태 변경은 GET이 아닌 메서드 + CSRF 토큰으로.",
+      "learn": [
+        "자격증명 요청엔 Allow-Credentials: true + 정확한 Origin 반사 + Vary: Origin (*는 불가)",
+        "SameSite 미지정 → Lax(Chrome 80, 2020-02) · Lax는 최상위 GET에 쿠키를 보낸다 · 2분 Lax+POST 예외",
+        "None은 Secure 필수 · Strict는 외부 링크 진입 시 로그아웃처럼 보인다",
+        "Synchronizer Token(세션 저장·커스텀 헤더)·서명된 Double Submit·Origin/Referer·Sec-Fetch-Site"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "cors": "ok",
+        "acao": "error",
+        "samesite": "active",
+        "csrf": "active",
+        "apiserver": "ok",
+        "ssrf": "idle",
+        "meta": "idle",
+        "allowlist": "idle",
+        "db": "ok",
+        "sqli": "idle",
+        "prepared": "idle",
+        "view": "idle",
+        "xss": "idle",
+        "csp": "idle",
+        "cookieflags": "idle",
+        "pw": "idle",
+        "argon": "idle",
+        "bcrypt": "idle",
+        "pbkdf2": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "ok",
+        "e-cors-acao": "active",
+        "e-acao-samesite": "ok",
+        "e-samesite-csrf": "active",
+        "e-csrf-api": "ok",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "idle",
+        "e-ssrf-meta": "idle",
+        "e-ssrf-allowlist": "idle",
+        "e-allowlist-meta": "idle",
+        "e-api-db": "ok",
+        "e-db-sqli": "idle",
+        "e-sqli-prepared": "idle",
+        "e-api-view": "idle",
+        "e-view-xss": "idle",
+        "e-xss-csp": "idle",
+        "e-xss-cookieflags": "idle",
+        "e-api-pw": "idle",
+        "e-pw-argon": "idle",
+        "e-argon-bcrypt": "idle",
+        "e-argon-pbkdf2": "idle",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-cors-acao",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 600,
+          "label": "차단",
+          "color": "error"
+        },
+        {
+          "edge": "e-acao-samesite",
+          "count": 2,
+          "duration": 700,
+          "label": "Origin 반사",
+          "color": "accent"
+        },
+        {
+          "edge": "e-samesite-csrf",
+          "count": 1,
+          "duration": 600,
+          "label": "토큰",
+          "color": "ok"
+        },
+        {
+          "edge": "e-browser-api",
+          "count": 2,
+          "duration": 800,
+          "label": "쿠키 포함",
+          "color": "warn"
+        },
+        {
+          "edge": "e-csrf-api",
+          "count": 1,
+          "duration": 600,
+          "label": "X-CSRF-Token",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "exposed": 4,
+        "blocked": 40,
+        "latency": 235,
+        "login": 124
+      },
+      "highlights": [
+        "acao",
+        "samesite"
+      ],
+      "callouts": [
+        {
+          "node": "acao",
+          "text": "* + 쿠키는 브라우저가 차단",
+          "tone": "error"
+        },
+        {
+          "node": "samesite",
+          "text": "Lax도 최상위 GET은 보낸다",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 4,
+      "title": "SSRF — URL을 대신 받아오는 기능이 169.254.169.254로 간다",
+      "subtitle": "서버가 대신 요청 · IMDSv1은 토큰 없이 GET · IAM 자격증명",
+      "narrative": "점검에서 URL 미리보기 기능이 드러납니다. 서버가 사용자 URL을 그대로 받아 요청하면 공격자는 http://169.254.169.254/latest/meta-data/를 넣어 인스턴스 메타데이터(=IAM 역할 자격증명)를 서버 권한으로 읽게 합니다. 기본 인스턴스는 IMDSv1과 v2를 모두 허용하므로 IMDSv1 경로는 토큰 없이 GET 한 번이면 열립니다.",
+      "keyIdea": "방화벽은 밖에서 못 들어오게 막지만, 서버가 대신 안쪽으로 나가는 SSRF는 애플리케이션이 막아야 한다.",
+      "learn": [
+        "SSRF: 사용자 URL을 서버가 대신 요청해 내부망·클라우드 메타데이터에 접근",
+        "AWS IMDS 169.254.169.254 (IPv6 fd00:ec2::254) — 메타데이터에 IAM 역할 자격증명이 있다",
+        "기본은 IMDSv1/v2 모두 허용(token optional) → IMDSv1은 토큰 없이 GET",
+        "응답을 그대로 돌려주지 않더라도 오류·시간 차로 정보가 샌다"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "cors": "ok",
+        "acao": "ok",
+        "samesite": "ok",
+        "csrf": "ok",
+        "apiserver": "ok",
+        "ssrf": "active",
+        "meta": "active",
+        "allowlist": "idle",
+        "db": "ok",
+        "sqli": "idle",
+        "prepared": "idle",
+        "view": "idle",
+        "xss": "idle",
+        "csp": "idle",
+        "cookieflags": "idle",
+        "pw": "idle",
+        "argon": "idle",
+        "bcrypt": "idle",
+        "pbkdf2": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "ok",
+        "e-cors-acao": "ok",
+        "e-acao-samesite": "idle",
+        "e-samesite-csrf": "ok",
+        "e-csrf-api": "ok",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "active",
+        "e-ssrf-meta": "error",
+        "e-ssrf-allowlist": "idle",
+        "e-allowlist-meta": "idle",
+        "e-api-db": "ok",
+        "e-db-sqli": "idle",
+        "e-sqli-prepared": "idle",
+        "e-api-view": "idle",
+        "e-view-xss": "idle",
+        "e-xss-csp": "idle",
+        "e-xss-cookieflags": "idle",
+        "e-api-pw": "idle",
+        "e-pw-argon": "idle",
+        "e-argon-bcrypt": "idle",
+        "e-argon-pbkdf2": "idle",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-api-ssrf",
+          "count": 2,
+          "duration": 700,
+          "label": "URL",
+          "color": "warn"
+        },
+        {
+          "edge": "e-ssrf-meta",
+          "count": 2,
+          "duration": 600,
+          "label": "GET meta-data",
+          "color": "error"
+        },
+        {
+          "edge": "e-ssrf-meta",
+          "direction": "reverse",
+          "count": 1,
+          "duration": 700,
+          "label": "IAM 자격증명",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "exposed": 5,
+        "blocked": 35,
+        "latency": 240,
+        "login": 126
+      },
+      "highlights": [
+        "ssrf",
+        "meta"
+      ],
+      "callouts": [
+        {
+          "node": "meta",
+          "text": "IMDSv1: 토큰 없이 GET",
+          "tone": "error"
+        },
+        {
+          "node": "ssrf",
+          "text": "서버가 대신 요청",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 5,
+      "title": "SSRF 방어 — 해석한 IP로 연결을 고정하고 IMDSv2만 허용",
+      "subtitle": "공인 대역 검증 · DNS 리바인딩 · hop limit 1 · PUT 토큰 최대 21,600초",
+      "narrative": "URL을 받아야 하면 http/https만 허용하고, DNS를 해석한 모든 IP가 공인 대역인지 확인한 뒤 그 IP로 연결을 고정해 DNS 리바인딩을 막습니다. 리다이렉트는 끄거나 매 홉 재검증하고, 인스턴스는 HttpTokens=required로 IMDSv2만 허용합니다. IMDSv2는 PUT /latest/api/token에 X-aws-ec2-metadata-token-ttl-seconds(최대 21,600초)를 보내 인스턴스 전용 토큰을 받아야 하고, hop limit 기본 1이라 홉을 거친 요청은 토큰을 받지 못합니다(컨테이너는 2).",
+      "keyIdea": "검사할 때의 IP와 연결할 때의 IP가 같아야 한다 — resolve → 검증 → 그 IP로 connect, 그리고 IMDSv2 전용.",
+      "learn": [
+        "http/https만·도메인 허용 목록·모든 해석 IP가 공인 대역인지 확인·연결 IP 고정(DNS 리바인딩)",
+        "차단: 10/8·172.16/12·192.168/16·127/8·169.254/16·100.64/10·::1·fc00::/7·fe80::/10·::ffff: 사설 대역",
+        "리다이렉트 끄기 또는 매 홉 재검증 · egress 허용 목록",
+        "IMDSv2: PUT 토큰(TTL 최대 21,600초) → GET 헤더 X-aws-ec2-metadata-token · hop limit 1(컨테이너 2)"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "cors": "ok",
+        "acao": "ok",
+        "samesite": "ok",
+        "csrf": "ok",
+        "apiserver": "ok",
+        "ssrf": "ok",
+        "meta": "warn",
+        "allowlist": "active",
+        "db": "ok",
+        "sqli": "idle",
+        "prepared": "idle",
+        "view": "idle",
+        "xss": "idle",
+        "csp": "idle",
+        "cookieflags": "idle",
+        "pw": "idle",
+        "argon": "idle",
+        "bcrypt": "idle",
+        "pbkdf2": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "ok",
+        "e-cors-acao": "ok",
+        "e-acao-samesite": "idle",
+        "e-samesite-csrf": "ok",
+        "e-csrf-api": "ok",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "ok",
+        "e-ssrf-meta": "warn",
+        "e-ssrf-allowlist": "active",
+        "e-allowlist-meta": "ok",
+        "e-api-db": "ok",
+        "e-db-sqli": "idle",
+        "e-sqli-prepared": "idle",
+        "e-api-view": "idle",
+        "e-view-xss": "idle",
+        "e-xss-csp": "idle",
+        "e-xss-cookieflags": "idle",
+        "e-api-pw": "idle",
+        "e-pw-argon": "idle",
+        "e-argon-bcrypt": "idle",
+        "e-argon-pbkdf2": "idle",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-ssrf-allowlist",
+          "count": 2,
+          "duration": 600,
+          "label": "IP 검증",
+          "color": "ok"
+        },
+        {
+          "edge": "e-allowlist-meta",
+          "count": 1,
+          "duration": 700,
+          "label": "허용",
+          "color": "ok"
+        },
+        {
+          "edge": "e-ssrf-meta",
+          "count": 1,
+          "duration": 600,
+          "label": "차단",
+          "color": "error"
+        }
+      ],
+      "metrics": {
+        "exposed": 4,
+        "blocked": 60,
+        "latency": 245,
+        "login": 128
+      },
+      "highlights": [
+        "allowlist",
+        "meta"
+      ],
+      "callouts": [
+        {
+          "node": "allowlist",
+          "text": "resolve → 검증 → IP 고정",
+          "tone": "ok"
+        },
+        {
+          "node": "meta",
+          "text": "HttpTokens=required · hop 1",
+          "tone": "accent"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 6,
+      "title": "SQL Injection — 바인딩, 그리고 바인딩할 수 없는 자리",
+      "subtitle": "PreparedStatement ? · ORDER BY는 허용 목록 · MyBatis #{} vs ${}",
+      "narrative": "검색 API는 status나 keyword를 문자열로 이어 SQL을 만들고 있었습니다. PreparedStatement의 ? 자리에 값을 바인딩하면 SQL 텍스트가 먼저 파싱되고 값은 문법으로 해석되지 않습니다. 다만 ORDER BY의 컬럼·방향, 테이블명·컬럼명은 ?로 넘길 수 없으니 입력을 그대로 넣지 말고 허용 목록으로 매핑합니다(sort=price → price ASC). MyBatis는 #{}가 바인딩, ${}는 치환입니다.",
+      "keyIdea": "값은 ?로 바인딩하고, 식별자·정렬은 허용 목록으로 — 바인딩 못 하는 자리가 진짜 구멍이다.",
+      "learn": [
+        "문자열 결합 대신 PreparedStatement ? · JPA :name · MyBatis #{} (${}는 치환=결합)",
+        "ORDER BY·테이블명·컬럼명은 바인딩 불가 → allowlist 매핑, 목록 밖은 기본값",
+        "IN 절은 값 개수만큼 ?를 만든다 · 2차 인젝션 주의",
+        "최소 권한 DB 계정·오류 메시지 비노출은 보조, WAF는 대체가 아니다"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "cors": "ok",
+        "acao": "ok",
+        "samesite": "ok",
+        "csrf": "ok",
+        "apiserver": "ok",
+        "ssrf": "ok",
+        "meta": "warn",
+        "allowlist": "ok",
+        "db": "ok",
+        "sqli": "error",
+        "prepared": "active",
+        "view": "idle",
+        "xss": "idle",
+        "csp": "idle",
+        "cookieflags": "idle",
+        "pw": "idle",
+        "argon": "idle",
+        "bcrypt": "idle",
+        "pbkdf2": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "ok",
+        "e-cors-acao": "ok",
+        "e-acao-samesite": "idle",
+        "e-samesite-csrf": "ok",
+        "e-csrf-api": "ok",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "ok",
+        "e-ssrf-meta": "warn",
+        "e-ssrf-allowlist": "ok",
+        "e-allowlist-meta": "ok",
+        "e-api-db": "active",
+        "e-db-sqli": "active",
+        "e-sqli-prepared": "active",
+        "e-api-view": "idle",
+        "e-view-xss": "idle",
+        "e-xss-csp": "idle",
+        "e-xss-cookieflags": "idle",
+        "e-api-pw": "idle",
+        "e-pw-argon": "idle",
+        "e-argon-bcrypt": "idle",
+        "e-argon-pbkdf2": "idle",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-api-db",
+          "count": 2,
+          "duration": 600,
+          "label": "쿼리",
+          "color": "warn"
+        },
+        {
+          "edge": "e-db-sqli",
+          "count": 1,
+          "duration": 600,
+          "label": "' OR 1=1",
+          "color": "error"
+        },
+        {
+          "edge": "e-sqli-prepared",
+          "count": 2,
+          "duration": 700,
+          "label": "? 바인딩",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "exposed": 3,
+        "blocked": 75,
+        "latency": 250,
+        "login": 130
+      },
+      "highlights": [
+        "sqli",
+        "prepared"
+      ],
+      "callouts": [
+        {
+          "node": "sqli",
+          "text": "문자열 결합 = 문법 주입",
+          "tone": "error"
+        },
+        {
+          "node": "prepared",
+          "text": "ORDER BY는 허용 목록으로",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 7,
+      "title": "XSS — 출력 컨텍스트 이스케이프와 CSP, 쿠키 플래그",
+      "subtitle": "Stored·Reflected·DOM · CSP nonce · HttpOnly; Secure; SameSite=Lax",
+      "narrative": "리뷰 화면이 사용자 입력을 innerHTML로 그려 Stored XSS가 가능했습니다. React JSX는 기본으로 이스케이프하지만 dangerouslySetInnerHTML은 그 보호를 끄고, 서버 렌더링은 출력 컨텍스트(HTML 본문·속성·JS·URL)마다 맞는 이스케이프가 필요합니다. CSP default-src 'self'와 응답마다 새로 만드는 nonce로 인라인 스크립트를 좁히고, 쿠키에 HttpOnly·Secure·SameSite=Lax를 붙여 XSS가 나도 세션을 못 읽게 합니다. XSS가 있으면 CSRF 토큰도 함께 무력화됩니다.",
+      "keyIdea": "이스케이프는 저장할 때가 아니라 출력할 때, 컨텍스트마다 — CSP와 HttpOnly는 주입됐을 때의 피해를 줄이는 마지막 겹.",
+      "learn": [
+        "Stored(저장 후 모두에게)·Reflected(응답 반사)·DOM-based(innerHTML·document.write·eval)",
+        "출력 컨텍스트별 이스케이프 · 블랙리스트 무효 · HTML 허용 시 DOMPurify · innerHTML 대신 textContent",
+        "React JSX는 기본 이스케이프 · dangerouslySetInnerHTML 금지",
+        "CSP default-src 'self' · script-src 'nonce-…' 'strict-dynamic' · 쿠키 HttpOnly·Secure·SameSite"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "cors": "ok",
+        "acao": "ok",
+        "samesite": "ok",
+        "csrf": "ok",
+        "apiserver": "ok",
+        "ssrf": "ok",
+        "meta": "warn",
+        "allowlist": "ok",
+        "db": "ok",
+        "sqli": "ok",
+        "prepared": "ok",
+        "view": "active",
+        "xss": "error",
+        "csp": "ok",
+        "cookieflags": "ok",
+        "pw": "idle",
+        "argon": "idle",
+        "bcrypt": "idle",
+        "pbkdf2": "idle",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "ok",
+        "e-cors-acao": "ok",
+        "e-acao-samesite": "idle",
+        "e-samesite-csrf": "ok",
+        "e-csrf-api": "ok",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "ok",
+        "e-ssrf-meta": "warn",
+        "e-ssrf-allowlist": "ok",
+        "e-allowlist-meta": "ok",
+        "e-api-db": "ok",
+        "e-db-sqli": "ok",
+        "e-sqli-prepared": "ok",
+        "e-api-view": "active",
+        "e-view-xss": "active",
+        "e-xss-csp": "ok",
+        "e-xss-cookieflags": "warn",
+        "e-api-pw": "idle",
+        "e-pw-argon": "idle",
+        "e-argon-bcrypt": "idle",
+        "e-argon-pbkdf2": "idle",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-api-view",
+          "count": 2,
+          "duration": 600,
+          "label": "HTML",
+          "color": "accent"
+        },
+        {
+          "edge": "e-view-xss",
+          "count": 1,
+          "duration": 600,
+          "label": "<img onerror>",
+          "color": "error"
+        },
+        {
+          "edge": "e-xss-csp",
+          "count": 1,
+          "duration": 700,
+          "label": "nonce",
+          "color": "ok"
+        },
+        {
+          "edge": "e-xss-cookieflags",
+          "count": 1,
+          "duration": 700,
+          "label": "탈취 차단",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "exposed": 2,
+        "blocked": 88,
+        "latency": 252,
+        "login": 132
+      },
+      "highlights": [
+        "xss",
+        "csp"
+      ],
+      "callouts": [
+        {
+          "node": "xss",
+          "text": "innerHTML → Stored XSS",
+          "tone": "error"
+        },
+        {
+          "node": "csp",
+          "text": "nonce는 응답마다 새로",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    },
+    {
+      "n": 8,
+      "title": "비밀번호 해싱 — SHA-256은 빠르다, Argon2id와 72바이트 함정",
+      "subtitle": "GPU 초당 189억 해시 · Argon2id 19MiB·t=2·p=1 · bcrypt cost 10+ · 한글 24자",
+      "narrative": "비밀번호는 단방향 해시로 저장하지만 SHA-256은 GPU에서 초당 189억 해시(RTX 4090)라 소문자+숫자 8자를 2~3분에 훑습니다. 사용자마다 다른 솔트를 두고, Argon2id 최소 설정(19MiB·t=2·p=1 또는 46MiB·t=1)으로 메모리와 시간을 함께 씁니다. 기존 bcrypt는 cost 10 이상으로 두되 입력이 72바이트에서 잘리는 함정이 있습니다 — UTF-8 한글은 3바이트라 24자(72바이트)를 넘는 뒷부분은 해시에 반영되지 않습니다.",
+      "keyIdea": "빠른 해시는 비밀번호에 독이다 — 솔트 + 메모리 하드 해시(Argon2id), 그리고 bcrypt의 72바이트 절단.",
+      "learn": [
+        "SHA-256은 RTX 4090에서 18.9~21.4 GH/s — 솔트 없는 빠른 해시는 대입에 무력",
+        "Argon2id 최소 m=19MiB(19,456 KiB)·t=2·p=1 (또는 46MiB·t=1, 12MiB·t=3…, p=1)",
+        "bcrypt는 레거시로 cost 10 이상·입력 최대 72바이트 — 한글 3바이트×24자=72, 초과분 절단",
+        "해시 하나 1초 미만으로 튜닝·로그인 성공 시 재해시·페퍼는 DB 밖·19MiB×동시 로그인은 레이트 리밋"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "cors": "ok",
+        "acao": "ok",
+        "samesite": "ok",
+        "csrf": "ok",
+        "apiserver": "ok",
+        "ssrf": "ok",
+        "meta": "ok",
+        "allowlist": "ok",
+        "db": "ok",
+        "sqli": "ok",
+        "prepared": "ok",
+        "view": "ok",
+        "xss": "ok",
+        "csp": "ok",
+        "cookieflags": "ok",
+        "pw": "active",
+        "argon": "active",
+        "bcrypt": "warn",
+        "pbkdf2": "ok",
+        "done": "idle"
+      },
+      "edges": {
+        "e-browser-cors": "ok",
+        "e-cors-acao": "ok",
+        "e-acao-samesite": "idle",
+        "e-samesite-csrf": "ok",
+        "e-csrf-api": "ok",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "ok",
+        "e-ssrf-meta": "ok",
+        "e-ssrf-allowlist": "ok",
+        "e-allowlist-meta": "ok",
+        "e-api-db": "ok",
+        "e-db-sqli": "ok",
+        "e-sqli-prepared": "ok",
+        "e-api-view": "ok",
+        "e-view-xss": "ok",
+        "e-xss-csp": "ok",
+        "e-xss-cookieflags": "ok",
+        "e-api-pw": "active",
+        "e-pw-argon": "active",
+        "e-argon-bcrypt": "warn",
+        "e-argon-pbkdf2": "ok",
+        "e-csp-done": "idle",
+        "e-pbkdf2-done": "idle"
+      },
+      "packets": [
+        {
+          "edge": "e-api-pw",
+          "count": 2,
+          "duration": 600,
+          "label": "회원가입",
+          "color": "accent"
+        },
+        {
+          "edge": "e-pw-argon",
+          "count": 2,
+          "duration": 800,
+          "label": "Argon2id 19MiB",
+          "color": "ok"
+        },
+        {
+          "edge": "e-argon-bcrypt",
+          "count": 1,
+          "duration": 700,
+          "label": "72바이트 절단",
+          "color": "warn"
+        },
+        {
+          "edge": "e-argon-pbkdf2",
+          "count": 1,
+          "duration": 700,
+          "label": "FIPS",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "exposed": 1,
+        "blocked": 95,
+        "latency": 255,
+        "login": 42
+      },
+      "highlights": [
+        "pw",
+        "argon"
+      ],
+      "callouts": [
+        {
+          "node": "argon",
+          "text": "19MiB · t=2 · p=1",
+          "tone": "ok"
+        },
+        {
+          "node": "bcrypt",
+          "text": "72바이트에서 잘림 · 한글 24자",
+          "tone": "warn"
+        }
+      ],
+      "dwell": 9500
+    },
+    {
+      "n": 9,
+      "title": "방어선 완성 — 경계마다 한 겹, 그리고 남는 것",
+      "subtitle": "브라우저(CORS·SameSite·CSP) · 서버(SSRF·SQLi·CSRF 토큰) · 저장(Argon2id)",
+      "narrative": "여섯 자리를 모두 한 겹씩 채웠습니다. 브라우저 쪽 CORS·SameSite·CSP는 서버가 직접 호출하면 우회되므로 서버의 허용 목록·바인딩·CSRF 토큰·Argon2id가 실제 경계입니다. 레거시 bcrypt 계정은 로그인 성공 시점에 Argon2id로 재해시해 옮기고, 로그인 레이트 리밋·IMDSv2 전용·egress 허용 목록으로 방어를 유지합니다.",
+      "keyIdea": "브라우저가 막는 것은 편의, 서버가 막는 것이 경계 — 레거시 해시는 로그인 시점에 옮긴다.",
+      "learn": [
+        "브라우저: CORS(Origin 반사·Vary)·SameSite=Lax·CSP nonce·HttpOnly/Secure",
+        "서버: IP 검증·고정 + IMDSv2 전용, PreparedStatement + allowlist, CSRF 토큰·Origin 검증",
+        "저장: Argon2id(19MiB·t=2·p=1) + 자동 솔트, bcrypt 레거시는 로그인 성공 시 재해시",
+        "남는 것: 로그인 레이트 리밋(메모리 DoS)·의존성 패치·보안 헤더 회귀 테스트"
+      ],
+      "nodes": {
+        "browser": "ok",
+        "cors": "ok",
+        "acao": "ok",
+        "samesite": "ok",
+        "csrf": "ok",
+        "apiserver": "ok",
+        "ssrf": "ok",
+        "meta": "ok",
+        "allowlist": "ok",
+        "db": "ok",
+        "sqli": "ok",
+        "prepared": "ok",
+        "view": "ok",
+        "xss": "ok",
+        "csp": "ok",
+        "cookieflags": "ok",
+        "pw": "ok",
+        "argon": "ok",
+        "bcrypt": "ok",
+        "pbkdf2": "ok",
+        "done": "active"
+      },
+      "edges": {
+        "e-browser-cors": "ok",
+        "e-cors-acao": "ok",
+        "e-acao-samesite": "ok",
+        "e-samesite-csrf": "ok",
+        "e-csrf-api": "ok",
+        "e-browser-api": "ok",
+        "e-api-ssrf": "ok",
+        "e-ssrf-meta": "ok",
+        "e-ssrf-allowlist": "ok",
+        "e-allowlist-meta": "ok",
+        "e-api-db": "ok",
+        "e-db-sqli": "ok",
+        "e-sqli-prepared": "ok",
+        "e-api-view": "ok",
+        "e-view-xss": "ok",
+        "e-xss-csp": "ok",
+        "e-xss-cookieflags": "ok",
+        "e-api-pw": "ok",
+        "e-pw-argon": "ok",
+        "e-argon-bcrypt": "ok",
+        "e-argon-pbkdf2": "ok",
+        "e-csp-done": "active",
+        "e-pbkdf2-done": "ok"
+      },
+      "packets": [
+        {
+          "edge": "e-csp-done",
+          "count": 2,
+          "duration": 800,
+          "label": "방어선",
+          "color": "ok"
+        },
+        {
+          "edge": "e-pbkdf2-done",
+          "count": 1,
+          "duration": 700,
+          "label": "정리",
+          "color": "ok"
+        },
+        {
+          "edge": "e-browser-api",
+          "count": 2,
+          "duration": 900,
+          "label": "검증된 요청",
+          "color": "ok"
+        },
+        {
+          "edge": "e-browser-api",
+          "direction": "reverse",
+          "count": 2,
+          "duration": 900,
+          "label": "안전한 응답",
+          "color": "ok"
+        }
+      ],
+      "metrics": {
+        "exposed": 0,
+        "blocked": 100,
+        "latency": 258,
+        "login": 44
+      },
+      "highlights": [
+        "done"
+      ],
+      "callouts": [
+        {
+          "node": "done",
+          "text": "경계마다 한 겹",
+          "tone": "ok"
+        }
+      ],
+      "dwell": 9000
+    }
+  ]
+}

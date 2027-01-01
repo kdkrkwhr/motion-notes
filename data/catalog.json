@@ -286,6 +286,14 @@
           "level": "advanced",
           "minutes": 13,
           "path": "data/lessons/pgbouncer-connection-pooling.json"
+        },
+        {
+          "id": "backend-web-security-basics",
+          "title": "웹 보안 6경계 — CORS·CSRF·SSRF·SQLi·XSS·비밀번호 해싱",
+          "subtitle": "SameSite=Lax · ACAO *와 쿠키 · IMDSv2 hop 1 · ? 바인딩 · CSP nonce · Argon2id 19MiB",
+          "level": "advanced",
+          "minutes": 13,
+          "path": "data/lessons/backend-web-security-basics.json"
         }
       ]
     },
